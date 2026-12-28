@@ -44,8 +44,10 @@ plugin/kwaf/           # 宝塔面板原生插件
   ├── kwaf_ui.html     # 管理后台单页界面
   ├── templates/       # 宝塔路由渲染模板入口
   ├── static/          # 大屏与前端静态资源（Three.js、地球数据、asset_loader）
-  ├── install.sh       # 插件安装后初始化脚本
-  └── uninstall.sh     # 安全卸载脚本
+  ├── kwaf.sh          # 终端管理入口脚本（安装为 /usr/bin/kwaf，类 bt 编号菜单 + 子命令分发）
+  ├── scripts/         # kwaf 子命令对应的独立 .sh 脚本（status/restart/emergency/ban/crs_update 等）
+  ├── install.sh       # 插件安装后初始化脚本（含 CLI 与 /usr/bin/kwaf 软链接安装）
+  └── uninstall.sh     # 安全卸载脚本（同步清理 /usr/bin/kwaf）
 assets_build/          # 3D 地球地图数据与生成脚本（Natural Earth，公有领域 CC0）
 build/                 # 版本一致性校验脚本
 .github/workflows/     # GitHub Actions CI（版本/资源校验、go vet、go test -race、JS/Shell 语法检查）
@@ -130,6 +132,31 @@ systemctl status kwafd
 3. 可在「全局设置」中配置 CC 阈值、自动封禁策略或下载 GeoIP 地域策略。
 
 > 提示：如果域名使用了 Cloudflare 等 CDN，请在开启防护前确认回源架构；若 `kwafd` 只收到来自 CDN 节点的连接，需将对应 CDN 网段加入 `config.json` 的 `trusted_proxies` 以正确还原访客真实 IP。
+
+## 终端命令行管理（`kwaf`）
+
+与宝塔 `bt` 命令一致：安装插件后，在服务器 SSH 终端直接输入 `kwaf` 即可弹出交互菜单；输入编号回车就会执行 `scripts/` 下对应的 `.sh` 脚本，也可以直接用 `kwaf <子命令>` 一步执行。
+
+```bash
+kwaf                 # 打开编号菜单（q 退出）
+kwaf help            # 查看命令帮助
+```
+
+| 快捷命令（或编号） | 实际调用的脚本 | 功能 |
+| --- | --- | --- |
+| `kwaf status` / `kwaf 1` | `scripts/status.sh` | 查看服务状态、引擎健康、CRS 版本、站点模式与封禁数 |
+| `kwaf restart` / `kwaf 2` | `scripts/restart.sh` | 重启核心服务并做健康检查 |
+| `kwaf start` / `kwaf 3` | `scripts/start.sh` | 启动核心服务 |
+| `kwaf stop` / `kwaf 4` | `scripts/stop.sh` | 安全停止（先交还 80/443 端口再停服务，防止网站断连） |
+| `kwaf emergency` / `kwaf 5` | `scripts/emergency.sh` | 一键应急关闭防护并恢复 Nginx 原配置直连 |
+| `kwaf reconcile` / `kwaf 6` | `scripts/reconcile.sh` | 同步新站点端口 / 恢复 80、443 接管 |
+| `kwaf mode` / `kwaf 7` | `scripts/mode.sh` | 切换站点防护模式（支持 `kwaf mode 站点名 block`） |
+| `kwaf ban` / `kwaf 8` | `scripts/ban.sh` | IP 封禁管理（支持 `kwaf ban add 1.2.3.4 3600`、`kwaf ban del 1.2.3.4`） |
+| `kwaf logs` / `kwaf 9` | `scripts/logs.sh` | 彩色格式化实时攻击日志（`kwaf logs -n 100`） |
+| `kwaf crs` / `kwaf 10` | `scripts/crs_update.sh` | 在线下载并更新 OWASP CRS，自动备份 + 热编译 + 失败回滚 |
+| `kwaf uninstall` / `kwaf 11` | `scripts/uninstall.sh` | 终端卸载（输入口令确认，先恢复 Nginx 再清理并删除 `/usr/bin/kwaf`） |
+
+> 实现原理：`/usr/bin/kwaf` 软链接到 `/www/server/kwaf/kwaf.sh`。脚本通过本地 Unix Socket（`/run/kwaf/kwafd.sock`）调用核心接口，不需要宝塔面板登录态，离线内网环境也能用。手动安装或升级 CLI 可执行 `bash /www/server/panel/plugin/kwaf/install.sh`。
 
 ## 开源协议与第三方声明
 

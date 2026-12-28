@@ -563,6 +563,7 @@ rm -rf /www/server/panel/plugin/kwaf
 rm -rf /www/server/kwaf
 rm -rf /run/kwaf
 rm -f /www/server/panel/vhost/nginx/00-kwaf-realip.conf
+rm -f /usr/bin/kwaf
 NGINX_BIN="/www/server/nginx/sbin/nginx"
 if [ -x "$NGINX_BIN" ]; then
     if "$NGINX_BIN" -t 2>/dev/null; then

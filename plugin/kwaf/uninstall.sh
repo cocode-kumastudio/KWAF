@@ -15,6 +15,7 @@ rm -rf /www/server/panel/plugin/kwaf
 rm -rf /www/server/kwaf
 rm -rf /run/kwaf
 rm -f /www/server/panel/vhost/nginx/00-kwaf-realip.conf
+rm -f /usr/bin/kwaf
 NGINX_BIN="/www/server/nginx/sbin/nginx"
 if [ -x "$NGINX_BIN" ] && "$NGINX_BIN" -t 2>/dev/null; then
     "$NGINX_BIN" -s reload 2>/dev/null || true

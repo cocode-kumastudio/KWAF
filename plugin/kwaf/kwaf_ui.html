@@ -790,6 +790,7 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
             <button class="btn-danger-o btn" onclick="confirmEmergency()">一键应急关闭并恢复 Nginx</button>
           </div>
           <div class="form-help" style="margin-top:10px">应急关闭会立即释放 80/443 端口、从备份恢复所有 Nginx 原配置并平滑 reload，KWAF 管理服务仍驻留供后续开启。</div>
+          <div class="form-help" style="margin-top:8px">终端快捷管理：在服务器 SSH 终端输入 <code>kwaf</code> 可打开交互菜单（支持 <code>kwaf status</code> / <code>kwaf restart</code> / <code>kwaf emergency</code> 等快捷子命令）。</div>
         </div>
         <div class="card" style="border-color:var(--err-border)">
           <div class="card-h"><h3 style="color:var(--err-fg)">卸载 KWAF</h3><span class="badge b-red">危险操作 · 不可撤销</span></div>
