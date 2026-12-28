@@ -60,20 +60,45 @@ TMP_DIR="$(mktemp -d /tmp/kwaf_install.XXXXXX)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
 # download_url <URL> <输出路径>：自动尝试 GH_PROXY 前缀（若设置），并支持 curl / wget / python3
+# 后台下载 + 每 5 秒输出一次已下载大小（防止大文件下载时 SSH 会话空闲断开，也让用户看到进度）
+run_with_progress() {
+    local url="$1" dst="$2" pid n=0 sz
+    rm -f "$dst"
+    (download_raw "$url" "$dst") >/dev/null 2>&1 &
+    pid=$!
+    while kill -0 "$pid" 2>/dev/null; do
+        n=$((n + 1))
+        if [ "$n" -gt 120 ]; then
+            kill "$pid" 2>/dev/null || true
+            return 1
+        fi
+        sleep 5
+        if [ -f "$dst" ]; then
+            sz=$(wc -c < "$dst" 2>/dev/null || echo 0)
+            echo "      下载中... $((sz / 1024 / 1024)) MB"
+        fi
+    done
+    wait "$pid"
+}
+
 download_url() {
-    local url="$1" dst="$2" u
+    local url="$1" dst="$2" u short
+    short="$(basename "$url" 2>/dev/null || echo "$url")"
+    [ "$short" = "$url" ] && short="$(echo "$url" | tail -c 70)"
+    echo "  -> 下载: $short"
     if [ -n "$GH_PROXY" ]; then
         for u in "${GH_PROXY}/${url}" "${GH_PROXY}/${url#https://}"; do
-            if download_raw "$u" "$dst"; then return 0; fi
+            if run_with_progress "$u" "$dst"; then return 0; fi
+            warn "加速通道失败，尝试直连..."
         done
     fi
-    download_raw "$url" "$dst"
+    run_with_progress "$url" "$dst"
 }
 
 download_raw() {
     local url="$1" dst="$2"
     if command -v curl >/dev/null 2>&1; then
-        curl -fL --connect-timeout 15 --max-time 300 --retry 1 -sS -o "$dst" "$url" 2>/dev/null
+        curl -fL --connect-timeout 15 --max-time 580 --retry 1 -sS -o "$dst" "$url"
     elif command -v wget >/dev/null 2>&1; then
         wget -q -T 30 -t 2 -O "$dst" "$url" 2>/dev/null
     else
