@@ -1,0 +1,677 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+)
+
+var auditMu sync.Mutex
+
+func cloneConfig(cfg *Config) *Config {
+	b, _ := json.Marshal(cfg)
+	var out Config
+	_ = json.Unmarshal(b, &out)
+	return &out
+}
+
+func mergeConfigJSON(base *Config, patch []byte) (*Config, error) {
+	next := cloneConfig(base)
+	curBytes, err := json.Marshal(next)
+	if err != nil {
+		return nil, err
+	}
+	var m map[string]interface{}
+	if err := json.Unmarshal(curBytes, &m); err != nil {
+		return nil, err
+	}
+	var incoming map[string]interface{}
+	if err := json.Unmarshal(patch, &incoming); err != nil {
+		return nil, errors.New("JSON 格式错误: " + err.Error())
+	}
+	for k, v := range incoming {
+		m[k] = v
+	}
+	merged, err := json.Marshal(m)
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(merged, next); err != nil {
+		return nil, errors.New("配置字段类型错误: " + err.Error())
+	}
+	if err := next.Normalize(); err != nil {
+		return nil, err
+	}
+	return next, nil
+}
+
+func (a *App) applyNewConfig(next *Config) (map[string]interface{}, error) {
+	a.applyMu.Lock()
+	defer a.applyMu.Unlock()
+
+	if err := next.Normalize(); err != nil {
+		return nil, err
+	}
+	prefixes, err := compilePrefixes(next.Whitelist)
+	if err != nil {
+		return nil, fmt.Errorf("白名单解析失败: %v", err)
+	}
+	blockPrefixes, err := compilePrefixes(next.BlockCIDRs)
+	if err != nil {
+		return nil, fmt.Errorf("黑名单网段解析失败: %v", err)
+	}
+	trustedPrefixes, err := compilePrefixes(next.TrustedProxies)
+	if err != nil {
+		return nil, fmt.Errorf("可信代理解析失败: %v", err)
+	}
+	box, err := a.engine.CompileOnly(next, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	oldCfg := a.getConfig()
+	var reconcileInfo map[string]interface{}
+	if next.ProxyEnabled && next.NginxManaged {
+		reconcileInfo, err = a.nginx.Reconcile(next)
+		if err != nil {
+			return nil, fmt.Errorf("Nginx 端口接管未完成，未切换防护配置: %v", err)
+		}
+	}
+
+	if err := a.proxy.Apply(next); err != nil {
+		_ = a.proxy.Apply(oldCfg)
+		if next.ProxyEnabled && !oldCfg.ProxyEnabled {
+			_, _ = a.nginx.RestoreAll()
+		}
+		return nil, err
+	}
+
+	a.engine.Swap(box)
+	a.prefixMu.Lock()
+	a.prefixes = prefixes
+	a.blockPrefixes = blockPrefixes
+	a.trustedPrefixes = trustedPrefixes
+	a.prefixMu.Unlock()
+	a.mu.Lock()
+	a.cfg = next
+	a.mu.Unlock()
+
+	if err := saveJSONAtomic(DefaultConfigPath, next, 0600); err != nil {
+		log.Printf("[kwafd] 保存配置文件失败（内存已生效）: %v", err)
+	}
+
+	res := map[string]interface{}{"ok": true, "msg": "配置已热生效"}
+	if reconcileInfo != nil {
+		res["reconcile"] = reconcileInfo
+	}
+	return res, nil
+}
+
+func (a *App) disableAllProtection(clearBans bool) (map[string]interface{}, error) {
+	a.applyMu.Lock()
+	defer a.applyMu.Unlock()
+
+	next := cloneConfig(a.getConfig())
+	next.ProxyEnabled = false
+	next.NginxManaged = false
+	_ = a.proxy.Apply(next)
+
+	restoreInfo, restoreErr := a.nginx.RestoreAll()
+
+	a.mu.Lock()
+	a.cfg = next
+	a.mu.Unlock()
+	if clearBans {
+		for _, b := range a.bans.List() {
+			a.bans.Remove(b.IP)
+		}
+	}
+	if err := saveJSONAtomic(DefaultConfigPath, next, 0600); err != nil {
+		log.Printf("[kwafd] 保存配置失败: %v", err)
+	}
+	if restoreErr != nil {
+		return map[string]interface{}{"ok": false, "proxy_stopped": true, "restore": restoreInfo}, restoreErr
+	}
+	return map[string]interface{}{
+		"ok":           true,
+		"proxy_stopped": true,
+		"restore":      restoreInfo,
+		"msg":          "已关闭 KWAF 流量接管并恢复 Nginx 原配置（服务仍驻留供管理）",
+	}, nil
+}
+
+func readBodyJSON(r *http.Request, out interface{}) error {
+	b, err := io.ReadAll(io.LimitReader(r.Body, 4*1024*1024))
+	if err != nil {
+		return err
+	}
+	if len(bytes.TrimSpace(b)) == 0 {
+		return errors.New("请求体为空")
+	}
+	return json.Unmarshal(b, out)
+}
+
+func (a *App) startAdminServer() error {
+	if err := os.MkdirAll("/run/kwaf", 0750); err != nil {
+		return err
+	}
+	_ = os.Remove(SocketPath)
+	ln, err := net.Listen("unix", SocketPath)
+	if err != nil {
+		return fmt.Errorf("创建管理 Socket 失败: %v", err)
+	}
+	if err := os.Chmod(SocketPath, 0600); err != nil {
+		ln.Close()
+		return err
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", a.handleAdmin)
+	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		if err := srv.Serve(wrapAdminListener(ln)); err != nil && err != http.ErrServerClosed {
+			log.Printf("[kwafd] 管理接口退出: %v", err)
+		}
+	}()
+	return nil
+}
+
+func (a *App) handleAdmin(w http.ResponseWriter, r *http.Request) {
+	path := r.URL.Path
+	if r.Method == "POST" {
+		start := time.Now()
+		defer func() {
+			auditMu.Lock()
+			defer auditMu.Unlock()
+			f, err := os.OpenFile(filepath.Join(LogDir, "admin_audit.jsonl"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
+			if err != nil {
+				return
+			}
+			defer f.Close()
+			rec := map[string]interface{}{
+				"ts":          start.Format(time.RFC3339),
+				"path":        path,
+				"remote_addr": r.RemoteAddr,
+				"duration_ms": time.Since(start).Milliseconds(),
+			}
+			b, err := json.Marshal(rec)
+			if err == nil {
+				_, _ = f.Write(append(b, '\n'))
+			}
+		}()
+	}
+	switch {
+	case path == "/api/health" && r.Method == "GET":
+		ok, errStr := a.engine.LastStatus()
+		crsVer, ruleFiles, customCount := a.engine.Box().info()
+		jsonResponse(w, 200, map[string]interface{}{
+			"ok":            true,
+			"version":       KWAFDVersion,
+			"engine_ok":     ok,
+			"engine_error":  errStr,
+			"crs_version":   crsVer,
+			"crs_files":     ruleFiles,
+			"custom_rules":  customCount,
+			"uptime_sec":    int64(time.Since(a.startTime).Seconds()),
+			"proxy":         a.proxy.Status(),
+			"active_bans":   len(a.bans.List()),
+		})
+		return
+
+	case path == "/api/overview" && r.Method == "GET":
+		ok, errStr := a.engine.LastStatus()
+		crsVer, ruleFiles, customCount := a.engine.Box().info()
+		stats := a.events.Snapshot()
+		cfg := a.getConfig()
+		sites := make([]*SiteConfig, 0, len(cfg.Sites))
+		protectedCount := 0
+		for _, s := range cfg.Sites {
+			cp := *s
+			sites = append(sites, &cp)
+			if s.Mode != "off" {
+				protectedCount++
+			}
+		}
+		stats["active_bans"] = len(a.bans.List())
+		jsonResponse(w, 200, map[string]interface{}{
+			"ok":            true,
+			"version":       KWAFDVersion,
+			"engine_ok":     ok,
+			"engine_error":  errStr,
+			"crs_version":   crsVer,
+			"crs_files":     ruleFiles,
+			"custom_rules":  customCount,
+			"uptime_sec":    int64(time.Since(a.startTime).Seconds()),
+			"proxy":         a.proxy.Status(),
+			"nginx":         a.nginx.Status(),
+			"sites":         sites,
+			"protected_cnt": protectedCount,
+			"geo_ready":     a.geo.Ready(),
+			"server_loc":    a.serverLoc(cfg),
+			"stats":         stats,
+			"recent_events": a.events.Query(12, "", "", ""),
+		})
+		return
+
+	case path == "/api/screen" && r.Method == "GET":
+		ok, errStr := a.engine.LastStatus()
+		cfg := a.getConfig()
+		stats := a.events.Snapshot()
+		banList := a.bans.List()
+		stats["active_bans"] = len(banList)
+		banIPs := make([]string, 0, len(banList))
+		for _, b := range banList {
+			banIPs = append(banIPs, b.IP)
+		}
+		protectedCount := 0
+		for _, s := range cfg.Sites {
+			if s.Mode != "off" {
+				protectedCount++
+			}
+		}
+		stats["protected_cnt"] = protectedCount
+		jsonResponse(w, 200, map[string]interface{}{
+			"ok":            true,
+			"version":       KWAFDVersion,
+			"ts":            time.Now().Unix(),
+			"engine_ok":     ok,
+			"engine_error":  errStr,
+			"proxy":         a.proxy.Status(),
+			"geo_ready":     a.geo.Ready(),
+			"server_loc":    a.serverLoc(cfg),
+			"stats":         stats,
+			"recent_events": a.events.Query(60, "", "", ""),
+			"ban_ips":       banIPs,
+			"features": map[string]interface{}{
+				"auto_ban_enabled":  cfg.AutoBanEnabled,
+				"auto_ban_threshold": cfg.AutoBanThreshold,
+				"auto_ban_window_sec": cfg.AutoBanWindowSec,
+				"auto_ban_sec":      cfg.AutoBanSec,
+				"china_only":        cfg.ChinaOnly,
+			"block_countries":   cfg.BlockCountries,
+			"block_cidrs":       cfg.BlockCIDRs,
+			"block_empty_ua":    cfg.BlockEmptyUA,
+				"cc_enabled":        cfg.CCEnabled,
+				"scanner_block":     cfg.ScannerBlock,
+			},
+		})
+		return
+
+	case path == "/api/config" && r.Method == "GET":
+		jsonResponse(w, 200, a.getConfig())
+		return
+
+	case path == "/api/config" && r.Method == "POST":
+		b, _ := io.ReadAll(io.LimitReader(r.Body, 4*1024*1024))
+		next, err := mergeConfigJSON(a.getConfig(), b)
+		if err != nil {
+			jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": err.Error()})
+			return
+		}
+		res, err := a.applyNewConfig(next)
+		if err != nil {
+			jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": err.Error()})
+			return
+		}
+		jsonResponse(w, 200, res)
+		return
+
+	case path == "/api/site/enable" && r.Method == "POST":
+		var req struct {
+			Name        string `json:"name"`
+			Mode        string `json:"mode"`
+			Domains     []string `json:"domains"`
+			UpstreamHTTP string `json:"upstream_http"`
+		}
+		if err := readBodyJSON(r, &req); err != nil {
+			jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": err.Error()})
+			return
+		}
+		mode := req.Mode
+		if mode != "block" && mode != "observe" {
+			mode = "block"
+		}
+		next := cloneConfig(a.getConfig())
+		var sc *SiteConfig
+		if vh, err := SyncSiteFromVhost(req.Name); err == nil {
+			sc = vh
+		} else {
+			if len(req.Domains) == 0 {
+				jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": err.Error()})
+				return
+			}
+			sc = &SiteConfig{Name: req.Name, Domains: req.Domains, Mode: mode, UpstreamHTTP: req.UpstreamHTTP}
+		}
+		sc.Mode = mode
+		if req.UpstreamHTTP != "" {
+			sc.UpstreamHTTP = req.UpstreamHTTP
+		}
+		if existing, ok := next.Sites[req.Name]; ok {
+			if sc.UpstreamHTTP == "" {
+				sc.UpstreamHTTP = existing.UpstreamHTTP
+			}
+			if sc.UpstreamHTTPS == "" {
+				sc.UpstreamHTTPS = existing.UpstreamHTTPS
+			}
+		}
+		next.Sites[req.Name] = sc
+		next.ProxyEnabled = true
+		if findNginxBinary() != "" {
+			next.NginxManaged = true
+		}
+		res, err := a.applyNewConfig(next)
+		if err != nil {
+			jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": err.Error()})
+			return
+		}
+		res["site"] = sc
+		res["msg"] = fmt.Sprintf("站点 %s 已接入 KWAF（当前模式：%s）", req.Name, modeText(mode))
+		jsonResponse(w, 200, res)
+		return
+
+	case path == "/api/site/mode" && r.Method == "POST":
+		var req struct {
+			Name string `json:"name"`
+			Mode string `json:"mode"`
+		}
+		if err := readBodyJSON(r, &req); err != nil {
+			jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": err.Error()})
+			return
+		}
+		next := cloneConfig(a.getConfig())
+		s, ok := next.Sites[req.Name]
+		if !ok {
+			jsonResponse(w, 404, map[string]interface{}{"ok": false, "error": "未找到该站点防护记录"})
+			return
+		}
+		if req.Mode != "observe" && req.Mode != "block" && req.Mode != "off" {
+			jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": "模式只能是 observe / block / off"})
+			return
+		}
+		s.Mode = req.Mode
+		res, err := a.applyNewConfig(next)
+		if err != nil {
+			jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": err.Error()})
+			return
+		}
+		res["msg"] = "模式已切换为 " + modeText(req.Mode)
+		jsonResponse(w, 200, res)
+		return
+
+	case path == "/api/site/disable" && r.Method == "POST":
+		var req struct {
+			Name string `json:"name"`
+		}
+		if err := readBodyJSON(r, &req); err != nil {
+			jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": err.Error()})
+			return
+		}
+		next := cloneConfig(a.getConfig())
+		if s, ok := next.Sites[req.Name]; ok {
+			s.Mode = "off"
+		}
+		activeLeft := 0
+		for _, s := range next.Sites {
+			if s.Mode != "off" {
+				activeLeft++
+			}
+		}
+		if activeLeft == 0 && next.ProxyEnabled {
+			res, err := a.disableAllProtection(false)
+			if err != nil {
+				jsonResponse(w, 200, map[string]interface{}{"ok": true, "partial": true, "warning": err.Error(), "detail": res})
+				return
+			}
+			res["msg"] = "站点已停用防护，已恢复原端口并交还 Nginx"
+			jsonResponse(w, 200, res)
+			return
+		}
+		res, err := a.applyNewConfig(next)
+		if err != nil {
+			jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": err.Error()})
+			return
+		}
+		res["msg"] = "该站点已关闭防护（其他受保护站点不受影响）"
+		jsonResponse(w, 200, res)
+		return
+
+	case path == "/api/protection/disable_all" && r.Method == "POST":
+		var req struct {
+			ClearBans bool `json:"clear_bans"`
+		}
+		_ = readBodyJSON(r, &req)
+		res, err := a.disableAllProtection(req.ClearBans)
+		if err != nil {
+			jsonResponse(w, 500, res)
+			return
+		}
+		jsonResponse(w, 200, res)
+		return
+
+	case path == "/api/nginx/reconcile" && r.Method == "POST":
+		res, err := a.nginx.Reconcile(a.getConfig())
+		if err != nil {
+			jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": err.Error()})
+			return
+		}
+		res["ok"] = true
+		jsonResponse(w, 200, res)
+		return
+
+	case path == "/api/events" && r.Method == "GET":
+		q := r.URL.Query()
+		limit := atoiDefault(q.Get("limit"), 200)
+		events := a.events.Query(limit, q.Get("ip"), q.Get("action"), q.Get("category"), q.Get("kw"))
+		if events == nil {
+			events = []SecurityEvent{}
+		}
+		jsonResponse(w, 200, map[string]interface{}{"ok": true, "events": events, "count": len(events)})
+		return
+
+	case path == "/api/bans" && r.Method == "GET":
+		list := a.bans.List()
+		for _, b := range list {
+			b.Loc = a.geo.Lookup(b.IP).Label
+		}
+		jsonResponse(w, 200, map[string]interface{}{"ok": true, "bans": list})
+		return
+
+	case path == "/api/bans/add" && r.Method == "POST":
+		var req struct {
+			IP      string `json:"ip"`
+			Seconds int    `json:"seconds"`
+			Reason  string `json:"reason"`
+		}
+		if err := readBodyJSON(r, &req); err != nil {
+			jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": err.Error()})
+			return
+		}
+		if net.ParseIP(strings.TrimSpace(req.IP)) == nil {
+			jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": "请输入有效的单个 IPv4 或 IPv6 地址"})
+			return
+		}
+		dur := req.Seconds
+		if dur == 0 {
+			dur = a.getConfig().BanDefaultSec
+		}
+		if dur < 0 {
+			dur = 0
+		}
+		if dur > 86400*365 {
+			dur = 86400 * 365
+		}
+		if req.Reason == "" {
+			req.Reason = "管理员手动封禁"
+		}
+		a.addBan(req.IP, dur, req.Reason, "manual")
+		jsonResponse(w, 200, map[string]interface{}{"ok": true, "msg": "已加入封禁列表"})
+		return
+
+	case path == "/api/bans/remove" && r.Method == "POST":
+		var req struct {
+			IP string `json:"ip"`
+		}
+		_ = readBodyJSON(r, &req)
+		ok := a.bans.Remove(req.IP)
+		jsonResponse(w, 200, map[string]interface{}{"ok": ok, "msg": map[bool]string{true: "已解封", false: "该 IP 不在封禁列表中"}[ok]})
+		return
+
+	case path == "/api/bans/batch_add" && r.Method == "POST":
+		a.handleBatchBanAdd(w, r)
+		return
+
+	case path == "/api/bans/batch_remove" && r.Method == "POST":
+		a.handleBatchUnban(w, r)
+		return
+
+	case path == "/api/bans/clear" && r.Method == "POST":
+		a.handleClearBans(w, r)
+		return
+
+	case path == "/api/rules/simulate" && r.Method == "POST":
+		a.handleSimulate(w, r)
+		return
+
+	case path == "/api/rules" && r.Method == "GET":
+		cfg := a.getConfig()
+		crsVer, ruleFiles, _ := a.engine.Box().info()
+		files := []string{}
+		for _, f := range listConfFiles(CustomRulesDir) {
+			files = append(files, f)
+		}
+		jsonResponse(w, 200, map[string]interface{}{
+			"ok":             true,
+			"crs_version":    crsVer,
+			"crs_files":      ruleFiles,
+			"virtual_patches": cfg.VirtualPatches,
+			"custom_files":   files,
+		})
+		return
+
+	case path == "/api/rules/test" && r.Method == "POST":
+		var req struct {
+			Rule   string `json:"rule"`
+			Action string `json:"action"`
+		}
+		if err := readBodyJSON(r, &req); err != nil {
+			jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": err.Error()})
+			return
+		}
+		if err := validateVirtualPatchRule(req.Rule); err != nil {
+			jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": err.Error()})
+			return
+		}
+		cand := &VirtualPatch{Rule: req.Rule, Action: req.Action, Enabled: true}
+		if cand.Action != "log" {
+			cand.Action = "block"
+		}
+		_, err := a.engine.CompileOnly(a.getConfig(), cand)
+		if err != nil {
+			jsonResponse(w, 200, map[string]interface{}{"ok": false, "error": err.Error()})
+			return
+		}
+		jsonResponse(w, 200, map[string]interface{}{"ok": true, "msg": "规则语法编译通过，可用于当前引擎"})
+		return
+
+	case path == "/api/rules/save" && r.Method == "POST":
+		var req VirtualPatch
+		if err := readBodyJSON(r, &req); err != nil {
+			jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": err.Error()})
+			return
+		}
+		if strings.TrimSpace(req.Name) == "" || strings.TrimSpace(req.Rule) == "" {
+			jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": "规则名称和 SecLang 规则内容不能为空"})
+			return
+		}
+		if err := validateVirtualPatchRule(req.Rule); err != nil {
+			jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": err.Error()})
+			return
+		}
+		if req.Action != "log" {
+			req.Action = "block"
+		}
+		if req.Severity == "" {
+			req.Severity = "high"
+		}
+		next := cloneConfig(a.getConfig())
+		if req.ID == 0 {
+			var maxID int64 = 1
+			for _, p := range next.VirtualPatches {
+				if p.ID >= maxID {
+					maxID = p.ID + 1
+				}
+			}
+			req.ID = maxID
+		}
+		found := false
+		for i := range next.VirtualPatches {
+			if next.VirtualPatches[i].ID == req.ID {
+				next.VirtualPatches[i] = req
+				found = true
+				break
+			}
+		}
+		if !found {
+			next.VirtualPatches = append(next.VirtualPatches, req)
+		}
+		if _, err := a.applyNewConfig(next); err != nil {
+			jsonResponse(w, 200, map[string]interface{}{"ok": false, "error": err.Error()})
+			return
+		}
+		jsonResponse(w, 200, map[string]interface{}{"ok": true, "id": req.ID, "msg": "虚拟补丁规则已保存并热生效"})
+		return
+
+	case path == "/api/rules/delete" && r.Method == "POST":
+		var req struct {
+			ID int64 `json:"id"`
+		}
+		if err := readBodyJSON(r, &req); err != nil {
+			jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": err.Error()})
+			return
+		}
+		next := cloneConfig(a.getConfig())
+		out := next.VirtualPatches[:0]
+		for _, p := range next.VirtualPatches {
+			if p.ID != req.ID {
+				out = append(out, p)
+			}
+		}
+		next.VirtualPatches = out
+		if _, err := a.applyNewConfig(next); err != nil {
+			jsonResponse(w, 200, map[string]interface{}{"ok": false, "error": err.Error()})
+			return
+		}
+		jsonResponse(w, 200, map[string]interface{}{"ok": true, "msg": "已删除并热生效"})
+		return
+	}
+
+	jsonResponse(w, 404, map[string]interface{}{"ok": false, "error": "接口不存在: " + path})
+}
+
+func (a *App) serverLoc(cfg *Config) map[string]interface{} {
+	return map[string]interface{}{
+		"label": cfg.ServerLabel,
+		"lat":   cfg.ServerLat,
+		"lon":   cfg.ServerLon,
+	}
+}
+
+func modeText(m string) string {
+	switch m {
+	case "block":
+		return "拦截模式"
+	case "observe":
+		return "观察模式"
+	default:
+		return "已关闭"
+	}
+}

@@ -1,0 +1,12 @@
+{
+  "assets": {
+    "country_data.js": {
+      "sha256": "e31c1ad91efc59639799b0b2cb91216d6d623a4c12f42cd81f4197df114f7cac",
+      "bytes": 267865
+    },
+    "earth_data.js": {
+      "sha256": "487a01934b8dbbcbf6185dfc100bcdad38054f7eba4783f3bf92c222ea46491b",
+      "bytes": 673451
+    }
+  }
+}

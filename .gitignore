@@ -1,0 +1,20 @@
+# Workspace & local tooling artifacts
+.workbuddy/
+*.miora
+
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Build outputs
+build/kwafd
+build/kwafd.exe
+build/*.zip
+
+# GeoIP / runtime data (never commit MMDB databases)
+*.mmdb
+
+# OS files
+.DS_Store
+Thumbs.db

@@ -1,2 +1,144 @@
 # KWAF
+
+![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)
+![Version](https://img.shields.io/badge/version-0.4.1-brightgreen.svg)
+![Go](https://img.shields.io/badge/Go-1.23-00ADD8.svg)
+![OWASP CRS](https://img.shields.io/badge/OWASP%20CRS-4.18.0-orange.svg)
+
 专为宝塔面板用户打造的免费开源 WAF 防火墙：原生集成左侧菜单，一键接入站点。基于 Go + Coraza + OWASP CRS 4.18，支持 SQLi/XSS/RCE 拦截、CC 限流、自动封禁、GeoIP 地域管控、CVE 虚拟补丁与 3D 地球防护大屏。
+
+KWAF 采用「Go 反向代理核心（`kwafd`）+ 宝塔原生 Python 插件」架构：直接接管服务器 80/443 端口，按域名将正常流量转发给 Nginx 站点（回环端口 18080 / 18443），全程热加载规则，无需为每个站点单独配置 Nginx 规则文件。
+
+## 主要功能
+
+- **Web 攻击防护**：集成 Coraza 引擎与 OWASP CRS 4.18 规则集，覆盖 SQL 注入、XSS、命令执行（RCE）、路径穿越（LFI/RFI）、恶意文件上传、反序列化与常见 CMS 漏洞。
+- **CC 频率限制**：按「来源 IP + 域名」令牌桶限速，支持按 `IP + URI` 细分接口防刷，超限返回 429 或自动封禁。
+- **登录爆破防护**：监控指定登录接口 POST 请求，支持「HTTP 状态码 + 响应内容关键字」双判定（兼容返回 200 的 CMS）。
+- **智能自动封禁**：拦截模式下，单 IP 在设定窗口内触发攻击拦截达到阈值后自动加入临时封禁（默认 60 秒 12 次封 1 小时，可调）。
+- **IP / 地域 / 访问控制（ACL）**：
+  - IP / CIDR 黑白名单（白名单豁免全部检测）；
+  - GeoIP 国家/地区拦截、一键「仅放行中国大陆」；
+  - URL 黑/白名单（支持回调路径前缀放行）、自定义 User-Agent 黑名单、内置扫描器 UA 拦截、HTTP 方法管控。
+- **CVE / CMS 虚拟补丁**：在线编写 SecLang `SecRule` 规则，内置安全守卫（拒绝 `SecRuleEngine Off`、`Include` 等危险指令）与全量试编译，保存热生效；提供 Log4j JNDI、ThinkPHP RCE、敏感备份文件等快速模板。
+- **攻击样本在线演练（沙盒）**：用真实规则引擎评估构造的请求（URI、Header、UA、POST Body、来源 IP），不污染攻击日志、不触发封禁。
+- **3D 地球防护大屏**：基于 Three.js 的实时攻击来源地球弧线、常显国界轮廓、地区 Top 10、服务器定位与实时攻击播报。
+- **运营报表导出**：攻击日志 CSV、封禁名单 TXT、HTML 安全运营报告与一键复制文本摘要。
+- **原生集成体验**：宝塔左侧菜单直达、深色主题自适应、后台非概览页分段式清爽布局。
+
+## 默认安全防护设计
+
+- **两种站点模式**：`block`（拦截模式，默认，新接入站点推荐）与 `observe`（观察模式，只记录不拦截）。
+- **Nginx 配置备份与自动回滚**：开启防护前自动备份站点原配置；任何 `nginx -t` 校验失败自动恢复原配置，避免网站失联。
+- **一键应急恢复**：在「全局设置 → 守护进程与系统维护」点击「一键应急关闭并恢复 Nginx」，立即交还 80/443 端口并从备份还原 Nginx 配置。
+- **安全卸载**：「卸载 KWAF」需手动输入口令 `确认卸载`；先同步恢复 Nginx 原配置并确认成功后，再由独立后台脚本清理系统服务、菜单、插件与程序目录，**不影响宝塔面板、网站文件与数据库**。
+- **管理面安全**：核心守护进程仅监听 Unix Socket（`/run/kwaf/kwafd.sock`），校验对端进程 UID（`SO_PEERCRED`）并做文件权限隔离；插件侧接口带 CSRF Token 校验。
+- **真实来源 IP**：基于 `trusted_proxies` 可信代理白名单（默认 `127.0.0.0/8`、`::1/128`），从右向左解析 `X-Forwarded-For`，不可信来源伪造 XFF 头会被忽略。
+
+## 目录结构
+
+```text
+kwafd/                 # Go 核心守护进程（反向代理、Coraza 引擎、ACL、CC/爆破/自动封禁、GeoIP、管理 API）
+plugin/kwaf/           # 宝塔面板原生插件
+  ├── kwaf_main.py     # 后端接口（封装 Unix Socket 管理 API、站点开关、配置保存、导出与卸载）
+  ├── kwaf_menu.py     # 宝塔菜单/路由注入与还原脚本
+  ├── kwaf_ui.html     # 管理后台单页界面
+  ├── templates/       # 宝塔路由渲染模板入口
+  ├── static/          # 大屏与前端静态资源（Three.js、地球数据、asset_loader）
+  ├── install.sh       # 插件安装后初始化脚本
+  └── uninstall.sh     # 安全卸载脚本
+assets_build/          # 3D 地球地图数据与生成脚本（Natural Earth，公有领域 CC0）
+build/                 # 版本一致性校验脚本
+.github/workflows/     # GitHub Actions CI（版本/资源校验、go vet、go test -race、JS/Shell 语法检查）
+Makefile               # 构建、测试、校验、打包命令
+```
+
+## 构建与本地校验
+
+环境要求：Go `1.23.10+`、Python `3.10+`、（可选）Node.js 用于 JS 语法检查。
+
+```bash
+# 运行完整静态校验（版本一致性、前端资源一致性、Python/Shell 语法）
+make verify
+
+# 编译守护进程到 build/kwafd 并运行测试（含 -race 竞态检测）
+make build
+make test
+
+# 打包宝塔插件离线安装包（输出 build/kwaf-<版本>.zip）
+make package
+```
+
+## 部署安装（Ubuntu / Debian + 宝塔面板）
+
+源码仓库不包含编译后的二进制、OWASP CRS 规则包与 GeoIP 数据库，按以下步骤在服务器上部署：
+
+```bash
+# 1. 编译 Linux amd64 静态二进制（在服务器上安装 golang-go 或交叉编译上传均可）
+cd kwafd
+go build -o kwafd .
+cd ..
+mkdir -p /www/server/kwaf
+install -m 755 kwafd/kwafd /www/server/kwaf/kwafd
+
+# 2. 安装 OWASP CRS 4.18.0 到 /www/server/kwaf/crs
+mkdir -p /tmp/crs-install && cd /tmp/crs-install
+curl -fL -o crs.tar.gz https://github.com/coreruleset/coreruleset/archive/refs/tags/v4.18.0.tar.gz
+tar -xzf crs.tar.gz
+mkdir -p /www/server/kwaf/crs
+cp -a coreruleset-4.18.0/. /www/server/kwaf/crs/
+cp -n /www/server/kwaf/crs/crs-setup.conf.example /www/server/kwaf/crs/crs-setup.conf
+
+# 3. 下载 DB-IP City Lite GeoIP 数据库（CC BY 4.0，按月更新）
+mkdir -p /www/server/kwaf/geoip
+MONTH=$(date +%Y-%m)
+curl -fL -o /www/server/kwaf/geoip/dbip-city-lite.mmdb.gz \
+  "https://download.db-ip.com/free/dbip-city-lite-${MONTH}.mmdb.gz"
+gunzip -f /www/server/kwaf/geoip/dbip-city-lite.mmdb.gz
+
+# 4. 创建 systemd 服务
+cat > /etc/systemd/system/kwafd.service <<'EOF'
+[Unit]
+Description=KWAF Core WAF Service
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/www/server/kwaf/kwafd
+Restart=on-failure
+RestartSec=3
+LimitNOFILE=65535
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+# 5. 安装宝塔插件并启动核心服务
+mkdir -p /www/server/panel/plugin/kwaf
+cp -a plugin/kwaf/. /www/server/panel/plugin/kwaf/
+chmod 755 /www/server/panel/plugin/kwaf/install.sh /www/server/panel/plugin/kwaf/uninstall.sh
+bash /www/server/panel/plugin/kwaf/install.sh
+
+systemctl daemon-reload
+systemctl enable --now kwafd
+systemctl status kwafd
+```
+
+部署完成后，登录宝塔面板左侧点击 **KWAF** 进入后台：
+1. 在「站点防护」中开启需要防护的网站（默认即为拦截模式，也可先切观察模式观察误报）；
+2. 核心服务会自动备份 Nginx 站点配置、将原站点改写到回环端口并接管 80/443；
+3. 可在「全局设置」中配置 CC 阈值、自动封禁策略或下载 GeoIP 地域策略。
+
+> 提示：如果域名使用了 Cloudflare 等 CDN，请在开启防护前确认回源架构；若 `kwafd` 只收到来自 CDN 节点的连接，需将对应 CDN 网段加入 `config.json` 的 `trusted_proxies` 以正确还原访客真实 IP。
+
+## 开源协议与第三方声明
+
+本项目基于 **Apache License 2.0** 免费开源（详见 [LICENSE](./LICENSE)），允许个人与企业免费使用、修改和二次分发（需保留版权与许可声明）。
+
+第三方组件与数据说明详见 [NOTICE](./NOTICE)：
+
+- [Coraza](https://github.com/corazawaf/coraza)：Apache-2.0
+- [OWASP Core Rule Set (CRS)](https://github.com/coreruleset/coreruleset)：Apache-2.0（运行时加载，不随本仓库分发规则包）
+- [Three.js](https://github.com/mrdoob/three.js)：MIT
+- [Natural Earth](https://www.naturalearthdata.com/)：公有领域（CC0），仅用于大屏国界/陆地轮廓
+- IP 地理位置数据库使用 [DB-IP City Lite](https://db-ip.com/db/download/ip-to-city-lite)（CC BY 4.0），通过 `maxminddb-golang` 读取，数据库文件由部署方单独下载、不随仓库分发。

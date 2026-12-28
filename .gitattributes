@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.sh text eol=lf
+Makefile text eol=lf
+*.go text eol=lf
+*.py text eol=lf
+*.js text eol=lf
+*.html text eol=lf
+*.json text eol=lf
+*.geojson text eol=lf
