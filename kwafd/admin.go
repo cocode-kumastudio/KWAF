@@ -81,6 +81,18 @@ func (a *App) applyNewConfig(next *Config) (map[string]interface{}, error) {
 
 	oldCfg := a.getConfig()
 	var reconcileInfo map[string]interface{}
+	if next.ProxyEnabled && next.NginxManaged && (!oldCfg.ProxyEnabled || !oldCfg.NginxManaged) {
+		scan := a.getConflicts().Scan(true)
+		var blockers []string
+		for _, it := range scan.Items {
+			if it.Active && it.Severity == "blocker" && it.ID != "nginx_missing" {
+				blockers = append(blockers, "【"+it.Name+"】"+it.Summary)
+			}
+		}
+		if len(blockers) > 0 {
+			return nil, fmt.Errorf("冲突检测发现 %d 项阻断项，为防止与其他 WAF 或端口服务冲突，已拒绝开启防护接管（可到「全局设置 → 冲突检测」查看详情并处理）：\n- %s", len(blockers), strings.Join(blockers, "\n- "))
+		}
+	}
 	if next.ProxyEnabled && next.NginxManaged {
 		reconcileInfo, err = a.nginx.Reconcile(next)
 		if err != nil {
@@ -143,10 +155,10 @@ func (a *App) disableAllProtection(clearBans bool) (map[string]interface{}, erro
 		return map[string]interface{}{"ok": false, "proxy_stopped": true, "restore": restoreInfo}, restoreErr
 	}
 	return map[string]interface{}{
-		"ok":           true,
+		"ok":            true,
 		"proxy_stopped": true,
-		"restore":      restoreInfo,
-		"msg":          "已关闭 KWAF 流量接管并恢复 Nginx 原配置（服务仍驻留供管理）",
+		"restore":       restoreInfo,
+		"msg":           "已关闭 KWAF 流量接管并恢复 Nginx 原配置（服务仍驻留供管理）",
 	}, nil
 }
 
@@ -214,16 +226,16 @@ func (a *App) handleAdmin(w http.ResponseWriter, r *http.Request) {
 		ok, errStr := a.engine.LastStatus()
 		crsVer, ruleFiles, customCount := a.engine.Box().info()
 		jsonResponse(w, 200, map[string]interface{}{
-			"ok":            true,
-			"version":       KWAFDVersion,
-			"engine_ok":     ok,
-			"engine_error":  errStr,
-			"crs_version":   crsVer,
-			"crs_files":     ruleFiles,
-			"custom_rules":  customCount,
-			"uptime_sec":    int64(time.Since(a.startTime).Seconds()),
-			"proxy":         a.proxy.Status(),
-			"active_bans":   len(a.bans.List()),
+			"ok":           true,
+			"version":      KWAFDVersion,
+			"engine_ok":    ok,
+			"engine_error": errStr,
+			"crs_version":  crsVer,
+			"crs_files":    ruleFiles,
+			"custom_rules": customCount,
+			"uptime_sec":   int64(time.Since(a.startTime).Seconds()),
+			"proxy":        a.proxy.Status(),
+			"active_bans":  len(a.bans.List()),
 		})
 		return
 
@@ -243,22 +255,23 @@ func (a *App) handleAdmin(w http.ResponseWriter, r *http.Request) {
 		}
 		stats["active_bans"] = len(a.bans.List())
 		jsonResponse(w, 200, map[string]interface{}{
-			"ok":            true,
-			"version":       KWAFDVersion,
-			"engine_ok":     ok,
-			"engine_error":  errStr,
-			"crs_version":   crsVer,
-			"crs_files":     ruleFiles,
-			"custom_rules":  customCount,
-			"uptime_sec":    int64(time.Since(a.startTime).Seconds()),
-			"proxy":         a.proxy.Status(),
-			"nginx":         a.nginx.Status(),
-			"sites":         sites,
-			"protected_cnt": protectedCount,
-			"geo_ready":     a.geo.Ready(),
-			"server_loc":    a.serverLoc(cfg),
-			"stats":         stats,
-			"recent_events": a.events.Query(12, "", "", ""),
+			"ok":               true,
+			"version":          KWAFDVersion,
+			"engine_ok":        ok,
+			"engine_error":     errStr,
+			"crs_version":      crsVer,
+			"crs_files":        ruleFiles,
+			"custom_rules":     customCount,
+			"uptime_sec":       int64(time.Since(a.startTime).Seconds()),
+			"proxy":            a.proxy.Status(),
+			"nginx":            a.nginx.Status(),
+			"sites":            sites,
+			"protected_cnt":    protectedCount,
+			"geo_ready":        a.geo.Ready(),
+			"server_loc":       a.serverLoc(cfg),
+			"stats":            stats,
+			"recent_events":    a.events.Query(12, "", "", ""),
+			"conflict_summary": a.getConflicts().copySummary(),
 		})
 		return
 
@@ -292,16 +305,16 @@ func (a *App) handleAdmin(w http.ResponseWriter, r *http.Request) {
 			"recent_events": a.events.Query(60, "", "", ""),
 			"ban_ips":       banIPs,
 			"features": map[string]interface{}{
-				"auto_ban_enabled":  cfg.AutoBanEnabled,
-				"auto_ban_threshold": cfg.AutoBanThreshold,
+				"auto_ban_enabled":    cfg.AutoBanEnabled,
+				"auto_ban_threshold":  cfg.AutoBanThreshold,
 				"auto_ban_window_sec": cfg.AutoBanWindowSec,
-				"auto_ban_sec":      cfg.AutoBanSec,
-				"china_only":        cfg.ChinaOnly,
-			"block_countries":   cfg.BlockCountries,
-			"block_cidrs":       cfg.BlockCIDRs,
-			"block_empty_ua":    cfg.BlockEmptyUA,
-				"cc_enabled":        cfg.CCEnabled,
-				"scanner_block":     cfg.ScannerBlock,
+				"auto_ban_sec":        cfg.AutoBanSec,
+				"china_only":          cfg.ChinaOnly,
+				"block_countries":     cfg.BlockCountries,
+				"block_cidrs":         cfg.BlockCIDRs,
+				"block_empty_ua":      cfg.BlockEmptyUA,
+				"cc_enabled":          cfg.CCEnabled,
+				"scanner_block":       cfg.ScannerBlock,
 			},
 		})
 		return
@@ -327,10 +340,10 @@ func (a *App) handleAdmin(w http.ResponseWriter, r *http.Request) {
 
 	case path == "/api/site/enable" && r.Method == "POST":
 		var req struct {
-			Name        string `json:"name"`
-			Mode        string `json:"mode"`
-			Domains     []string `json:"domains"`
-			UpstreamHTTP string `json:"upstream_http"`
+			Name         string   `json:"name"`
+			Mode         string   `json:"mode"`
+			Domains      []string `json:"domains"`
+			UpstreamHTTP string   `json:"upstream_http"`
 		}
 		if err := readBodyJSON(r, &req); err != nil {
 			jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": err.Error()})
@@ -549,11 +562,11 @@ func (a *App) handleAdmin(w http.ResponseWriter, r *http.Request) {
 			files = append(files, f)
 		}
 		jsonResponse(w, 200, map[string]interface{}{
-			"ok":             true,
-			"crs_version":    crsVer,
-			"crs_files":      ruleFiles,
+			"ok":              true,
+			"crs_version":     crsVer,
+			"crs_files":       ruleFiles,
 			"virtual_patches": cfg.VirtualPatches,
-			"custom_files":   files,
+			"custom_files":    files,
 		})
 		return
 
@@ -651,6 +664,63 @@ func (a *App) handleAdmin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		jsonResponse(w, 200, map[string]interface{}{"ok": true, "msg": "已删除并热生效"})
+		return
+
+	case path == "/api/conflicts/summary" && r.Method == "GET":
+		jsonResponse(w, 200, map[string]interface{}{"ok": true, "summary": a.getConflicts().copySummary()})
+		return
+
+	case path == "/api/conflicts/scan" && (r.Method == "GET" || r.Method == "POST"):
+		deep := r.URL.Query().Get("deep") == "1" || r.URL.Query().Get("deep") == "true"
+		if r.Method == "POST" && r.Body != nil {
+			var req struct {
+				Deep bool `json:"deep"`
+			}
+			_ = readBodyJSON(r, &req)
+			if req.Deep {
+				deep = true
+			}
+		}
+		jsonResponse(w, 200, a.getConflicts().Scan(deep))
+		return
+
+	case path == "/api/conflicts/quarantine" && r.Method == "POST":
+		var req struct {
+			Target       string `json:"target"`
+			Confirm      string `json:"confirm"`
+			IncludeTotal bool   `json:"include_total"`
+		}
+		if err := readBodyJSON(r, &req); err != nil {
+			jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": err.Error()})
+			return
+		}
+		if req.Target != "" && req.Target != ConflictTargetBTWAF {
+			jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": "实验性隔离目前仅支持目标 btwaf（宝塔官方 WAF）"})
+			return
+		}
+		res := a.getConflicts().QuarantineBTWAF(req.Confirm, req.IncludeTotal)
+		code := 200
+		if !res.OK {
+			code = 400
+		}
+		jsonResponse(w, code, res)
+		return
+
+	case path == "/api/conflicts/restore" && r.Method == "POST":
+		var req struct {
+			Confirm string `json:"confirm"`
+			Reason  string `json:"reason"`
+		}
+		if err := readBodyJSON(r, &req); err != nil {
+			jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": err.Error()})
+			return
+		}
+		res := a.getConflicts().RestoreBTWAF(req.Confirm, req.Reason)
+		code := 200
+		if !res.OK {
+			code = 400
+		}
+		jsonResponse(w, code, res)
 		return
 	}
 

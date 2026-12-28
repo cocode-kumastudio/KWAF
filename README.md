@@ -184,9 +184,66 @@ kwaf help            # 查看命令帮助
 | `kwaf ban` / `kwaf 8` | `scripts/ban.sh` | IP 封禁管理（支持 `kwaf ban add 1.2.3.4 3600`、`kwaf ban del 1.2.3.4`） |
 | `kwaf logs` / `kwaf 9` | `scripts/logs.sh` | 彩色格式化实时攻击日志（`kwaf logs -n 100`） |
 | `kwaf crs` / `kwaf 10` | `scripts/crs_update.sh` | 在线下载并更新 OWASP CRS，自动备份 + 热编译 + 失败回滚 |
-| `kwaf uninstall` / `kwaf 11` | `scripts/uninstall.sh` | 终端卸载（输入口令确认，先恢复 Nginx 再清理并删除 `/usr/bin/kwaf`） |
+| `kwaf uninstall` / `kwaf 11` | `scripts/uninstall.sh` | 终端卸载（询问是否恢复已隔离的官方 WAF，再恢复 Nginx 并清理文件） |
+| `kwaf conflicts` / `kwaf 12` | `scripts/conflicts.sh` | 冲突检测与官方 WAF 隔离/恢复（`scan [--deep]` / `quarantine` / `restore` / `manual`） |
 
-> 实现原理：`/usr/bin/kwaf` 软链接到 `/www/server/kwaf/kwaf.sh`。脚本通过本地 Unix Socket（`/run/kwaf/kwafd.sock`）调用核心接口，不需要宝塔面板登录态，离线内网环境也能用。手动安装或升级 CLI 可执行 `bash /www/server/panel/plugin/kwaf/install.sh`。
+> 实现原理：`/usr/bin/kwaf` 软链接到 `/www/server/kwaf/kwaf.sh`。脚本通过本地 Unix Socket（`/run/kwaf/kwafd.sock`）调用核心接口，不需要宝塔面板登录态，离线内网环境也能用（守护进程不在时冲突维护会自动降级调用 `kwafd` 离线维护命令）。手动安装或升级 CLI 可执行 `bash /www/server/panel/plugin/kwaf/install.sh`。
+
+## 宝塔官方 WAF（btwaf）冲突处理与实验性隔离（v0.5.0）
+
+### 为什么宝塔里「关闭官方 WAF」后仍提示冲突？
+
+官方 WAF 的关闭开关只把 `/www/server/btwaf/config.json` 的 `open` 改为 `false`；`/www/server/panel/vhost/nginx/btwaf.conf` 仍在 Nginx 配置里注册 `lua_shared_dict`、`init_by_lua_file`、`access_by_lua_file`、`body_filter_by_lua_file` 和 `lua_package_path`。只要这些 Nginx 钩子还在加载，两台 WAF 就同时处于请求链上。
+
+v0.5.0 起 KWAF 按 **Nginx 活动配置图中的真实钩子** 判断冲突，不再仅凭目录存在弹红色警告：
+- 仅目录残留（未挂载钩子）：普通信息提示，不影响开启 KWAF；
+- 活动钩子仍挂载：红色告警并列为阻断项，KWAF 在钩子冲突时拒绝强行改写 80/443 端口；开启站点前还会做深度检测（`nginx -t`、公网/回源端口非 Nginx 进程占用、ModSecurity/NAXSI/其他 Lua WAF、`lua_package_path` 重复、`real_ip_header` 多处定义、SELinux、官方 WAF crontab/systemd 残留等）。
+
+### 手动关闭官方 WAF 钩子（不使用自动隔离也可以）
+
+在 SSH 终端执行（完整注释掉钩子，不删除官方 WAF 数据目录）：
+
+```bash
+# 1. 建备份目录并备份（放 /root，不放 /tmp 防重启丢失）
+BK="/root/btwaf_manual_backup_$(date +%Y%m%d_%H%M%S)"
+mkdir -p "$BK"
+cp -a /www/server/nginx/conf/nginx.conf "$BK/nginx.conf" 2>/dev/null || true
+cp -a /www/server/panel/vhost/nginx/btwaf.conf "$BK/" 2>/dev/null || true
+
+# 2. 把官方 WAF 的 Nginx 挂载文件移出 *.conf 匹配范围
+if [ -f /www/server/panel/vhost/nginx/btwaf.conf ]; then
+  mv /www/server/panel/vhost/nginx/btwaf.conf "$BK/"
+fi
+
+# 3. 检查是否还有未注释的 btwaf 引用（若有输出，手动编辑注释对应行）
+grep -RInE '^[^#]*btwaf' /www/server/nginx/conf/nginx.conf /www/server/panel/vhost/nginx/*.conf 2>/dev/null || true
+
+# 4. 语法校验通过后平滑重载
+/www/server/nginx/sbin/nginx -t && /www/server/nginx/sbin/nginx -s reload
+```
+
+也可在面板「全局设置 → 冲突检测 → 手动处理命令教程」或执行 `kwaf conflicts manual` 直接复制。
+
+### 实验性自动隔离 / 恢复（必须手动确认）
+
+入口：宝塔面板「全局设置 → 冲突检测」，或终端 `kwaf conflicts quarantine` / `kwaf conflicts restore`。
+
+- **手动确认**：隔离必须输入 `确认隔离`，恢复必须输入 `确认恢复`；安装、启动、扫描过程绝不自动隔离任何第三方 WAF。
+- **精确隔离与字节级还原**：纯 `btwaf*.conf` 钩子文件校验 SHA256 后移入 `/www/server/kwaf/backups/conflicts/<编号>/files/`；混在其他文件里的 btwaf 语句只注释对应语句并记录 base64 原文标记；若主配置显式 `include` 了钩子文件，优先注释该 `include` 行而不移动原文件。
+- **不覆盖新配置与后续端口改动**：恢复按标记定位原行；若隔离后同一行的非钩子语句被改动（例如 `listen` 端口调整），保留当前非钩子语句并补回原钩子语句。若原路径出现了内容不同的新文件（例如隔离后宝塔又「修复/重装」过官方 WAF），恢复会预检拒绝并提示手动处理，不静默覆盖。支持多次追加隔离后按最后一次移动记录还原。
+- **事务与失败回滚**：操作全程加进程锁与磁盘锁，先生成清单再落盘，写完后检查无残留钩子、花括号配对、`nginx -t` 与平滑 reload；任一步失败自动回滚到操作前状态。
+- **边界说明**：
+  - 只隔离 Nginx 配置钩子，不删除/移动 `/www/server/btwaf` 与 `/www/server/panel/plugin/btwaf`；
+  - 不自动改 crontab 或禁用 systemd 单元（扫描出残留后台任务会给出 `manual_action` 参考命令）；
+  - `total.conf` 属于宝塔日志统计组件，默认不处理，可在隔离时勾选/加 `--include-total` 一并处理；
+  - 隔离备份放在 `/www/server/kwaf/backups/conflicts/` 下持久保存（不放在 `/tmp`）。
+
+### 卸载 KWAF 时恢复官方 WAF（可选，默认开启）
+
+- 面板卸载卡提供「卸载时恢复已隔离的官方 WAF 钩子」勾选框（默认勾选），CLI `kwaf uninstall` 会交互询问（`--restore-conflicts` / `--no-restore-conflicts` 可直接指定）。
+- 卸载严格按顺序执行：先 `disable_all` 交还 80/443 并恢复 KWAF 接管的 Nginx 配置 → 再按勾选恢复官方 WAF 隔离钩子（守护进程不在时自动用 `kwafd --conflict-restore` 离线恢复）→ 成功后才清理服务与目录。
+- **恢复失败即中止卸载**：保留 KWAF 文件与全部隔离备份，不会继续删除；可处理冲突文件后重试，或直接运行备份目录里的 `manual_restore.sh`（独立 bash+Python 脚本，不依赖 KWAF 服务或插件是否存在）。
+- 若选择不恢复且存在隔离备份，卸载前会自动把备份完整复制到 `/root/kwaf_conflict_backups_<时间戳>/`（附独立恢复脚本与说明），避免 `rm -rf /www/server/kwaf` 把恢复能力一起删掉。
 
 ## 开源协议与第三方声明
 

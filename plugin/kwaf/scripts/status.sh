@@ -52,5 +52,19 @@ for name, s in sites.items():
 ' 2>/dev/null
 fi
 
+kwaf_api GET /api/conflicts/summary
+if [ "$API_CODE" = "200" ]; then
+    echo "$API_BODY" | python3 -c '
+import sys, json
+d = json.load(sys.stdin).get("summary") or {}
+if d.get("btwaf_hooks_active"):
+    print("冲突摘要   : \033[31m官方 WAF 钩子仍挂载（与 KWAF 冲突，运行 kwaf conflicts 处理）\033[0m")
+elif d.get("btwaf_quarantined"):
+    print("冲突摘要   : \033[36m官方 WAF 钩子已隔离备份（kwaf conflicts restore 可恢复）\033[0m")
+elif d.get("btwaf_installed"):
+    print("冲突摘要   : 官方 WAF 仅目录残留、钩子未挂载（不冲突）")
+' 2>/dev/null || true
+fi
+
 ss -lnt 2>/dev/null | awk '$4 ~ /:(80|443)$/ {print "端口监听   : "$4" 已处于监听状态"}' | sort -u
 echo -e "${C_BOLD}=================================${C_RESET}"

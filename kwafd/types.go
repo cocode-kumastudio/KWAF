@@ -22,7 +22,7 @@ const (
 	BackupDir         = "/www/server/kwaf/backups"
 	VhostDir          = "/www/server/panel/vhost/nginx"
 	SocketPath        = "/run/kwaf/kwafd.sock"
-	KWAFDVersion      = "0.4.1"
+	KWAFDVersion      = "0.5.0"
 )
 
 type SiteConfig struct {

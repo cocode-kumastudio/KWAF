@@ -422,3 +422,26 @@ echo -e "  开启防护 : 在「站点防护」点击开启（默认拦截模式
 fi
 echo -e "  卸载方法 : 终端执行 ${C_B}kwaf uninstall${C_N} 或面板「全局设置 → 卸载 KWAF」"
 echo -e "${C_G}============================================================${C_N}"
+
+# 安装后只做只读冲突检测（绝不自动隔离官方 WAF，需用户在面板或 kwaf conflicts 手动确认）
+if [ -z "${PREFIX:-}" ] && [ -x "$KWAF_HOME/kwafd" ]; then
+    "$KWAF_HOME/kwafd" --conflict-status >/tmp/.kwaf_csum_$$.json 2>/dev/null || true
+    if [ -s /tmp/.kwaf_csum_$$.json ]; then
+        python3 - /tmp/.kwaf_csum_$$.json <<'PY' || true
+import json, sys
+try:
+    d = json.load(open(sys.argv[1], encoding="utf-8")).get("summary") or {}
+except Exception:
+    d = {}
+if d.get("btwaf_hooks_active"):
+    print("\033[33m[冲突提示] 检测到宝塔官方 WAF（btwaf）的 Nginx 钩子仍在挂载（仅关闭面板开关也会残留 Lua 钩子）。\033[0m")
+    print("  KWAF 不会自动隔离它。您可选择：")
+    print("  1) 手动处理：运行 kwaf conflicts manual 查看备份+摘除钩子命令；")
+    print("  2) 实验性自动隔离备份（需手动输入口令确认，失败自动回滚）：kwaf conflicts quarantine")
+    print("     或面板「全局设置 → 冲突检测」操作；日后卸载 KWAF 时也可选择恢复。")
+elif d.get("btwaf_quarantined"):
+    print("\033[36m[冲突提示] 官方 WAF 钩子此前已由 KWAF 隔离备份，可随时通过 kwaf conflicts restore 恢复。\033[0m")
+PY
+    fi
+    rm -f /tmp/.kwaf_csum_$$.json
+fi

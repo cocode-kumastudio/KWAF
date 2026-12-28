@@ -704,6 +704,7 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
         <button class="active" onclick="switchSub(this,'setBasicPane')">防护与 CC 限速</button>
         <button onclick="switchSub(this,'setAutoBanPane')">自动封禁与地域</button>
         <button onclick="switchSub(this,'setBrutePane')">登录爆破防护</button>
+        <button onclick="switchSub(this,'setConflictPane')">冲突检测</button>
         <button onclick="switchSub(this,'setSysPane')">大屏定位与系统维护</button>
       </div>
 
@@ -773,6 +774,32 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
         </div>
       </div>
 
+      <div class="subpane" id="setConflictPane">
+        <div class="card">
+          <div class="card-h"><h3>宝塔官方 WAF（btwaf）与运行环境冲突检测</h3><span class="badge b-amber">含实验性隔离功能</span></div>
+          <div class="form-help" style="margin-top:0">说明：官方 WAF 在宝塔面板里点「关闭」，只会把 <code>config.json</code> 的 <code>open</code> 改为 <code>false</code>，<strong>Nginx 里的 Lua 钩子、init 阶段与共享字典仍然加载</strong>。本工具区分「仅目录残留（不冲突）」与「Nginx 钩子仍挂载（冲突）」，不再误报。</div>
+          <div id="conflictBtwafSummary" style="margin-top:12px"></div>
+          <div class="actions" style="flex-wrap:wrap;margin-top:12px">
+            <button class="btn" onclick="loadConflicts(false)">快速扫描</button>
+            <button class="btn btn-primary" id="btnConflictDeep" onclick="loadConflicts(true)">深度扫描（含 nginx -t / 端口占用）</button>
+            <button class="btn btn-blue" id="btnQuarantineBtwaf" onclick="openBtwafConfirmModal('quarantine')">隔离并备份官方 WAF（实验性）</button>
+            <button class="btn" id="btnRestoreBtwaf" onclick="openBtwafConfirmModal('restore')">恢复官方 WAF</button>
+            <button class="btn" onclick="toggleManualBox()">手动处理命令教程</button>
+          </div>
+          <div class="switch-line" style="margin-top:12px"><input type="checkbox" id="chkQuarantineTotal"> <span class="small">同时处理宝塔 <code>total</code> 日志统计钩子（默认不勾选：total 仅做日志统计，通常不与 KWAF 冲突）</span></div>
+          <div class="form-help" style="margin-top:8px">
+            隔离原理：备份后把纯 <code>btwaf*.conf</code> 钩子文件移入 <code>/www/server/kwaf/backups/conflicts/&lt;编号&gt;/</code>，对其他文件中夹杂的 btwaf 语句只注释对应语句；随后执行 <code>nginx -t</code> 与平滑重载，任何失败自动回滚。<br>
+            绝不删除 <code>/www/server/btwaf</code> 数据目录与宝塔插件目录，不改动 crontab / systemd。隔离与恢复都必须在弹窗中手动输入确认口令。
+          </div>
+          <div id="conflictOpMsg" style="margin-top:12px"></div>
+          <pre id="btwafManualBox" class="mono" style="display:none;white-space:pre-wrap;background:var(--bg-soft,rgba(127,127,127,.08));padding:12px;border-radius:8px;font-size:12px;line-height:1.6;overflow:auto;margin-top:10px"></pre>
+        </div>
+        <div class="card">
+          <div class="card-h"><h3>检测明细</h3><span class="small" id="conflictScanMeta">尚未加载扫描结果</span></div>
+          <div id="conflictScanResult"><div class="alert alert-info small">切换到本页会自动执行一次快速扫描；深度扫描会额外执行 <code>nginx -t</code> 与端口占用进程识别。</div></div>
+        </div>
+      </div>
+
       <div class="subpane" id="setSysPane">
         <div class="card">
           <div class="card-h"><h3>大屏服务器位置标注</h3><span class="small">仅用于防护大屏上的服务器定位标签与攻击弧线起点</span></div>
@@ -795,14 +822,31 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
         <div class="card" style="border-color:var(--err-border)">
           <div class="card-h"><h3 style="color:var(--err-fg)">卸载 KWAF</h3><span class="badge b-red">危险操作 · 不可撤销</span></div>
           <p class="small" style="margin-top:0">卸载会先交还 80/443 端口并恢复 Nginx 原始配置（自动 <code>nginx -t</code> 校验与平滑 reload），随后移除系统服务、左侧菜单、插件目录与 <code>/www/server/kwaf</code> 数据目录。<strong>宝塔面板、网站文件与数据库不受影响。</strong></p>
+          <div class="switch-line" style="margin:10px 0 6px"><input type="checkbox" id="chkUninstallRestoreConflicts" checked> <span class="small" id="uninstallRestoreLabel">卸载时恢复已隔离的官方 WAF（btwaf）钩子（推荐）</span></div>
+          <div class="form-help" id="uninstallConflictHint" style="margin-bottom:12px">勾选后：若恢复官方 WAF 失败会<strong>中止卸载</strong>并完整保留备份，防止丢失原配置。即使不勾选，也会先把隔离备份转存到 <code>/root/kwaf_conflict_backups_*</code> 目录，不会被一并删除。</div>
           <button class="btn-danger btn" id="btnUninstallKwaf" onclick="confirmUninstallKWAF()">一键卸载 KWAF</button>
         </div>
       </div>
 
       <div class="save-bar">
-        <span class="small">四个分类页中的配置修改可一次性统一保存，热加载生效，不重启服务</span>
+        <span class="small">各防护策略页中的配置修改可一次性统一保存，热加载生效，不重启服务</span>
         <button class="btn btn-primary" onclick="saveSettings()">保存全部全局策略</button>
       </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-mask" id="kwafConfirmModal">
+  <div class="modal" style="width:540px">
+    <div class="modal-h"><h3 id="kwafConfirmTitle">确认操作</h3><button type="button" class="modal-x" onclick="closeModal('kwafConfirmModal')" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+    <div class="alert alert-warn small" id="kwafConfirmDesc" style="white-space:pre-wrap;line-height:1.6"></div>
+    <div class="form-item">
+      <label>请输入确认口令 <code id="kwafConfirmHintPhrase" class="mono">确认隔离</code></label>
+      <input type="text" id="kwafConfirmInput" autocomplete="off" placeholder="手动输入确认口令" onkeydown="if(event.key==='Enter')submitBtwafConfirm()">
+    </div>
+    <div class="modal-f">
+      <button class="btn" onclick="closeModal('kwafConfirmModal')">取消</button>
+      <button class="btn btn-primary" id="kwafConfirmSubmitBtn" onclick="submitBtwafConfirm()">确认执行</button>
     </div>
   </div>
 </div>
@@ -1184,6 +1228,9 @@ function switchSub(btn, subId){
   if (!pane) return;
   pane.querySelectorAll('.subnav button').forEach(function(b){ b.classList.toggle('active', b === btn); });
   pane.querySelectorAll('.subpane').forEach(function(p){ p.classList.toggle('active', p.id === subId); });
+  var sb = pane.querySelector('.save-bar');
+  if (sb) sb.style.display = (subId === 'setConflictPane') ? 'none' : '';
+  if (subId === 'setConflictPane' && !lastConflictScan) loadConflicts(false);
 }
 function switchTab(tab){
   document.querySelectorAll('#sideNav button').forEach(function(b){ b.classList.toggle('active', b.getAttribute('data-tab') === tab); });
@@ -1345,7 +1392,7 @@ async function loadOverview(silent){
     (ng.last_error ? '<br><span class="js-err">最近告警：' + esc(ng.last_error) + '</span>' : '');
 
   var warnHtml = '';
-  if (r.official_waf_present) warnHtml += '<div class="alert alert-danger">检测到宝塔官方 WAF（btwaf）目录存在。两台 WAF 同时接管 Nginx 配置可能冲突，启用 KWAF 防护前请确认官方 WAF 已关闭。</div>';
+  warnHtml += renderConflictAlert(r, 'overview');
   if (r.engine_ok === false) warnHtml += '<div class="alert alert-danger">规则引擎异常：' + esc(r.engine_error) + '</div>';
   document.getElementById('ovWarnings').innerHTML = warnHtml;
 }
@@ -1376,9 +1423,7 @@ async function loadSites(){
   if (!r.nginx_installed) {
     w += '<div class="alert alert-warn"><b>尚未安装 Nginx：</b>现在 KWAF 已就绪，不会占用 80/443 端口。请在宝塔左侧「网站」或「软件商店」安装 Nginx 并创建你的测试站点（可先建纯静态或 PHP 站点），创建完成后回到本页点击「刷新站点列表」即可一键开启防护。</div>';
   }
-  if (r.official_waf_present) {
-    w += '<div class="alert alert-danger">检测到宝塔官方 WAF（btwaf）已安装。建议停用官方 WAF 后再开启 KWAF 防护，避免配置覆盖。</div>';
-  }
+  w += renderConflictAlert(r, 'sites');
   document.getElementById('sitesWarnings').innerHTML = w;
 
   if (!currentSites.length) {
@@ -1750,6 +1795,7 @@ async function loadSettings(){
   document.getElementById('cfgServerLat').value = c.server_lat || 22.2783;
   document.getElementById('cfgServerLon').value = c.server_lon || 114.1747;
   toggleCCBanSec();
+  loadUninstallConflictHint();
 }
 async function loadSettingsQuiet(){ loadSettings(); }
 function toggleCCBanSec(){
@@ -1799,8 +1845,188 @@ function confirmEmergency(){
     loadOverview(true); loadSites();
   });
 }
+
+var lastConflictScan = null;
+var kwafConfirmKind = 'quarantine';
+
+function renderConflictAlert(r, page){
+  var cs = r.conflict_summary || {};
+  var hooks = (r.official_waf_hooks_active !== undefined && r.official_waf_hooks_active !== null) ? !!r.official_waf_hooks_active : !!cs.btwaf_hooks_active;
+  var quarantined = !!r.official_waf_quarantined || !!cs.btwaf_quarantined;
+  var installed = !!r.official_waf_present || !!cs.btwaf_installed;
+  var out = '';
+  if (hooks) {
+    out += '<div class="alert alert-danger"><b>宝塔官方 WAF（btwaf）的 Nginx 钩子仍在挂载：</b>仅在官方 WAF 里关闭开关只会改 config.json 的 open=false，Lua 钩子与共享字典仍会被 Nginx 加载，与 KWAF 同时开启会冲突。KWAF 已阻止在钩子冲突时强行接管端口。<div class="actions" style="margin-top:8px"><button class="btn btn-sm btn-primary" onclick="gotoConflictPane()">去「冲突检测」处理（支持实验性隔离备份）</button><button class="btn btn-sm" onclick="gotoConflictPane(true)">查看手动处理教程</button></div></div>';
+  } else if (quarantined) {
+    out += '<div class="alert alert-info">宝塔官方 WAF（btwaf）钩子当前处于 <b>KWAF 实验性隔离备份</b> 状态（未挂载到 Nginx，不会冲突）。可在「全局设置 → 冲突检测」随时恢复；卸载 KWAF 时默认也会自动恢复。</div>';
+  } else if (installed && page === 'sites') {
+    out += '<div class="alert alert-info">宝塔官方 WAF 目录/数据目录存在，但当前 Nginx 未挂载其过滤钩子，<b>不会与 KWAF 冲突</b>，可直接开启站点防护。</div>';
+  }
+  if (!hooks && cs.blocker_count > 0 && page === 'overview') {
+    out += '<div class="alert alert-warn">冲突检测发现 ' + cs.blocker_count + ' 项端口/配置阻断风险。建议先到「全局设置 → 冲突检测」运行深度扫描查看详情。<button class="btn btn-sm" style="margin-left:8px" onclick="gotoConflictPane()">去查看</button></div>';
+  }
+  return out;
+}
+
+function gotoConflictPane(showManual){
+  switchTab('settings');
+  var btn = null;
+  document.querySelectorAll('#pane-settings .subnav button').forEach(function(b){
+    if ((b.getAttribute('onclick') || '').indexOf('setConflictPane') >= 0) btn = b;
+  });
+  switchSub(btn, 'setConflictPane');
+  loadConflicts(false);
+  if (showManual) toggleManualBox(true);
+}
+
+function toggleManualBox(forceOpen){
+  var box = document.getElementById('btwafManualBox');
+  if (!box) return;
+  var show = (forceOpen === true) ? true : (box.style.display === 'none');
+  if (show) {
+    var txt = (lastConflictScan && lastConflictScan.manual_btwaf) ? lastConflictScan.manual_btwaf :
+      '# 1. 建备份目录并备份官方 WAF 钩子与主配置（备份放 /root，不放 /tmp 防重启丢失）\nBK="/root/btwaf_manual_backup_$(date +%Y%m%d_%H%M%S)"\nmkdir -p "$BK"\ncp -a /www/server/nginx/conf/nginx.conf "$BK/nginx.conf" 2>/dev/null || true\ncp -a /www/server/panel/vhost/nginx/btwaf.conf "$BK/" 2>/dev/null || true\n\n# 2. 把官方 WAF 的 Nginx 挂载文件移出 *.conf 匹配范围（不删除 /www/server/btwaf 数据目录）\n[ -f /www/server/panel/vhost/nginx/btwaf.conf ] && mv /www/server/panel/vhost/nginx/btwaf.conf "$BK/btwaf.conf"\n\n# 3. 检查是否还有未注释的 btwaf 引用（若 grep 有输出，编辑对应文件注释相关 include/lua 行）\ngrep -RInE \'^[^#]*btwaf\' /www/server/nginx/conf/nginx.conf /www/server/panel/vhost/nginx/*.conf 2>/dev/null || true\n\n# 4. 语法校验通过后平滑重载 Nginx\n/www/server/nginx/sbin/nginx -t && /www/server/nginx/sbin/nginx -s reload';
+    box.textContent = txt;
+    box.style.display = 'block';
+  } else {
+    box.style.display = 'none';
+  }
+}
+
+async function loadConflicts(deep){
+  var meta = document.getElementById('conflictScanMeta');
+  if (meta) meta.textContent = deep ? '正在执行深度扫描（nginx -t / 端口占用 / SELinux）...' : '正在快速扫描...';
+  var r = await api('get_conflicts', {deep: deep ? 'true' : 'false'}, deep ? 120000 : 45000);
+  if (!r || (!r.status && !r.items)) {
+    if (meta) meta.textContent = '扫描失败';
+    document.getElementById('conflictScanResult').innerHTML = '<div class="alert alert-danger">' + esc((r && r.msg) || '扫描失败，请确认 KWAF 核心服务正在运行') + '</div>';
+    return;
+  }
+  lastConflictScan = r;
+  renderConflicts(r);
+}
+
+function renderConflicts(r){
+  var b = r.btwaf || {};
+  var statusBadge = !b.installed ? '<span class="badge b-gray">未安装官方 WAF</span>' :
+    (b.hooks_active ? '<span class="badge b-red">钩子挂载中（冲突）</span>' :
+      (b.quarantined ? '<span class="badge b-blue">已隔离备份</span>' : '<span class="badge b-green">目录残留 · 钩子未挂载（不冲突）</span>'));
+  var openTxt = (b.config_open === null || b.config_open === undefined) ? '未读取' : (b.config_open ? 'true（开启）' : 'false（关闭）');
+  var sumHtml = '<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px">' + statusBadge +
+    '<span class="small">config.open：<b>' + openTxt + '</b></span>' +
+    '<span class="small">活动钩子语句：<b>' + Number(b.active_hook_count || 0) + '</b> 处</span>' +
+    (b.total_stats_active ? '<span class="badge b-gray">total 日志统计钩子加载中</span>' : '') + '</div>';
+  if (b.quarantined || b.quarantine_id) {
+    sumHtml += '<div class="alert alert-info small" style="margin-bottom:10px">当前存在隔离备份记录 <code>' + esc(b.quarantine_id || '') + '</code>。如需恢复原官方 WAF Nginx 配置，点击下方「恢复官方 WAF」。</div>';
+  }
+  sumHtml += '<div class="grid-4" style="margin-bottom:0">' +
+    '<div class="form-item" style="margin:0"><label>阻断项（blocker）</label><div style="font-size:22px;font-weight:700;color:var(--err-fg)">' + Number(r.blocker_count || 0) + '</div></div>' +
+    '<div class="form-item" style="margin:0"><label>警告项（warning）</label><div style="font-size:22px;font-weight:700;color:var(--warn-fg)">' + Number(r.warning_count || 0) + '</div></div>' +
+    '<div class="form-item" style="margin:0"><label>提示项（info）</label><div style="font-size:22px;font-weight:700;color:var(--info-fg)">' + Number(r.info_count || 0) + '</div></div>' +
+    '<div class="form-item" style="margin:0"><label>本次耗时 / 检查项</label><div style="font-size:22px;font-weight:700">' + Number(r.duration_ms || 0) + '<span style="font-size:12px;font-weight:400"> ms / ' + Number(r.checks_total || 0) + ' 项</span></div></div>' +
+    '</div>';
+  document.getElementById('conflictBtwafSummary').innerHTML = sumHtml;
+  document.getElementById('btnQuarantineBtwaf').disabled = !b.hooks_active && !b.total_stats_active && !(document.getElementById('chkQuarantineTotal') && document.getElementById('chkQuarantineTotal').checked);
+
+  var items = r.items || [];
+  var html = '';
+  if (!items.length) {
+    html = '<div class="alert alert-ok">未发现任何冲突或提示项。</div>';
+  } else {
+    items.forEach(function(it){
+      var cls = it.severity === 'blocker' ? 'b-red' : (it.severity === 'warning' ? 'b-amber' : 'b-blue');
+      var sevTxt = it.severity === 'blocker' ? '阻断' : (it.severity === 'warning' ? '告警' : '提示');
+      html += '<div style="border:1px solid var(--border,rgba(127,127,127,.2));border-radius:8px;padding:12px;margin-bottom:10px">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><span class="badge ' + cls + '">' + sevTxt + '</span> <b style="margin-left:4px">' + esc(it.name) + '</b></div>' +
+        (it.can_quarantine ? '<span class="small">可通过上方隔离按钮处理</span>' : '') + '</div>' +
+        '<div style="margin-top:8px;font-weight:600">' + esc(it.summary || '') + '</div>' +
+        (it.detail ? '<div class="small" style="margin-top:4px;opacity:.88;line-height:1.6">' + esc(it.detail) + '</div>' : '') +
+        ((it.evidence && it.evidence.length) ? '<pre class="mono small" style="margin:8px 0 0;white-space:pre-wrap;background:rgba(127,127,127,.08);padding:8px;border-radius:6px">' + esc(it.evidence.slice(0, 6).join('\n')) + '</pre>' : '') +
+        (it.manual_action && it.severity !== 'info' ? '<details style="margin-top:8px"><summary class="small" style="cursor:pointer">查看手动处理参考命令/步骤</summary><pre class="mono small" style="white-space:pre-wrap;margin:6px 0 0;padding:8px;background:rgba(127,127,127,.08);border-radius:6px">' + esc(it.manual_action) + '</pre></details>' : '') +
+        '</div>';
+    });
+  }
+  if (r.passed && r.passed.length) {
+    html += '<details class="small"><summary style="cursor:pointer;color:var(--ok-fg)">已通过的安全检查（共 ' + r.passed.length + ' 项）</summary><div style="margin-top:6px;line-height:1.8">' + r.passed.map(function(p){ return '<div>✔ ' + esc(p) + '</div>'; }).join('') + '</div></details>';
+  }
+  document.getElementById('conflictScanResult').innerHTML = html;
+  document.getElementById('conflictScanMeta').textContent = (r.deep ? '深度扫描' : '快速扫描') + '完成于 ' + new Date().toLocaleTimeString();
+  loadUninstallConflictHint();
+}
+
+function openBtwafConfirmModal(kind){
+  kwafConfirmKind = kind === 'restore' ? 'restore' : 'quarantine';
+  var isQ = kwafConfirmKind === 'quarantine';
+  var phrase = isQ ? '确认隔离' : '确认恢复';
+  document.getElementById('kwafConfirmTitle').textContent = isQ ? '隔离并备份官方 WAF（实验性）' : '恢复官方 WAF Nginx 配置';
+  document.getElementById('kwafConfirmDesc').textContent = isQ ?
+    '本操作会把官方 WAF（btwaf）的 Nginx 钩子配置移入 /www/server/kwaf/backups/conflicts/ 备份，或注释其它文件中夹杂的 btwaf 语句；完成后自动执行 nginx -t 与平滑重载，失败自动回滚。\n\n不会删除 /www/server/btwaf 数据目录和宝塔插件目录。备份目录内会生成独立恢复脚本 manual_restore.sh。\n\n如需同时处理 total 统计钩子，请先勾选弹窗外的「同时处理 total」复选框（默认不勾）。' :
+    '本操作将按隔离清单把移出的官方 WAF 钩子文件和注释行精确还原到原位置，并执行 nginx -t 与平滑重载（若文件在隔离后被重新生成且内容不同，为保护新文件不会静默覆盖，而是提示您人工确认）。\n\n未处于隔离状态时本操作不会产生任何修改。';
+  document.getElementById('kwafConfirmHintPhrase').textContent = phrase;
+  document.getElementById('kwafConfirmInput').value = '';
+  var btn = document.getElementById('kwafConfirmSubmitBtn');
+  btn.textContent = isQ ? '确认隔离并备份' : '确认恢复';
+  btn.disabled = false;
+  openModal('kwafConfirmModal');
+  setTimeout(function(){ try { document.getElementById('kwafConfirmInput').focus(); } catch(e){} }, 80);
+}
+
+async function submitBtwafConfirm(){
+  var isQ = kwafConfirmKind === 'quarantine';
+  var phrase = isQ ? '确认隔离' : '确认恢复';
+  var val = String(document.getElementById('kwafConfirmInput').value || '').replace(/^\s+|\s+$/g, '');
+  if (val !== phrase) {
+    toast('请输入完整口令「' + phrase + '」', 'err');
+    return;
+  }
+  var btn = document.getElementById('kwafConfirmSubmitBtn');
+  btn.disabled = true;
+  var oldTxt = btn.textContent;
+  btn.textContent = '正在执行（含校验与重载）...';
+  var r;
+  if (isQ) {
+    var incTotal = document.getElementById('chkQuarantineTotal').checked;
+    r = await api('quarantine_btwaf', {confirm: val, include_total: incTotal ? 'true' : 'false'}, 150000);
+  } else {
+    r = await api('restore_btwaf', {confirm: val, reason: 'panel'}, 150000);
+  }
+  btn.disabled = false;
+  btn.textContent = oldTxt;
+  var msgBox = document.getElementById('conflictOpMsg');
+  if (r && r.status) {
+    closeModal('kwafConfirmModal');
+    toast(r.msg || '操作成功', 'ok');
+    if (msgBox) msgBox.innerHTML = '<div class="alert alert-ok small" style="white-space:pre-wrap">' + esc(r.msg || '操作成功') + (r.backup_dir ? '\n备份目录：' + esc(r.backup_dir) : '') + '</div>';
+    loadConflicts(false);
+    loadOverview(true);
+  } else {
+    var errTxt = (r && r.msg) || '操作未完成';
+    if (msgBox) msgBox.innerHTML = '<div class="alert alert-danger small" style="white-space:pre-wrap">' + esc(errTxt) + '</div>';
+    toast('操作未成功，详情见页面顶部提示框', 'err');
+    loadConflicts(false);
+  }
+}
+
+async function loadUninstallConflictHint(){
+  var r = await api('get_conflict_summary', {}, 20000);
+  if (!r || !r.status || !r.summary) return;
+  var s = r.summary;
+  var cb = document.getElementById('chkUninstallRestoreConflicts');
+  var lbl = document.getElementById('uninstallRestoreLabel');
+  var hint = document.getElementById('uninstallConflictHint');
+  if (lbl) {
+    if (s.btwaf_quarantined) lbl.textContent = '卸载时恢复已隔离的官方 WAF（btwaf）钩子（当前存在隔离备份，建议保持勾选）';
+    else lbl.textContent = '卸载时恢复已隔离的官方 WAF（btwaf）钩子（当前无活动隔离备份，勾选亦无副作用）';
+  }
+  if (hint && s.btwaf_hooks_active) {
+    hint.innerHTML = '注意：检测到官方 WAF 钩子目前<strong>正在挂载</strong>（并非由 KWAF 隔离）。卸载不会自动改动未隔离的官方 WAF 配置；如需在卸载前处理冲突，请到「冲突检测」页手动隔离。';
+  }
+}
+
 async function confirmUninstallKWAF(){
-  var tip = '一键卸载将彻底移除 KWAF 插件、核心服务、规则与日志数据。\n\n执行流程：\n1. 自动交还 80/443 端口并恢复所有 Nginx 原始配置（nginx -t 校验 + 平滑 reload），网站立即恢复直连；\n2. 停止并注销 kwafd 系统服务；\n3. 移除宝塔左侧 KWAF 菜单，删除插件目录与 /www/server/kwaf 数据目录。\n\n网站文件、数据库和宝塔面板本身不受影响。\n\n确定要卸载，请输入「确认卸载」：';
+  var cb = document.getElementById('chkUninstallRestoreConflicts');
+  var restoreC = cb ? !!cb.checked : true;
+  var tip = '一键卸载将彻底移除 KWAF 插件、核心服务、规则与日志数据。\n\n执行流程：\n1. 自动交还 80/443 端口并恢复 Nginx 原始配置（失败则中止卸载）；\n2. ' + (restoreC ? '恢复已隔离备份的官方 WAF Nginx 钩子（恢复失败则中止卸载并保留备份）' : '跳过恢复官方 WAF 钩子，但会把隔离备份转存到 /root/kwaf_conflict_backups_* 保留') + '；\n3. 停止并注销 kwafd 系统服务；\n4. 移除宝塔左侧 KWAF 菜单，删除插件目录与 /www/server/kwaf 数据目录。\n\n网站文件、数据库和宝塔面板本身不受影响。\n\n确定要卸载，请输入「确认卸载」：';
   var val = window.prompt(tip, '');
   if (val === null) return;
   val = String(val).replace(/^\s+|\s+$/g, '');
@@ -1809,10 +2035,14 @@ async function confirmUninstallKWAF(){
     return;
   }
   var btn = document.getElementById('btnUninstallKwaf');
-  if (btn) { btn.disabled = true; btn.textContent = '正在卸载 KWAF...'; }
-  toast('正在交还端口、恢复 Nginx 原配置并卸载...', 'ok');
-  var r = await api('uninstall_kwaf', {confirm: val}, 90000);
+  if (btn) { btn.disabled = true; btn.textContent = '正在预检与恢复配置...'; }
+  toast('正在交还端口、处理官方 WAF 备份并启动卸载...', 'ok');
+  var r = await api('uninstall_kwaf', {confirm: val, restore_conflicts: restoreC ? 'true' : 'false'}, 180000);
   if (r && r.status) {
+    var m = r.msg || 'KWAF 卸载已启动';
+    if (m.indexOf('备份已完整转存') >= 0 || m.indexOf('/root/kwaf_conflict_backups_') >= 0) {
+      window.alert(m + '\n\n请牢记备份转存目录，卸载完成后面板页面将跳转。');
+    }
     toast('KWAF 卸载已启动，约 12 秒后自动返回宝塔面板首页', 'ok');
     setTimeout(function(){
       try { window.top.location.href = window.location.origin + '/'; }
@@ -1820,7 +2050,10 @@ async function confirmUninstallKWAF(){
     }, 12000);
   } else {
     if (btn) { btn.disabled = false; btn.textContent = '一键卸载 KWAF'; }
-    toast((r && r.msg) || '卸载未执行成功，请查看提示信息', 'err');
+    var msg = (r && r.msg) || '卸载未执行成功，请查看提示信息';
+    toast('卸载已中止，文件与备份已保留', 'err');
+    window.alert('卸载未完成（KWAF 文件与备份未被删除）：\n\n' + msg);
+    loadUninstallConflictHint();
   }
 }
 async function serviceCtrl(action){

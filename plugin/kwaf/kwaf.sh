@@ -38,6 +38,7 @@ resolve_script() {
         9|logs|log|日志)               echo "logs.sh" ;;
         10|crs|update-crs|规则)        echo "crs_update.sh" ;;
         11|uninstall|卸载)             echo "uninstall.sh" ;;
+        12|conflicts|conflict|waf-check|冲突) echo "conflicts.sh" ;;
         *)                             echo "" ;;
     esac
 }
@@ -61,6 +62,7 @@ print_menu() {
     echo -e "  ${B}日志、规则与维护${N}"
     echo -e "    ${G}9${N}) 查看实时攻击日志(Ctrl+C退出)   -> scripts/logs.sh"
     echo -e "    ${G}10${N}) 在线更新 OWASP CRS 规则库     -> scripts/crs_update.sh"
+    echo -e "    ${G}12${N}) 冲突检测与官方WAF隔离/恢复(实验) -> scripts/conflicts.sh"
     echo -e "    ${R}11${N}) 一键卸载 KWAF(安全恢复Nginx)   -> scripts/uninstall.sh"
     echo -e "  ${C}q / 0) 退出${N}"
     echo -e "${C}============================================================${N}"
@@ -83,7 +85,11 @@ KWAF 命令行管理工具（类似宝塔 bt）
   kwaf ban [list|add|del|clear] IP 封禁管理
   kwaf logs [-n 行数]          实时查看攻击日志
   kwaf crs [版本号]            在线更新 OWASP CRS 规则并热加载
-  kwaf uninstall               终端卸载 KWAF
+  kwaf conflicts [scan] [--deep]  检测官方 WAF / ModSecurity / 端口 / Lua 指令等冲突
+  kwaf conflicts quarantine    手动确认后隔离备份官方 WAF 钩子（实验性，失败自动回滚）
+  kwaf conflicts restore       手动确认后恢复已隔离的官方 WAF 钩子
+  kwaf conflicts manual        查看手动关闭官方 WAF Nginx 钩子的命令教程
+  kwaf uninstall [--no-restore-conflicts]  终端卸载 KWAF（默认询问是否恢复已隔离的官方 WAF）
 EOF
 }
 

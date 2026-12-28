@@ -304,6 +304,13 @@ func (nm *NginxManager) Reconcile(cfg *Config) (map[string]interface{}, error) {
 	if !cfg.ProxyEnabled || !cfg.NginxManaged {
 		return map[string]interface{}{"ok": true, "changed": false, "skipped": true}, nil
 	}
+	if reasons := globalConflictManager.blockingTakeoverReasons(); len(reasons) > 0 {
+		nm.mu.Unlock()
+		nm.lastOK = false
+		nm.lastErr = strings.Join(reasons, "；")
+		nm.mu.Lock()
+		return nil, errors.New(nm.lastErr)
+	}
 	nginxBin := findNginxBinary()
 	if nginxBin == "" {
 		nm.lastOK = false

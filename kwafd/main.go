@@ -15,10 +15,10 @@ import (
 )
 
 type App struct {
-	mu        sync.RWMutex
-	cfg       *Config
-	applyMu   sync.Mutex
-	prefixMu      sync.RWMutex
+	mu              sync.RWMutex
+	cfg             *Config
+	applyMu         sync.Mutex
+	prefixMu        sync.RWMutex
 	prefixes        []netip.Prefix
 	blockPrefixes   []netip.Prefix
 	trustedPrefixes []netip.Prefix
@@ -32,6 +32,9 @@ type App struct {
 	events  *EventLog
 	nginx   *NginxManager
 	proxy   *ProxyManager
+
+	conflicts     *ConflictManager
+	conflictsOnce sync.Once
 
 	startTime time.Time
 }
@@ -51,6 +54,10 @@ func main() {
 			fmt.Println("kwafd version " + KWAFDVersion)
 			return
 		}
+	}
+
+	if runConflictMaintenanceCLI(os.Args[1:]) {
+		return
 	}
 
 	for _, dir := range []string{CustomRulesDir, DataDir, LogDir, BackupDir} {
@@ -78,6 +85,7 @@ func main() {
 		geo:       geo,
 		events:    el,
 		nginx:     NewNginxManager(),
+		conflicts: globalConflictManager,
 		startTime: time.Now(),
 	}
 	a.proxy = NewProxyManager(a)

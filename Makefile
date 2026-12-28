@@ -16,8 +16,9 @@ vet:
 verify:
 	python build/verify_version.py
 	python assets_build/verify_assets.py
+	python build/test_conflicts_plugin.py
 	python -c "from pathlib import Path;[compile(p.read_text(encoding='utf-8'),str(p),'exec') for p in Path('plugin/kwaf').glob('*.py')]"
-	bash -n plugin/kwaf/install.sh plugin/kwaf/uninstall.sh
+	bash -n install.sh plugin/kwaf/install.sh plugin/kwaf/uninstall.sh plugin/kwaf/kwaf.sh plugin/kwaf/scripts/*.sh
 
 package: verify
 	python -c "import zipfile,pathlib;root=pathlib.Path('plugin/kwaf');out=pathlib.Path('build/kwaf-$(VERSION).zip');z=zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED);[z.write(p,p.relative_to(root.parent)) for p in sorted(root.rglob('*')) if p.is_file() and '__pycache__' not in p.parts];z.close();print(out)"

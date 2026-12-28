@@ -38,11 +38,11 @@ sock_path, method, path, body = sys.argv[1:5]
 
 class UDS(http.client.HTTPConnection):
     def __init__(self, p):
-        super().__init__("localhost", timeout=65)
+        super().__init__("localhost", timeout=150)
         self.p = p
     def connect(self):
         self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        self.sock.settimeout(65)
+        self.sock.settimeout(150)
         self.sock.connect(self.p)
 
 try:

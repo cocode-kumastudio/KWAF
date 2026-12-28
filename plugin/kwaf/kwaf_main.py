@@ -131,6 +131,47 @@ def _official_waf_present():
     return os.path.isdir("/www/server/panel/plugin/btwaf") or os.path.exists("/www/server/btwaf")
 
 
+def _official_waf_summary():
+    """优先读取核心轻量冲突摘要（区分目录残留与活动钩子），服务不在时降级为静态目录判断。"""
+    res = _call_daemon("/api/conflicts/summary", "GET", timeout=6)
+    if isinstance(res, dict) and res.get("ok") and isinstance(res.get("summary"), dict):
+        return res["summary"]
+    return {
+        "scanned_at": 0,
+        "blocker_count": 0,
+        "warning_count": 0,
+        "info_count": 0,
+        "btwaf_installed": _official_waf_present(),
+        "btwaf_hooks_active": os.path.isfile(os.path.join(VHOST_DIR, "btwaf.conf")),
+        "btwaf_quarantined": False,
+        "top_message": "KWAF 核心服务未连接，冲突摘要为静态粗略判断",
+    }
+
+
+def _run_offline_conflict_cli(flag_name, confirm, extra_args=None, timeout=120):
+    """守护进程不可用时（如卸载收尾阶段）调用 kwafd 离线维护命令，返回解析后的 dict。"""
+    bin_path = "/www/server/kwaf/kwafd"
+    if not os.path.isfile(bin_path):
+        return {"ok": False, "error": "未找到离线命令行工具 %s" % bin_path}
+    cmd = [bin_path, flag_name]
+    if confirm:
+        cmd += ["--confirm", confirm]
+    if extra_args:
+        cmd += list(extra_args)
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        out = (p.stdout or "").strip().splitlines()
+        for line in reversed(out):
+            line = line.strip()
+            if line.startswith("{") and line.endswith("}"):
+                data = json.loads(line)
+                if isinstance(data, dict):
+                    return data
+        return {"ok": False, "error": "离线命令未返回有效 JSON：%s" % ((p.stderr or p.stdout or "")[-300:])}
+    except Exception as e:
+        return {"ok": False, "error": "执行离线维护命令异常：%s" % str(e)}
+
+
 def _list_bt_sites():
     """从宝塔数据库（只读）与 vhost 目录收集站点列表，返回统一列表。"""
     sites = {}
@@ -230,9 +271,9 @@ class kwaf_main(object):
             html = f.read()
         try:
             with open(os.path.join(PLUGIN_DIR, "info.json"), "r", encoding="utf-8") as f:
-                version = json.load(f).get("versions", "0.4.1")
+                version = json.load(f).get("versions", "0.5.0")
         except Exception:
-            version = "0.4.1"
+            version = "0.5.0"
         theme_json = json.dumps(_read_bt_theme(), ensure_ascii=False).replace("</", "<\\/")
         html = html.replace("__KWAF_CSRF__", token).replace("__KWAF_THEME_JSON__", theme_json)
         html = html.replace("__KWAF_VERSION__", version)
@@ -251,7 +292,13 @@ class kwaf_main(object):
         res = _call_daemon("/api/overview", "GET")
         out = _wrap(res, "查询成功")
         out["nginx_installed"] = _nginx_installed()
+        csum = res.get("conflict_summary") if isinstance(res, dict) else None
+        if not isinstance(csum, dict):
+            csum = _official_waf_summary()
+        out["conflict_summary"] = csum
         out["official_waf_present"] = _official_waf_present()
+        out["official_waf_hooks_active"] = bool(csum.get("btwaf_hooks_active"))
+        out["official_waf_quarantined"] = bool(csum.get("btwaf_quarantined"))
         out["bt_sites"] = len(_list_bt_sites())
         try:
             p = subprocess.run(["systemctl", "is-active", "kwafd"], capture_output=True, text=True, timeout=5)
@@ -302,6 +349,7 @@ class kwaf_main(object):
                 s["kwaf_mode"] = "unmanaged"
                 s["kwaf_cfg"] = None
                 s["managed_domains"] = []
+        csum = _official_waf_summary()
         return {
             "status": True,
             "msg": "查询成功",
@@ -310,6 +358,9 @@ class kwaf_main(object):
             "nginx_installed": _nginx_installed(),
             "vhost_dir_exists": os.path.isdir(VHOST_DIR),
             "official_waf_present": _official_waf_present(),
+            "official_waf_hooks_active": bool(csum.get("btwaf_hooks_active")),
+            "official_waf_quarantined": bool(csum.get("btwaf_quarantined")),
+            "conflict_summary": csum,
         }
 
     def enable_site(self, get=None):
@@ -536,11 +587,54 @@ class kwaf_main(object):
         res = _call_daemon("/api/protection/disable_all", "POST", {"clear_bans": clear_bans}, timeout=60)
         return _wrap(res)
 
+    def get_conflict_summary(self, get=None):
+        res = _call_daemon("/api/conflicts/summary", "GET", timeout=10)
+        out = _wrap(res, "查询成功")
+        if out.get("status") and isinstance(out.get("summary"), dict):
+            out["summary"]["official_waf_present"] = _official_waf_present()
+        return out
+
+    def get_conflicts(self, get=None):
+        deep = _to_bool(_get(get, "deep", False))
+        if deep:
+            res = _call_daemon("/api/conflicts/scan", "POST", {"deep": True}, timeout=90)
+        else:
+            res = _call_daemon("/api/conflicts/scan", "GET", timeout=30)
+        if isinstance(res, dict) and not res.get("ok") and not os.path.exists(SOCKET_PATH):
+            # 守护进程未运行时降级为只读离线扫描
+            cli = _run_offline_conflict_cli("--conflict-scan", None, ["--deep"] if deep else [], timeout=60)
+            if isinstance(cli, dict) and cli.get("items") is not None:
+                cli["ok"] = True
+                return _wrap(cli, "离线只读扫描完成（KWAF 服务未运行）")
+        return _wrap(res, "冲突检测扫描完成")
+
+    def quarantine_btwaf(self, get=None):
+        confirm = str(_get(get, "confirm", "")).strip()
+        if confirm != "确认隔离":
+            return {"status": False, "msg": "确认口令不正确：实验性隔离必须输入「确认隔离」，未做任何修改"}
+        include_total = _to_bool(_get(get, "include_total", False))
+        res = _call_daemon(
+            "/api/conflicts/quarantine", "POST",
+            {"target": "btwaf", "confirm": confirm, "include_total": include_total},
+            timeout=120,
+        )
+        return _wrap(res, "官方 WAF 钩子隔离完成")
+
+    def restore_btwaf(self, get=None):
+        confirm = str(_get(get, "confirm", "")).strip()
+        if confirm != "确认恢复":
+            return {"status": False, "msg": "确认口令不正确：恢复操作必须输入「确认恢复」，未做任何修改"}
+        reason = str(_get(get, "reason", "manual")).strip() or "manual"
+        res = _call_daemon("/api/conflicts/restore", "POST", {"confirm": confirm, "reason": reason}, timeout=120)
+        return _wrap(res, "官方 WAF 恢复完成")
+
     def uninstall_kwaf(self, get=None):
         confirm = str(_get(get, "confirm", "")).strip()
         if confirm != "确认卸载":
             return {"status": False, "msg": "确认口令不正确，已取消卸载"}
+        restore_conflicts = _to_bool(_get(get, "restore_conflicts", True))
 
+        # 第一步：先交还 80/443 端口并恢复 KWAF 接管前的 Nginx 配置（失败则中止卸载）
         res = _call_daemon("/api/protection/disable_all", "POST", {"clear_bans": True}, timeout=60)
         if not isinstance(res, dict) or not res.get("ok") or not res.get("proxy_stopped"):
             detail = ""
@@ -549,6 +643,46 @@ class kwaf_main(object):
             else:
                 detail = str(res)[:200]
             return {"status": False, "msg": "卸载已中止：未能安全交还 80/443 端口并恢复 Nginx 原配置（%s）。KWAF 保持运行。" % detail}
+
+        # 第二步：按用户选择恢复官方 WAF 隔离钩子。必须在后台 rm -rf /www/server/kwaf 之前完成。
+        conflict_note = ""
+        if restore_conflicts:
+            rres = _call_daemon(
+                "/api/conflicts/restore", "POST",
+                {"confirm": "确认恢复", "reason": "uninstall"},
+                timeout=120,
+            )
+            if not isinstance(rres, dict) or "ok" not in rres or (not rres.get("ok") and "未运行" in str(rres.get("error", ""))):
+                rres = _run_offline_conflict_cli("--conflict-restore", "确认恢复", ["--reason", "uninstall"], timeout=120)
+            if not isinstance(rres, dict) or not rres.get("ok"):
+                rerr = (rres or {}).get("error", "未知错误") if isinstance(rres, dict) else str(rres)
+                return {
+                    "status": False,
+                    "msg": "卸载已中止：官方 WAF 隔离钩子恢复未完成，已保留 KWAF 文件与隔离备份供您处理后重试。\n原因：%s\n您也可以先在终端手动执行独立恢复脚本（位于 /www/server/kwaf/backups/conflicts/*/manual_restore.sh），或重新执行卸载（取消勾选恢复）。" % rerr,
+                }
+            conflict_note = rres.get("msg") or "官方 WAF 隔离配置已核对/恢复。"
+        else:
+            # 用户选择不恢复：先把仍处于隔离状态的备份转存到 /root，避免删除 /www/server/kwaf 时丢失恢复能力
+            active_ptr = "/www/server/kwaf/backups/conflicts/active.json"
+            if os.path.isfile(active_ptr):
+                import time as _time
+                dst_dir = "/root/kwaf_conflict_backups_" + _time.strftime("%Y%m%d_%H%M%S")
+                try:
+                    shutil.copytree("/www/server/kwaf/backups/conflicts", dst_dir)
+                    with open(os.path.join(dst_dir, "请先读我.txt"), "w", encoding="utf-8") as rf:
+                        rf.write(
+                            "您在卸载 KWAF 时选择了不自动恢复已隔离的官方 WAF。\n"
+                            "此目录保存了完整的隔离清单与备份文件。\n\n"
+                            "如需事后手动恢复，任选其一：\n"
+                            "1. 进入任一备份子目录执行：bash manual_restore.sh\n"
+                            "2. 参考各子目录中的「恢复说明.txt」与 manifest.json 手工还原。\n"
+                        )
+                    conflict_note = "已按您的选择跳过自动恢复，隔离备份已完整转存至 %s（内含独立恢复脚本 manual_restore.sh）。" % dst_dir
+                except Exception as e:
+                    return {
+                        "status": False,
+                        "msg": "卸载已中止：备份转存到 /root 失败（%s）。为避免误删官方 WAF 恢复备份，未执行文件清理；可改选「卸载时恢复官方 WAF」重试。" % str(e),
+                    }
 
         script = """#!/bin/bash
 sleep 3
@@ -583,7 +717,7 @@ rm -f /tmp/kwaf_uninstall_clean.sh
         except Exception as e:
             return {"status": False, "msg": "端口与 Nginx 原配置已恢复，但启动卸载清理脚本失败：%s（可手动执行 uninstall.sh 完成文件清理）" % str(e)}
 
-        return {"status": True, "msg": "已开始卸载：80/443 端口与 Nginx 原配置已恢复，正在后台清理 KWAF 服务、菜单与文件"}
+        return {"status": True, "msg": "已开始卸载：80/443 端口与 Nginx 原配置已恢复，正在后台清理 KWAF 服务、菜单与文件。" + (("\n" + conflict_note) if conflict_note else "")}
 
     def reconcile_ports(self, get=None):
         res = _call_daemon("/api/nginx/reconcile", "POST", {}, timeout=60)
