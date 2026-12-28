@@ -17,6 +17,13 @@ jobs:
         run: |
           python build/verify_version.py
           python assets_build/verify_assets.py
+      - name: Install OWASP CRS 4.18.0 for engine tests
+        run: |
+          sudo mkdir -p /tmp/crs-ci /www/server/kwaf/crs
+          curl -fsSL https://github.com/coreruleset/coreruleset/archive/refs/tags/v4.18.0.tar.gz | sudo tar -xz -C /tmp/crs-ci --strip-components=1
+          sudo cp -a /tmp/crs-ci/. /www/server/kwaf/crs/
+          sudo cp -n /www/server/kwaf/crs/crs-setup.conf.example /www/server/kwaf/crs/crs-setup.conf
+          sudo chmod -R a+rX /www/server/kwaf/crs
       - name: Go vet and test
         run: |
           cd kwafd
