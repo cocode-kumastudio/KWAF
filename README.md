@@ -72,7 +72,37 @@ make package
 
 ## 部署安装（Ubuntu / Debian + 宝塔面板）
 
-源码仓库不包含编译后的二进制、OWASP CRS 规则包与 GeoIP 数据库，按以下步骤在服务器上部署：
+### 方式一：一行命令在线安装（推荐，和宝塔一样简单）
+
+在服务器 SSH 终端（root 用户）直接执行：
+
+```bash
+curl -sSO https://raw.githubusercontent.com/cocode-kumastudio/KWAF/main/install.sh && bash install.sh
+```
+
+如果服务器在国内、访问 GitHub 较慢，可用加速前缀执行：
+
+```bash
+curl -sSO https://raw.githubusercontent.com/cocode-kumastudio/KWAF/main/install.sh && GH_PROXY=https://ghfast.top bash install.sh
+```
+
+安装脚本会自动完成：
+1. 下载官方 GitHub Release 预编译静态二进制（无需在服务器安装 Go；若下载失败自动回退临时工具链源码编译）；
+2. 下载安装 OWASP CRS 4.18.0 规则库（已存在则保留你的自定义规则）与 DB-IP GeoIP 归属地数据库；
+3. 注册并启动 `kwafd` 系统服务，安装宝塔左侧「KWAF」原生菜单插件与终端管理命令 `kwaf`；
+4. **默认不会抢占 80/443 端口**，安装完成后现有网站照常运行。登录宝塔面板进入「KWAF → 站点防护」点击开启防护即可接管（默认拦截模式，怕误伤可先选观察模式）。
+
+**再次执行同一行命令即为安全升级**：自动备份旧二进制与插件目录、保留 `config.json` 和站点配置与业务数据。常用参数：
+
+```bash
+bash install.sh --version v0.4.1       # 指定安装某个版本
+bash install.sh --build                # 强制从源码编译
+bash install.sh --takeover example.com # 安装后直接接管指定站点（可多次指定）
+```
+
+### 方式二：手动从源码部署
+
+源码仓库不包含编译后的二进制、OWASP CRS 规则包与 GeoIP 数据库（也可直接下载 GitHub Releases 预编译静态二进制），按以下步骤在服务器上部署：
 
 ```bash
 # 1. 编译 Linux amd64 静态二进制（在服务器上安装 golang-go 或交叉编译上传均可）

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"log"
 	"net/http"
 	"net/netip"
@@ -44,6 +45,13 @@ func (a *App) getConfig() *Config {
 func main() {
 	log.SetOutput(os.Stdout)
 	log.SetFlags(log.LstdFlags | log.Lshortfile)
+
+	for _, arg := range os.Args[1:] {
+		if arg == "--version" || arg == "-version" || arg == "-v" {
+			fmt.Println("kwafd version " + KWAFDVersion)
+			return
+		}
+	}
 
 	for _, dir := range []string{CustomRulesDir, DataDir, LogDir, BackupDir} {
 		if err := os.MkdirAll(dir, 0750); err != nil {
