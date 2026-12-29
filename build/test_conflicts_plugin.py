@@ -330,5 +330,73 @@ class AdvancedPluginTests(unittest.TestCase):
             self.assertEqual(cd.call_args[0][2]["sec"], 600)
 
 
+    def test_open_pack_and_json_import_wrappers(self):
+        with mock.patch.object(self.m, "_call_daemon", return_value={"ok": True}) as cd:
+            # .json 明文规则直接导入
+            r = self.inst.import_rule_pack({"filename": "../../rules.json", "data_base64": "W10=", "force": "1"})
+            self.assertTrue(r["status"])
+            self.assertEqual(cd.call_args[0][0], "/api/packs/import")
+            self.assertEqual(cd.call_args[0][2]["filename"], "rules.json")
+            self.assertTrue(cd.call_args[0][2]["force"])
+
+            # view_rule_pack 文件名安全校验
+            cd.reset_mock()
+            self.assertFalse(self.inst.view_rule_pack({"filename": "a.json"})["status"])
+            self.assertFalse(self.inst.view_rule_pack({"filename": ""})["status"])
+            cd.assert_not_called()
+            r2 = self.inst.view_rule_pack({"filename": "../open.kwafpack"})
+            self.assertTrue(r2["status"])
+            self.assertEqual(cd.call_args[0][2], {"filename": "open.kwafpack"})
+
+    def test_bypass_precheck_and_spider_wrappers(self):
+        with mock.patch.object(self.m, "_call_daemon", return_value={"ok": True}) as cd:
+            r = self.inst.set_protection_bypass({"enable": "false"})
+            self.assertTrue(r["status"])
+            self.assertEqual(cd.call_args[0][:3], ("/api/protection/bypass", "POST", {"enable": False}))
+
+            r2 = self.inst.set_protection_bypass({"enable": True})
+            self.assertTrue(r2["status"])
+            self.assertEqual(cd.call_args[0][2], {"enable": True})
+
+            self.assertTrue(self.inst.get_protection_bypass()["status"])
+            self.assertEqual(cd.call_args[0][1], "GET")
+
+            # 回放预检参数校验
+            cd.reset_mock()
+            self.assertFalse(self.inst.run_rules_precheck({"virtual_patches": "{bad json"})["status"])
+            self.assertFalse(self.inst.run_rules_precheck({"virtual_patches": "{}"})["status"])
+            cd.assert_not_called()
+            self.assertTrue(self.inst.run_rules_precheck({"virtual_patches": '[{"id":1}]'})["status"])
+            self.assertEqual(cd.call_args[0][2], {"virtual_patches": [{"id": 1}]})
+            self.assertTrue(self.inst.get_rules_precheck_status()["status"])
+            self.assertEqual(cd.call_args[0][0], "/api/rules/precheck/status")
+
+            # 蜘蛛核验 IP 合法性校验
+            cd.reset_mock()
+            self.assertFalse(self.inst.verify_search_spider({"ip": "not-an-ip"})["status"])
+            self.assertFalse(self.inst.verify_search_spider({"ip": ""})["status"])
+            cd.assert_not_called()
+            self.assertTrue(self.inst.verify_search_spider({"ip": "66.249.66.1"})["status"])
+            self.assertEqual(cd.call_args[0][0], "/api/spider/verify?ip=66.249.66.1")
+
+    def test_update_precheck_max_fp_range_validation(self):
+        with mock.patch.object(self.m, "_call_daemon", return_value={"ok": True, "sites": [], "advanced": {}}) as cd:
+            for bad in (0, -1, 50.1, 100, "abc"):
+                cd.reset_mock()
+                r = self.inst.save_advanced_config({"payload": json.dumps({"update_precheck_max_fp_pct": bad})})
+                self.assertFalse(r["status"], "value should be rejected: %r" % bad)
+                cd.assert_not_called()
+            r = self.inst.save_advanced_config({"payload": json.dumps({
+                "update_precheck_max_fp_pct": 2.5,
+                "update_precheck_disabled": "false",
+                "spider_whitelist_disabled": "true",
+            })})
+            self.assertTrue(r["status"])
+            sent = cd.call_args[0][2]["advanced"]
+            self.assertEqual(sent["update_precheck_max_fp_pct"], 2.5)
+            self.assertFalse(sent["update_precheck_disabled"])
+            self.assertTrue(sent["spider_whitelist_disabled"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

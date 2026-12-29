@@ -141,7 +141,7 @@ func buildWAFBox(cfg *Config, candidatePatch *VirtualPatch) (*wafBox, error) {
 				if !p.Enabled || strings.TrimSpace(p.Rule) == "" {
 					continue
 				}
-				sb.WriteString("\n# KWAF licensed pack patch: " + sanitizeComment(p.Name) + "\n")
+				sb.WriteString("\n# KWAF signed open pack patch: " + sanitizeComment(p.Name) + "\n")
 				sb.WriteString(normalizeRuleForAction(p.Rule, p.Action) + "\n")
 			}
 		}

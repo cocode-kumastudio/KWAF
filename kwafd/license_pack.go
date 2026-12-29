@@ -2,10 +2,8 @@ package main
 
 import (
 	"bytes"
-	"crypto/aes"
-	"crypto/cipher"
+	"compress/gzip"
 	"crypto/ed25519"
-	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -14,7 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -23,9 +21,12 @@ import (
 	"time"
 )
 
-const packMagic = "KWPK1"
+// packMagicV2 开源签名规则包（KWPK2）：
+// 内容仅做 Ed25519 数字签名防篡改（可选 gzip 压缩减小体积），不做加密、不绑定机器码、不限制到期时间。
+// 任何规则包导入后均可通过 /api/packs/view 查看完整明文规则，完全透明可审计。
+const packMagicV2 = "KWPK2"
 
-// packPatchStore 保存当前已在内存中成功解密的授权规则（绝不落明文盘）
+// packPatchStore 保存当前已验签激活的外部规则包规则（热编译进 Coraza 引擎）
 var packPatchStore atomic.Value // []VirtualPatch
 
 var packDirPath atomic.Value // string，默认 /www/server/kwaf/packs，测试可覆盖
@@ -40,14 +41,12 @@ func getPackDir() string {
 }
 
 type packHeader struct {
-	Version   int    `json:"version"`
-	PackID    string `json:"pack_id"`
-	Name      string `json:"name"`
-	IssuedAt  int64  `json:"issued_at"`
-	ExpiresAt int64  `json:"expires_at"` // 0 表示不过期
-	MachineID string `json:"machine_id,omitempty"`
-	Salt      string `json:"salt"` // hex 16B
-	Sig       string `json:"sig"`  // Ed25519(base64)，覆盖 canonicalHeader || ciphertext
+	Version  int    `json:"version"`
+	PackID   string `json:"pack_id"`
+	Name     string `json:"name"`
+	IssuedAt int64  `json:"issued_at"`
+	Encoding string `json:"encoding"` // plain / gzip
+	Sig      string `json:"sig"`      // Ed25519(base64)，覆盖 canonicalHeader || bodyBlob
 }
 
 type packPayload struct {
@@ -60,26 +59,7 @@ type PackInfo struct {
 	File    string `json:"file"`
 	Name    string `json:"name"`
 	Rules   int    `json:"rules"`
-	Expires string `json:"expires"`
-}
-
-// hkdfSHA256 标准 RFC 5869 HKDF（纯标准库实现，避免额外外部依赖）
-func hkdfSHA256(secret, salt, info []byte, length int) []byte {
-	mac := hmac.New(sha256.New, salt)
-	mac.Write(secret)
-	prk := mac.Sum(nil)
-	var out, t []byte
-	counter := byte(1)
-	for len(out) < length {
-		m2 := hmac.New(sha256.New, prk)
-		m2.Write(t)
-		m2.Write(info)
-		m2.Write([]byte{counter})
-		t = m2.Sum(nil)
-		out = append(out, t...)
-		counter++
-	}
-	return out[:length]
+	Expires string `json:"expires"` // 开源规则包恒为「永久有效（开源免费）」
 }
 
 func canonicalHeaderBytes(h packHeader) []byte {
@@ -88,31 +68,10 @@ func canonicalHeaderBytes(h packHeader) []byte {
 	return b
 }
 
-func packSigningDigest(h packHeader, cipherBlob []byte) []byte {
-	h2 := sha256.Sum256(append(canonicalHeaderBytes(h), cipherBlob...))
-	return h2[:]
-}
-
-func getMachineID() string {
-	for _, p := range []string{"/etc/machine-id", "/var/lib/dbus/machine-id"} {
-		if b, err := os.ReadFile(p); err == nil {
-			s := strings.TrimSpace(string(b))
-			if len(s) >= 16 {
-				return s
-			}
-		}
-	}
-	host, _ := os.Hostname()
-	macs := ""
-	if ifs, err := net.Interfaces(); err == nil {
-		for _, itf := range ifs {
-			if len(itf.HardwareAddr) > 0 {
-				macs += itf.HardwareAddr.String() + ";"
-			}
-		}
-	}
-	sum := sha256.Sum256([]byte("kwaf-fallback-machine|" + host + "|" + macs))
-	return hex.EncodeToString(sum[:16])
+func packSigningDigest(h packHeader, bodyBlob []byte) []byte {
+	buf := append(canonicalHeaderBytes(h), bodyBlob...)
+	sum := sha256.Sum256(buf)
+	return sum[:]
 }
 
 func parseEd25519Key(s string, expectLen int) ([]byte, error) {
@@ -134,64 +93,95 @@ func parseEd25519Key(s string, expectLen int) ([]byte, error) {
 	return raw, nil
 }
 
-// CreateRulePack 离线打包工具使用：用厂商私钥签名 + LicenseKey 派生 AES-256-GCM 密钥加密
-func CreateRulePack(payload packPayload, licenseKey string, privKeyRaw []byte, machineID string, validDays int) ([]byte, error) {
-	if licenseKey == "" {
-		return nil, errors.New("LicenseKey 不能为空")
+func normalizePackPatches(patches []VirtualPatch) ([]VirtualPatch, error) {
+	if len(patches) == 0 {
+		return nil, errors.New("规则包内没有规则")
 	}
+	if len(patches) > 2000 {
+		return nil, errors.New("单个规则包规则数不能超过 2000 条")
+	}
+	out := make([]VirtualPatch, len(patches))
+	copy(out, patches)
+	for i := range out {
+		p := &out[i]
+		p.Name = strings.TrimSpace(p.Name)
+		p.Rule = strings.TrimSpace(p.Rule)
+		if err := validateVirtualPatchRule(p.Rule); err != nil {
+			return nil, fmt.Errorf("第 %d 条规则（%s）不合法: %v", i+1, p.Name, err)
+		}
+		p.Enabled = true
+		if p.Action != "log" {
+			p.Action = "block"
+		}
+		if p.Severity == "" {
+			p.Severity = "high"
+		}
+	}
+	return out, nil
+}
+
+// CreateRulePack 使用 Ed25519 私钥对明文规则（可选 gzip 压缩）签名生成开源规则包
+func CreateRulePack(payload packPayload, privKeyRaw []byte, useGzip bool) ([]byte, error) {
 	if len(privKeyRaw) != ed25519.PrivateKeySize {
 		return nil, errors.New("私钥长度无效")
 	}
+	if payload.Name == "" {
+		payload.Name = "KWAF 开源规则包"
+	}
+	patches, err := normalizePackPatches(payload.Patches)
+	if err != nil {
+		return nil, err
+	}
+	payload.Patches = patches
+
 	plain, err := json.Marshal(payload)
 	if err != nil {
 		return nil, err
 	}
-	salt := make([]byte, 16)
-	nonce := make([]byte, 12)
-	_, _ = rand.Read(salt)
-	_, _ = rand.Read(nonce)
+	encodingName := "plain"
+	var bodyBlob []byte
+	if useGzip {
+		encodingName = "gzip"
+		buf := &bytes.Buffer{}
+		gw := gzip.NewWriter(buf)
+		// 固定零时间戳，保证相同输入生成的包字节可复现
+		gw.Header.ModTime = time.Time{}
+		gw.Header.OS = 255
+		if _, err := gw.Write(plain); err != nil {
+			return nil, err
+		}
+		if err := gw.Close(); err != nil {
+			return nil, err
+		}
+		bodyBlob = buf.Bytes()
+	} else {
+		bodyBlob = plain
+	}
 
-	key := hkdfSHA256([]byte(licenseKey), salt, []byte("kwaf-pack-aes-256-gcm"), 32)
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, err
-	}
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return nil, err
-	}
-	ct := gcm.Seal(nil, nonce, plain, nil)
-	cipherBlob := append(append([]byte{}, nonce...), ct...)
-
-	now := time.Now()
-	exp := int64(0)
-	if validDays > 0 {
-		exp = now.Add(time.Duration(validDays) * 24 * time.Hour).Unix()
-	}
+	now := time.Now().Unix()
 	h := packHeader{
-		Version: 1, PackID: hex.EncodeToString(salt[:6]), Name: payload.Name,
-		IssuedAt: now.Unix(), ExpiresAt: exp, MachineID: machineID,
-		Salt: hex.EncodeToString(salt),
+		Version: 2, Name: payload.Name, IssuedAt: now, Encoding: encodingName,
+		PackID: hex.EncodeToString([]byte(fmt.Sprintf("%x", sha256.Sum256(plain)))[:6]),
 	}
-	h.Sig = base64.StdEncoding.EncodeToString(ed25519.Sign(ed25519.PrivateKey(privKeyRaw), packSigningDigest(h, cipherBlob)))
+	h.Sig = base64.StdEncoding.EncodeToString(ed25519.Sign(ed25519.PrivateKey(privKeyRaw), packSigningDigest(h, bodyBlob)))
 	hb, _ := json.Marshal(h)
 	if len(hb) > 65536 {
 		return nil, errors.New("规则包头部过大")
 	}
 	out := new(bytes.Buffer)
-	out.WriteString(packMagic)
+	out.WriteString(packMagicV2)
 	_ = binary.Write(out, binary.BigEndian, uint32(len(hb)))
 	out.Write(hb)
-	out.Write(cipherBlob)
+	out.Write(bodyBlob)
 	return out.Bytes(), nil
 }
 
-// OpenRulePack 验签 + 机器码/有效期校验 + 内存解密（明文只留在内存中）
-func OpenRulePack(data []byte, licenseKey, vendorPub string) (packPayload, packHeader, error) {
+// OpenRulePack 校验 Ed25519 签名并读取规则内容（无加密、无机器码限制、无到期限制，明文完全公开可读）
+func OpenRulePack(data []byte, vendorPub string) (packPayload, packHeader, error) {
 	var payload packPayload
 	var h packHeader
-	if len(data) < 9+32 || string(data[:5]) != packMagic {
-		return payload, h, errors.New("不是有效的 KWAF 规则包文件（魔数不匹配）")
+	if len(data) < 10 || string(data[:5]) != packMagicV2 {
+		return payload, h, errors.New("不是有效的 KWPK2 开源签名规则包（如需导入纯文本规则请直接使用 .json 文件）")
 	}
 	hlen := binary.BigEndian.Uint32(data[5:9])
 	if hlen == 0 || hlen > 65536 || int(9+hlen) > len(data) {
@@ -200,69 +190,91 @@ func OpenRulePack(data []byte, licenseKey, vendorPub string) (packPayload, packH
 	if err := json.Unmarshal(data[9:9+hlen], &h); err != nil {
 		return payload, h, errors.New("规则包头部 JSON 解析失败")
 	}
-	cipherBlob := data[9+hlen:]
+	bodyBlob := data[9+hlen:]
 	pubRaw, err := parseEd25519Key(vendorPub, ed25519.PublicKeySize)
 	if err != nil {
-		return payload, h, errors.New("厂商验签公钥无效: " + err.Error())
+		return payload, h, errors.New("验签公钥无效（请先在设置中填入规则包签发方的 Ed25519 公钥）: " + err.Error())
 	}
 	sigRaw, err := base64.StdEncoding.DecodeString(h.Sig)
-	if err != nil || !ed25519.Verify(ed25519.PublicKey(pubRaw), packSigningDigest(h, cipherBlob), sigRaw) {
-		return payload, h, errors.New("规则包 Ed25519 签名校验失败（文件被篡改或非本厂商签发）")
+	if err != nil || !ed25519.Verify(ed25519.PublicKey(pubRaw), packSigningDigest(h, bodyBlob), sigRaw) {
+		return payload, h, errors.New("规则包 Ed25519 签名校验失败（内容被篡改或公钥不匹配）")
 	}
-	now := time.Now().Unix()
-	if h.ExpiresAt > 0 && now > h.ExpiresAt {
-		return payload, h, errors.New("规则包授权已过期")
-	}
-	if h.MachineID != "" && h.MachineID != getMachineID() {
-		return payload, h, errors.New("规则包绑定的机器码与当前服务器不一致")
-	}
-	salt, err := hex.DecodeString(h.Salt)
-	if err != nil || len(salt) != 16 {
-		return payload, h, errors.New("规则包盐值无效")
-	}
-	if len(cipherBlob) < 12+16 {
-		return payload, h, errors.New("规则包密文长度不足")
-	}
-	key := hkdfSHA256([]byte(licenseKey), salt, []byte("kwaf-pack-aes-256-gcm"), 32)
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return payload, h, err
-	}
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return payload, h, err
-	}
-	nonce := cipherBlob[:12]
-	plain, err := gcm.Open(nil, nonce, cipherBlob[12:], nil)
-	if err != nil {
-		// 清空派生密钥
-		for i := range key {
-			key[i] = 0
+
+	var plain []byte
+	switch h.Encoding {
+	case "", "plain":
+		plain = bodyBlob
+	case "gzip":
+		gr, err := gzip.NewReader(bytes.NewReader(bodyBlob))
+		if err != nil {
+			return payload, h, errors.New("规则包 gzip 解压失败: " + err.Error())
 		}
-		return payload, h, errors.New("规则包解密失败（解密密钥 LicenseKey 不匹配或密文损坏）")
+		plain, err = io.ReadAll(io.LimitReader(gr, 64*1024*1024))
+		gr.Close()
+		if err != nil {
+			return payload, h, errors.New("规则包解压数据读取失败: " + err.Error())
+		}
+	default:
+		return payload, h, errors.New("未知的规则包编码格式: " + h.Encoding)
 	}
 	if err := json.Unmarshal(plain, &payload); err != nil {
-		return payload, h, errors.New("规则包明文解析失败")
+		return payload, h, errors.New("规则包内容 JSON 解析失败: " + err.Error())
 	}
-	for i := range payload.Patches {
-		p := &payload.Patches[i]
-		p.Enabled = true
-		if p.Action != "log" {
-			p.Action = "block"
-		}
-		if err := validateVirtualPatchRule(p.Rule); err != nil {
-			return payload, h, fmt.Errorf("规则包内补丁 %s 规则不合法: %v", p.Name, err)
-		}
+	patches, err := normalizePackPatches(payload.Patches)
+	if err != nil {
+		return payload, h, err
 	}
-	// 清除内存中的明文临时缓冲
-	for i := range plain {
-		plain[i] = 0
-	}
+	payload.Patches = patches
 	return payload, h, nil
 }
 
-// reloadLicensedPacks 从磁盘读取加密的 .kwafpack 文件，内存解密后重新编译引擎（明文绝不写入 config.json）
-func (a *App) reloadLicensedPacks() (int, int, error) {
+// parsePlainRuleJSON 解析未加密的 JSON 规则文件（支持数组、{name, patches}、unpack-rules 输出三种格式）
+func parsePlainRuleJSON(raw []byte) (packPayload, error) {
+	var payload packPayload
+	trim := bytes.TrimSpace(bytes.TrimPrefix(raw, []byte{0xEF, 0xBB, 0xBF}))
+	if len(trim) == 0 || len(trim) > 32*1024*1024 {
+		return payload, errors.New("JSON 规则文件为空或超过 32MB")
+	}
+	switch trim[0] {
+	case '[':
+		if err := json.Unmarshal(trim, &payload.Patches); err != nil {
+			return payload, errors.New("规则数组解析失败: " + err.Error())
+		}
+		payload.Name = "导入的 JSON 规则"
+	case '{':
+		// 先按标准 payload 或含 payload 字段的结构解析
+		var wrap struct {
+			Name        string         `json:"name"`
+			Description string         `json:"description"`
+			Patches     []VirtualPatch `json:"patches"`
+			Payload     *packPayload   `json:"payload"`
+		}
+		if err := json.Unmarshal(trim, &wrap); err != nil {
+			return payload, errors.New("JSON 规则对象解析失败: " + err.Error())
+		}
+		if wrap.Payload != nil {
+			payload = *wrap.Payload
+		} else {
+			payload.Name = wrap.Name
+			payload.Description = wrap.Description
+			payload.Patches = wrap.Patches
+		}
+		if payload.Name == "" {
+			payload.Name = "导入的 JSON 规则"
+		}
+	default:
+		return payload, errors.New("文件既不是 KWPK2 规则包，也不是合法的 JSON 规则文件")
+	}
+	patches, err := normalizePackPatches(payload.Patches)
+	if err != nil {
+		return payload, err
+	}
+	payload.Patches = patches
+	return payload, nil
+}
+
+// reloadRulePacks 从磁盘读取 .kwafpack 验签后热编译进引擎（明文规则随包公开，不含机密）
+func (a *App) reloadRulePacks() (int, int, error) {
 	cfg := a.getConfig()
 	dir := getPackDir()
 	patterns, _ := filepath.Glob(filepath.Join(dir, "*.kwafpack"))
@@ -276,28 +288,34 @@ func (a *App) reloadLicensedPacks() (int, int, error) {
 			errs = append(errs, filepath.Base(f)+": 读取失败")
 			continue
 		}
-		payload, hdr, err := OpenRulePack(b, cfg.Advanced.LicenseKey, cfg.Advanced.PackVendorPubKey)
+		payload, hdr, err := OpenRulePack(b, cfg.Advanced.PackVendorPubKey)
 		if err != nil {
 			errs = append(errs, filepath.Base(f)+": "+err.Error())
 			continue
 		}
 		allRules = append(allRules, payload.Patches...)
-		expStr := "永久有效"
-		if hdr.ExpiresAt > 0 {
-			expStr = time.Unix(hdr.ExpiresAt, 0).Format("2006-01-02")
-		}
-		infos = append(infos, PackInfo{File: filepath.Base(f), Name: hdr.Name, Rules: len(payload.Patches), Expires: expStr})
+		infos = append(infos, PackInfo{File: filepath.Base(f), Name: hdr.Name, Rules: len(payload.Patches), Expires: "开源永久有效"})
 	}
 	if allRules == nil {
 		allRules = []VirtualPatch{}
 	}
+	prevRules := []VirtualPatch{}
+	if pv := packPatchStore.Load(); pv != nil {
+		prevRules, _ = pv.([]VirtualPatch)
+	}
 	packPatchStore.Store(allRules)
 
-	// 试编译确保加入规则包后引擎可正常编译
-	if box, err := a.engine.CompileOnly(cfg, nil); err == nil {
+	box, err := a.engine.CompileOnly(cfg, nil)
+	if err != nil {
+		if len(allRules) > 0 {
+			packPatchStore.Store(prevRules)
+			if oldBox, oldErr := a.engine.CompileOnly(cfg, nil); oldErr == nil {
+				a.engine.Swap(oldBox)
+			}
+			return 0, 0, fmt.Errorf("规则包规则编译失败（已恢复原规则库）: %v", err)
+		}
+	} else {
 		a.engine.Swap(box)
-	} else if len(allRules) > 0 {
-		return 0, 0, fmt.Errorf("规则包规则编译失败: %v", err)
 	}
 
 	adv := a.getAdv()
@@ -307,6 +325,9 @@ func (a *App) reloadLicensedPacks() (int, int, error) {
 	adv.packInfosMu.Unlock()
 	return len(infos), len(allRules), nil
 }
+
+// reloadLicensedPacks 保留原函数名作为兼容入口
+func (a *App) reloadLicensedPacks() (int, int, error) { return a.reloadRulePacks() }
 
 func (a *App) handleLicensePackAdmin(w http.ResponseWriter, r *http.Request) {
 	adv := a.getAdv()
@@ -319,9 +340,12 @@ func (a *App) handleLicensePackAdmin(w http.ResponseWriter, r *http.Request) {
 		if infos == nil {
 			infos = []PackInfo{}
 		}
+		if errs == nil {
+			errs = []string{}
+		}
 		cfg := a.getConfig()
 		packsDir := getPackDir()
-		_ = os.MkdirAll(packsDir, 0700)
+		_ = os.MkdirAll(packsDir, 0755)
 		onDisk := 0
 		if fs, err := os.ReadDir(packsDir); err == nil {
 			for _, f := range fs {
@@ -335,18 +359,47 @@ func (a *App) handleLicensePackAdmin(w http.ResponseWriter, r *http.Request) {
 			ruleCnt = len(pv.([]VirtualPatch))
 		}
 		jsonResponse(w, 200, map[string]interface{}{
-			"ok": true, "machine_id": getMachineID(),
+			"ok":                true,
+			"format_version":    2,
+			"pack_mode":         "ed25519-signed-open",
 			"vendor_pubkey_set": cfg.Advanced.PackVendorPubKey != "",
-			"license_key_set":   cfg.Advanced.LicenseKey != "",
-			"packs_dir":         packsDir, "on_disk_count": onDisk,
-			"loaded_count": len(infos), "loaded_rules": ruleCnt,
-			"packs": infos, "errors": errs,
+			"packs_dir":         packsDir,
+			"on_disk_count":     onDisk,
+			"loaded_count":      len(infos),
+			"loaded_rules":      ruleCnt,
+			"packs":             infos,
+			"errors":            errs,
+		})
+
+	case r.URL.Path == "/api/packs/view" && r.Method == "POST":
+		var req struct {
+			Filename string `json:"filename"`
+		}
+		if err := readBodyJSON(r, &req); err != nil || strings.TrimSpace(req.Filename) == "" {
+			jsonResponse(w, 200, map[string]interface{}{"ok": false, "error": "缺少规则包文件名"})
+			return
+		}
+		safe := sanitizePackFilename(strings.TrimSuffix(filepath.Base(req.Filename), ".kwafpack")) + ".kwafpack"
+		raw, err := os.ReadFile(filepath.Join(getPackDir(), safe))
+		if err != nil {
+			jsonResponse(w, 200, map[string]interface{}{"ok": false, "error": "读取规则包失败: " + err.Error()})
+			return
+		}
+		payload, hdr, err := OpenRulePack(raw, a.getConfig().Advanced.PackVendorPubKey)
+		if err != nil {
+			jsonResponse(w, 200, map[string]interface{}{"ok": false, "error": "规则包验签失败: " + err.Error()})
+			return
+		}
+		jsonResponse(w, 200, map[string]interface{}{
+			"ok": true, "name": hdr.Name, "pack_id": hdr.PackID, "encoding": hdr.Encoding,
+			"patches": payload.Patches, "description": payload.Description,
 		})
 
 	case r.URL.Path == "/api/packs/import" && r.Method == "POST":
 		var req struct {
 			Filename string `json:"filename"`
 			DataB64  string `json:"data_base64"`
+			Force    bool   `json:"force"`
 		}
 		if err := readBodyJSON(r, &req); err != nil || req.DataB64 == "" {
 			jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": "缺少规则包数据"})
@@ -357,36 +410,89 @@ func (a *App) handleLicensePackAdmin(w http.ResponseWriter, r *http.Request) {
 			jsonResponse(w, 200, map[string]interface{}{"ok": false, "error": "Base64 解码失败或文件超过 32MB"})
 			return
 		}
-		cfg := a.getConfig()
-		payload, hdr, err := OpenRulePack(raw, cfg.Advanced.LicenseKey, cfg.Advanced.PackVendorPubKey)
-		if err != nil {
-			jsonResponse(w, 200, map[string]interface{}{"ok": false, "error": "导入前校验失败：" + err.Error()})
+		trimRaw := bytes.TrimSpace(raw)
+		// 分支一：明文 JSON 规则文件，直接导入到「规则与补丁」列表（可逐条编辑/停用/删除，完全透明）
+		if len(trimRaw) > 0 && (trimRaw[0] == '[' || trimRaw[0] == '{') {
+			payload, perr := parsePlainRuleJSON(raw)
+			if perr != nil {
+				jsonResponse(w, 200, map[string]interface{}{"ok": false, "error": "JSON 规则解析失败：" + perr.Error()})
+				return
+			}
+			cfg := a.getConfig()
+			next := cloneConfig(cfg)
+			maxID := int64(1)
+			used := map[int64]bool{}
+			for _, p := range next.VirtualPatches {
+				if p.ID >= maxID {
+					maxID = p.ID + 1
+				}
+				used[p.ID] = true
+			}
+			var added int64
+			for _, p := range payload.Patches {
+				if p.ID <= 0 || used[p.ID] {
+					p.ID = maxID
+					maxID++
+				}
+				used[p.ID] = true
+				p.Enabled = true
+				next.VirtualPatches = append(next.VirtualPatches, p)
+				added++
+			}
+			if _, err := a.applyNewConfigPrecheck(next, "导入开源 JSON 规则包", req.Force); err != nil {
+				jsonResponse(w, 200, map[string]interface{}{"ok": false, "error": err.Error()})
+				return
+			}
+			jsonResponse(w, 200, map[string]interface{}{
+				"ok": true, "added": added, "imported_to": "virtual_patches",
+				"msg": fmt.Sprintf("已将 %d 条公开规则导入「规则与补丁」列表并热生效（可逐条查看与编辑）", added),
+			})
 			return
 		}
-		// 先合并试编译检查（含当前已激活的规则包规则），确认不会破坏线上引擎
-		combined := append([]VirtualPatch{}, payload.Patches...)
-		if pv := packPatchStore.Load(); pv != nil {
-			combined = append(combined, pv.([]VirtualPatch)...)
+
+		// 分支二：KWPK2 Ed25519 签名规则包（内容同样公开透明，可随时查看明文规则）
+		cfg := a.getConfig()
+		payload, hdr, err := OpenRulePack(raw, cfg.Advanced.PackVendorPubKey)
+		if err != nil {
+			jsonResponse(w, 200, map[string]interface{}{"ok": false, "error": "导入前验签失败：" + err.Error()})
+			return
 		}
-		if _, err := a.engine.CompileOnly(mergeCandidatePackRules(cfg, combined), nil); err != nil {
-			jsonResponse(w, 200, map[string]interface{}{"ok": false, "error": "规则包内规则无法编译通过: " + err.Error()})
+		// packPatchStore 仅在编译时读取，运行中的请求走原子 box 指针；临时替换试编译后立即恢复，零影响线上流量
+		prevStore := []VirtualPatch{}
+		if pv := packPatchStore.Load(); pv != nil {
+			if ps, ok := pv.([]VirtualPatch); ok {
+				prevStore = ps
+			}
+		}
+		combined := append(append([]VirtualPatch{}, prevStore...), payload.Patches...)
+		packPatchStore.Store(combined)
+		candBox, compileErr := a.engine.CompileOnly(cfg, nil)
+		packPatchStore.Store(prevStore)
+		if compileErr != nil {
+			jsonResponse(w, 200, map[string]interface{}{"ok": false, "error": "规则包内规则无法编译通过: " + compileErr.Error()})
+			return
+		}
+		precheck := runNormalTrafficPrecheck(a, candBox, cfg.Advanced.UpdatePrecheckMaxFP, req.Force)
+		if ok, _ := precheck["passed"].(bool); !ok {
+			precheck["ok"] = false
+			precheck["error"] = precheck["message"]
+			jsonResponse(w, 200, precheck)
 			return
 		}
 		name := strings.TrimSuffix(filepath.Base(strings.TrimSpace(req.Filename)), ".kwafpack")
 		if name == "" || name == "." || strings.HasPrefix(name, ".") {
 			name = hdr.PackID
 		}
-		// 仅保留安全文件名字符
 		name = sanitizePackFilename(name)
 		savePath := filepath.Join(getPackDir(), name+".kwafpack")
 		if err := writePackAtomic(savePath, raw); err != nil {
-			jsonResponse(w, 200, map[string]interface{}{"ok": false, "error": "写入加密规则包失败: " + err.Error()})
+			jsonResponse(w, 200, map[string]interface{}{"ok": false, "error": "写入规则包文件失败: " + err.Error()})
 			return
 		}
-		cntPacks, cntRules, lerr := a.reloadLicensedPacks()
+		cntPacks, cntRules, lerr := a.reloadRulePacks()
 		jsonResponse(w, 200, map[string]interface{}{
-			"ok": lerr == nil, "msg": fmt.Sprintf("规则包「%s」已验签导入并内存激活（含 %d 条规则）", hdr.Name, len(payload.Patches)),
-			"error": lerrStr(lerr), "loaded_packs": cntPacks, "loaded_rules": cntRules,
+			"ok": lerr == nil, "msg": fmt.Sprintf("规则包「%s」已验签导入并激活（%d 条公开规则，可随时点击「查看明文」审阅）", hdr.Name, len(payload.Patches)),
+			"error": lerrStr(lerr), "loaded_packs": cntPacks, "loaded_rules": cntRules, "precheck": precheck,
 		})
 
 	case r.URL.Path == "/api/packs/delete" && r.Method == "POST":
@@ -399,24 +505,18 @@ func (a *App) handleLicensePackAdmin(w http.ResponseWriter, r *http.Request) {
 		}
 		safe := sanitizePackFilename(strings.TrimSuffix(filepath.Base(req.Filename), ".kwafpack")) + ".kwafpack"
 		_ = os.Remove(filepath.Join(getPackDir(), safe))
-		np, nr, lerr := a.reloadLicensedPacks()
+		np, nr, lerr := a.reloadRulePacks()
 		if err := a.engine.Apply(a.getConfig()); err != nil {
 			lerr = err
 		}
 		jsonResponse(w, 200, map[string]interface{}{"ok": lerr == nil, "msg": "规则包已移除", "loaded_packs": np, "loaded_rules": nr, "error": lerrStr(lerr)})
 
 	case r.URL.Path == "/api/packs/reload" && r.Method == "POST":
-		np, nr, lerr := a.reloadLicensedPacks()
+		np, nr, lerr := a.reloadRulePacks()
 		jsonResponse(w, 200, map[string]interface{}{"ok": lerr == nil, "loaded_packs": np, "loaded_rules": nr, "error": lerrStr(lerr)})
 	default:
 		jsonResponse(w, 404, map[string]interface{}{"ok": false, "error": "not found"})
 	}
-}
-
-func mergeCandidatePackRules(cfg *Config, rules []VirtualPatch) *Config {
-	next := cloneConfig(cfg)
-	next.VirtualPatches = append(append([]VirtualPatch{}, cfg.VirtualPatches...), rules...)
-	return next
 }
 
 func lerrStr(err error) string {
@@ -443,21 +543,21 @@ func sanitizePackFilename(name string) string {
 }
 
 func writePackAtomic(path string, data []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return err
 	}
 	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0600); err != nil {
+	if err := os.WriteFile(tmp, data, 0644); err != nil {
 		return err
 	}
 	return os.Rename(tmp, path)
 }
 
-// RunPackCLI 离线命令行工具入口（供厂商离线签发加密规则包）：
+// RunPackCLI 离线命令行工具入口（开源规则签名与明文查看）：
 //
 //	kwafd pack-keygen --dir ./keys
-//	kwafd pack-rules --in rules.json --out pack.kwafpack --key LICENSE --priv keys/vendor_private.key --days 365 [--machine-id xxx] [--name 名称]
-//	kwafd unpack-rules --in pack.kwafpack --key LICENSE --pub keys/vendor_public.key
+//	kwafd pack-rules --in rules.json --out pack.kwafpack --priv keys/vendor_private.key [--name 名称] [--gzip 1]
+//	kwafd unpack-rules --in pack.kwafpack [--pub keys/vendor_public.key]   # 加 --pub 强制验签，不加 --pub 直接查看明文内容
 func RunPackCLI(args []string) (bool, int) {
 	if len(args) == 0 {
 		return false, 0
@@ -467,9 +567,15 @@ func RunPackCLI(args []string) (bool, int) {
 		return false, 0
 	}
 	flags := map[string]string{}
-	for i := 1; i < len(args); i += 2 {
-		if strings.HasPrefix(args[i], "--") && i+1 < len(args) {
-			flags[strings.TrimPrefix(args[i], "--")] = args[i+1]
+	for i := 1; i < len(args); i++ {
+		if strings.HasPrefix(args[i], "--") {
+			k := strings.TrimPrefix(args[i], "--")
+			if i+1 < len(args) && !strings.HasPrefix(args[i+1], "--") {
+				flags[k] = args[i+1]
+				i++
+			} else {
+				flags[k] = "1"
+			}
 		}
 	}
 	switch cmd {
@@ -488,8 +594,8 @@ func RunPackCLI(args []string) (bool, int) {
 		pubB64 := base64.StdEncoding.EncodeToString(pub)
 		_ = os.WriteFile(filepath.Join(dir, "vendor_private.key"), []byte(privB64+"\n"), 0600)
 		_ = os.WriteFile(filepath.Join(dir, "vendor_public.key"), []byte(pubB64+"\n"), 0644)
-		fmt.Println("厂商 Ed25519 密钥对已生成（请离线妥善保管 vendor_private.key，切勿泄露）")
-		fmt.Println("公钥（填入 KWAF 授权设置 pack_vendor_pubkey）:")
+		fmt.Println("Ed25519 规则签名密钥对已生成（用于给开源规则包做防篡改签名）")
+		fmt.Println("公钥（填入 KWAF 面板规则包设置的 pack_vendor_pubkey）:")
 		fmt.Println(pubB64)
 		return true, 0
 	case "pack-rules":
@@ -505,44 +611,31 @@ func RunPackCLI(args []string) (bool, int) {
 		}
 		plainB, rerr := os.ReadFile(inPath)
 		if rerr != nil {
-			fmt.Fprintln(os.Stderr, "读取补丁 JSON 失败:", rerr)
+			fmt.Fprintln(os.Stderr, "读取规则 JSON 失败:", rerr)
 			return true, 1
 		}
-		payload := packPayload{Name: flags["name"], Description: "KWAF 商业加密规则包"}
-		if payload.Name == "" {
-			payload.Name = "KWAF 商业规则包"
+		payload, rerr := parsePlainRuleJSON(plainB)
+		if rerr != nil {
+			fmt.Fprintln(os.Stderr, "规则 JSON 解析失败:", rerr)
+			return true, 1
 		}
-		if err := json.Unmarshal(plainB, &payload.Patches); err != nil {
-			// 兼容 {"patches":[...]} 结构
-			var wrap struct {
-				Name        string         `json:"name"`
-				Description string         `json:"description"`
-				Patches     []VirtualPatch `json:"patches"`
-			}
-			if err2 := json.Unmarshal(plainB, &wrap); err2 != nil || len(wrap.Patches) == 0 {
-				fmt.Fprintln(os.Stderr, "补丁 JSON 解析失败（应为 VirtualPatch 数组或含 patches 字段的对象）:", err)
-				return true, 1
-			}
-			payload.Patches = wrap.Patches
-			if wrap.Name != "" {
-				payload.Name = wrap.Name
-			}
-			payload.Description = wrap.Description
+		if n := flags["name"]; n != "" {
+			payload.Name = n
 		}
-		days := 365
-		if d := flags["days"]; d != "" {
-			fmt.Sscanf(d, "%d", &days)
+		if payload.Description == "" {
+			payload.Description = "KWAF 开源公开规则包（Ed25519 签名防篡改，内容完全公开）"
 		}
-		blob, err := CreateRulePack(payload, flags["key"], privRaw, flags["machine-id"], days)
+		useGzip := flags["gzip"] == "1" || flags["gzip"] == "true"
+		blob, err := CreateRulePack(payload, privRaw, useGzip)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "打包失败:", err)
+			fmt.Fprintln(os.Stderr, "打包签名失败:", err)
 			return true, 1
 		}
-		if err := os.WriteFile(outPath, blob, 0640); err != nil {
+		if err := os.WriteFile(outPath, blob, 0644); err != nil {
 			fmt.Fprintln(os.Stderr, "写出文件失败:", err)
 			return true, 1
 		}
-		fmt.Printf("已生成签名加密规则包 %s（%d 条规则，机器绑定=%s，有效期天数=%d，大小=%d 字节）\n", outPath, len(payload.Patches), map[bool]string{true: flags["machine-id"], false: "不绑定"}[flags["machine-id"] != ""], days, len(blob))
+		fmt.Printf("已生成开源签名规则包 %s（%d 条规则，内容公开透明无加密，gzip=%v，大小=%d 字节）\n", outPath, len(payload.Patches), useGzip, len(blob))
 		return true, 0
 	case "unpack-rules":
 		data, err := os.ReadFile(flags["in"])
@@ -550,18 +643,47 @@ func RunPackCLI(args []string) (bool, int) {
 			fmt.Fprintln(os.Stderr, "读取失败:", err)
 			return true, 1
 		}
-		pubB, perr := os.ReadFile(flags["pub"])
-		if perr != nil {
-			pubB = []byte(flags["pub"])
+		pub := flags["pub"]
+		if pub != "" {
+			if pubB, perr := os.ReadFile(pub); perr == nil {
+				pub = strings.TrimSpace(string(pubB))
+			}
+			payload, hdr, err := OpenRulePack(data, pub)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "验签失败:", err)
+				return true, 1
+			}
+			b, _ := json.MarshalIndent(map[string]interface{}{"verified": true, "header": hdr, "payload": payload}, "", "  ")
+			fmt.Println(string(b))
+			return true, 0
 		}
-		payload, hdr, err := OpenRulePack(data, flags["key"], string(pubB))
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "验签/解密失败:", err)
-			return true, 1
+		// 未指定公钥：明文公开格式，直接读取内容并提示未做签名校验
+		if len(data) >= 9 && string(data[:5]) == packMagicV2 {
+			hlen := binary.BigEndian.Uint32(data[5:9])
+			if int(9+hlen) <= len(data) {
+				var hdr packHeader
+				if json.Unmarshal(data[9:9+hlen], &hdr) == nil {
+					var rawPlain []byte
+					if hdr.Encoding == "gzip" {
+						if gr, err := gzip.NewReader(bytes.NewReader(data[9+hlen:])); err == nil {
+							rawPlain, _ = io.ReadAll(gr)
+							gr.Close()
+						}
+					} else {
+						rawPlain = data[9+hlen:]
+					}
+					var payload packPayload
+					if json.Unmarshal(rawPlain, &payload) == nil {
+						fmt.Fprintln(os.Stderr, "提示：未提供 --pub 公钥，以下为未验签的明文内容展示")
+						b, _ := json.MarshalIndent(map[string]interface{}{"verified": false, "header": hdr, "payload": payload}, "", "  ")
+						fmt.Println(string(b))
+						return true, 0
+					}
+				}
+			}
 		}
-		b, _ := json.MarshalIndent(map[string]interface{}{"header": hdr, "payload": payload}, "", "  ")
-		fmt.Println(string(b))
-		return true, 0
+		fmt.Fprintln(os.Stderr, "无法解析规则包明文内容（请确认是 KWPK2 格式）")
+		return true, 1
 	}
 	return false, 0
 }

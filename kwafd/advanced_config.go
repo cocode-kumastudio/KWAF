@@ -60,9 +60,16 @@ type AdvancedConfig struct {
 	ClusterSyncSec  int           `json:"cluster_sync_sec"`
 	ClusterPeers    []ClusterPeer `json:"cluster_peers"`
 
-	// 商业加密规则包 (.kwafpack)
-	LicenseKey       string `json:"license_key"`        // 规则包解密密钥（不在日志输出）
-	PackVendorPubKey string `json:"pack_vendor_pubkey"` // Ed25519 厂商验签公钥（hex 或 base64）
+	// 规则包验签（开源签名规则包 KWPK2，Ed25519 防篡改，内容完全公开透明）
+	LicenseKey       string `json:"license_key,omitempty"` // 已废弃保留字段（v0.6.1 起规则包不再加密）
+	PackVendorPubKey string `json:"pack_vendor_pubkey"`    // Ed25519 验签公钥（hex 或 base64）
+
+	// 规则更新前正常流量回放预检（防规则库更新误伤正常业务）
+	UpdatePrecheckDisabled bool    `json:"update_precheck_disabled"`   // false 默认开启回放预检
+	UpdatePrecheckMaxFP    float64 `json:"update_precheck_max_fp_pct"` // 新增误报率超过该百分比拒绝切换（默认 2%）
+
+	// 搜索引擎蜘蛛白名单（反向 DNS PTR + 正向 A 解析双向核验，防 UA 伪造）
+	SpiderWhitelistDisabled bool `json:"spider_whitelist_disabled"` // false 默认开启（PoW 挑战与蜜饵拦截自动跳过已验证蜘蛛）
 }
 
 func (c *AdvancedConfig) Normalize() error {
@@ -133,7 +140,10 @@ func (c *AdvancedConfig) Normalize() error {
 		return errors.New("集群密钥过长")
 	}
 	if len(c.LicenseKey) > 256 || len(c.PackVendorPubKey) > 512 {
-		return errors.New("授权或公钥字段过长")
+		return errors.New("密钥或公钥字段过长")
+	}
+	if c.UpdatePrecheckMaxFP <= 0 || c.UpdatePrecheckMaxFP > 50 {
+		c.UpdatePrecheckMaxFP = 2
 	}
 	return nil
 }

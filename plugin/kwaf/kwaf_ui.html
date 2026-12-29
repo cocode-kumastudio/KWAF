@@ -352,6 +352,7 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
   </div>
 
   <div class="main">
+    <div id="globalBypassBanner" style="display:none;margin-bottom:12px"></div>
     <div class="tab-pane active" id="pane-overview">
       <div id="ovWarnings"></div>
       <div class="grid-stats">
@@ -465,6 +466,11 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
       <div class="card">
         <div class="card-h"><h3>规则引擎运行状态</h3><span class="small">支持 SQLi / XSS / RCE / LFI / 文件上传 / 反序列化 / CMS 漏洞规则族</span></div>
         <div id="crsInfoLine" class="alert alert-ok small">加载中...</div>
+        <div class="actions mt12" style="margin-top:10px">
+          <button class="btn btn-sm" onclick="runRulesPrecheckUI()">测试当前规则库正常流量回放预检</button>
+          <button class="btn btn-sm" onclick="switchTab('advanced')">配置回放预检阈值</button>
+        </div>
+        <div id="rulesPrecheckLine" class="small" style="margin-top:8px"></div>
       </div>
       <div class="card">
         <div class="card-h">
@@ -710,7 +716,7 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
 
     <div class="tab-pane" id="pane-advanced">
       <div class="page-head">
-        <div><h2>高级防护与商业引擎</h2><p>灰度熔断回滚、TLS 指纹反爬、参数画像、动态蜜饵、虚拟补丁工厂、源站防漏与商业加密规则包</p></div>
+        <div><h2>高级防护与业务连续性</h2><p>灰度熔断回滚、TLS 指纹反爬、参数画像、动态蜜饵、虚拟补丁工厂、源站防漏与开源规则包中心</p></div>
         <div class="page-actions"><button class="btn btn-sm" onclick="loadAdvancedTab(true)">刷新当前面板</button></div>
       </div>
       <div class="subnav">
@@ -719,7 +725,7 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
         <button onclick="advSwitchSub(this,'advPatchPane')">虚拟补丁工厂</button>
         <button onclick="advSwitchSub(this,'advEdgePane')">源站防漏与证书</button>
         <button onclick="advSwitchSub(this,'advClusterPane')">多机联防中心</button>
-        <button onclick="advSwitchSub(this,'advPackPane')">商业加密规则包</button>
+        <button onclick="advSwitchSub(this,'advPackPane')">开源规则包中心</button>
       </div>
 
       <div class="subpane active" id="advRolloutPane">
@@ -752,6 +758,34 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
           </table></div>
         </div>
       </div>
+
+        <div class="card">
+          <div class="card-h">
+            <div><h3>网站连续运行保护（外部看门狗 + 一键直通 Nginx）</h3><div class="sub">看门狗每 5 秒巡检核心进程、健康接口与 80/443 端口：一旦核心崩溃、OOM 或卡死，自动交还 Nginx 直连，宁可临时无 WAF 也绝不让网站打不开</div></div>
+            <button class="btn btn-sm" onclick="refreshBypassPanel()">刷新状态</button>
+          </div>
+          <div id="advBypassStatus" class="small" style="margin-bottom:10px">正在读取直连与看门狗状态...</div>
+          <div class="actions">
+            <button class="btn btn-danger-o" onclick="setBypassMode(true)">一键临时直通 Nginx（网站直连保命）</button>
+            <button class="btn btn-primary" onclick="setBypassMode(false)">恢复 KWAF 防护接管</button>
+          </div>
+          <div class="form-help">临时直通后：Nginx 直接从备份恢复原配置监听 80/443，KWAF 面板和守护进程仍在后台运行，所有受保护站点配置与封禁名单均保留，点击「恢复 KWAF 防护接管」即可秒级切回。系统也会在此状态下拒绝看门狗自动重抢端口。</div>
+        </div>
+        <div class="card">
+          <div class="card-h">
+            <div><h3>规则更新前正常流量回放预检</h3><div class="sub">切换虚拟补丁规则前，自动用近期放行的真实业务流量对比新旧规则：若新规则会误拦超过阈值的正常请求，拒绝切换（线上一根毫毛不动）</div></div>
+          </div>
+          <div class="form-row" style="grid-template-columns:1.4fr 1fr">
+            <div class="form-item"><div class="switch-line"><input type="checkbox" id="advPrecheckEnabled"> 启用规则更新回放预检（默认开启）</div></div>
+            <div class="form-item"><label>允许新增误报率上限（%）</label><input type="number" id="advPrecheckMaxFP" min="0.1" max="50" step="0.1" placeholder="2"></div>
+          </div>
+          <div class="form-help">命令行执行 kwaf crs 升级 OWASP CRS 前同样会自动执行回放预检，未通过会自动恢复旧规则文件。样本不足 20 条时预检自动放行并由灰度快照兜底。</div>
+          <div class="actions mt12">
+            <button class="btn btn-primary" onclick="saveAdvPrecheckCfg()">保存预检设置</button>
+            <button class="btn" onclick="runRulesPrecheckUI()">立即测试当前磁盘规则库回放</button>
+          </div>
+          <div id="advPrecheckResult" class="small" style="margin-top:10px"></div>
+        </div>
 
       <div class="subpane" id="advShieldPane">
         <div class="card">
@@ -788,6 +822,7 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
               </div>
               <div class="form-item"><label>CC 压力达到阈值百分比触发挑战</label><input type="number" id="advBotGuardCCThreshold" min="5" max="100"></div>
               <div class="form-item"><div class="switch-line"><input type="checkbox" id="advBotGuardBlockBadTLS"> 拦截伪装现代浏览器但无 GREASE 的可疑 TLS 客户端</div></div>
+              <div class="form-item"><div class="switch-line"><input type="checkbox" id="advSpiderWhitelist"> 放行已验证搜索引擎蜘蛛（双向 DNS 核验，同时跳过 PoW 挑战与蜜饵封禁，防误伤百度/谷歌收录）</div></div>
             </div>
             <div class="card" style="margin:0">
               <div class="card-h"><h3>API 参数画像自学习（0day 防护）</h3><span class="badge b-red">独家</span></div>
@@ -801,6 +836,15 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
             </div>
           </div>
           <div class="actions" style="margin-top:14px"><button class="btn btn-primary" onclick="saveAdvShield()">一键保存全部防护开关</button></div>
+        </div>
+
+        <div class="card">
+          <div class="card-h"><h3>搜索引擎蜘蛛白名单核验测试</h3><span class="small">仅凭 User-Agent 不可信，必须 PTR 反查域名属于官方后缀且正向解析回同一 IP 才认定</span></div>
+          <div class="form-row" style="grid-template-columns:1fr auto">
+            <div class="form-item"><label>输入任意来源 IP（验证其是否为百度 / Google / Bing / 搜狗 / 360 / 字节跳动官方蜘蛛）</label><input id="advSpiderTestIP" class="mono" placeholder="例如 66.249.66.1（Googlebot）或百度蜘蛛 IP"></div>
+            <div class="form-item" style="justify-content:flex-end"><label>&nbsp;</label><button class="btn btn-primary" onclick="testAdvSpiderIP()">验证蜘蛛身份</button></div>
+          </div>
+          <div id="advSpiderTestResult" class="small"></div>
         </div>
 
         <div class="card">
@@ -952,46 +996,42 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
       <div class="subpane" id="advPackPane">
         <div class="card">
           <div class="card-h">
-            <div><h3>商业规则包授权与本机机器码</h3><div class="sub">规则包采用 Ed25519 厂商私钥签名 + HKDF/AES-256-GCM 加密，仅在内存解密编译，明文绝不写入 config.json</div></div>
+            <div><h3>开源签名规则包与公开 JSON 规则</h3><div class="sub">规则包只做 Ed25519 签名防篡改，不做内容加密、不绑定机器码、不设到期时间；所有规则明文完全公开可审计，永远免费</div></div>
             <button class="btn btn-sm" onclick="loadAdvLicenseStatus()">刷新规则包状态</button>
           </div>
-          <div class="form-row" style="grid-template-columns:1fr auto">
-            <div class="form-item"><label>本机机器码（Machine-ID，供厂商离线绑定发行）</label><input id="advMachineId" class="mono" readonly value="读取中..."></div>
-            <div class="form-item"><label>&nbsp;</label><button class="btn" onclick="copyAdvMachineId()">复制机器码</button></div>
-          </div>
-          <div class="form-row" style="grid-template-columns:1.2fr 1fr">
-            <div class="form-item"><label>厂商验签公钥（pack_vendor_pubkey，base64 或 hex）</label><input id="advPackPubkey" class="mono" placeholder="由 kwafd pack-keygen 生成的 vendor_public.key"></div>
-            <div class="form-item"><label>客户 License Key（留空表示不修改原密钥）</label><input type="password" id="advLicenseKey" class="mono" placeholder="规则包解密密钥 / 种子"></div>
-          </div>
-          <div class="actions"><button class="btn btn-primary" onclick="saveAdvLicenseCfg()">保存授权密钥并重新加载规则包</button></div>
+          <div class="form-item"><label>规则包验签公钥（pack_vendor_pubkey，base64 或 hex；导入 .kwafpack 签名包前填写）</label><input id="advPackPubkey" class="mono" placeholder="由 kwafd pack-keygen 生成的 vendor_public.key 内容；直接导入 .json 明文规则无需公钥"></div>
+          <div class="actions"><button class="btn btn-primary" onclick="saveAdvPackPubkey()">保存验签公钥</button></div>
+          <div class="form-help" style="margin-top:8px">快捷方式：直接把规则整理为 JSON 文件（数组或含 patches 字段的对象）在下方选择导入，规则会进入「规则与补丁」列表，支持逐条查看、编辑、停用和删除，无需任何密钥。</div>
         </div>
         <div class="card">
           <div class="card-h">
-            <div><h3>已导入加密规则包</h3><div class="sub">导入前强制验签 + 有效期/机器码检查 + 合并引擎试编译，任何一步失败均拒绝写入</div></div>
+            <div><h3>导入与已激活规则包</h3><div class="sub">支持 .kwafpack（KWPK2 签名包）与 .json（明文规则文件）；导入前自动试编译 + 正常流量回放预检</div></div>
             <div class="actions">
               <button class="btn btn-sm" onclick="reloadAdvPacks()">从磁盘重新加载</button>
             </div>
           </div>
           <div class="form-row" style="grid-template-columns:1fr auto">
-            <div class="form-item"><label>选择 .kwafpack 规则包文件（最大 32MB）</label><input type="file" id="advPackFile" accept=".kwafpack"></div>
-            <div class="form-item"><label>&nbsp;</label><button class="btn btn-primary" onclick="importAdvPack()">验签导入并激活</button></div>
+            <div class="form-item"><label>选择 .kwafpack 或 .json 规则文件（最大 32MB）</label><input type="file" id="advPackFile" accept=".kwafpack,.json"></div>
+            <div class="form-item"><label>&nbsp;</label><button class="btn btn-primary" onclick="importAdvPack(false)">导入并激活规则</button></div>
           </div>
           <div id="advPackSummary" class="small" style="margin-bottom:8px">尚未读取状态</div>
           <div id="advPackErrors"></div>
           <div style="overflow-x:auto"><table>
-            <thead><tr><th>文件名</th><th>规则包名称</th><th>规则数</th><th>有效期至</th><th>操作</th></tr></thead>
+            <thead><tr><th>文件名</th><th>规则包名称</th><th>规则数</th><th>授权说明</th><th>操作</th></tr></thead>
             <tbody id="advPackTableBody"><tr><td colspan="5" class="empty">暂无已激活规则包</td></tr></tbody>
           </table></div>
+          <div id="advPackPreviewBox" style="margin-top:10px"></div>
         </div>
         <div class="card">
-          <div class="card-h"><h3>商业机密保护说明与离线签发流程</h3><span class="badge b-gray">厂商专用</span></div>
+          <div class="card-h"><h3>规则开放透明承诺与离线签名命令</h3><span class="badge b-green">Apache-2.0 永久免费</span></div>
           <div class="form-help" style="line-height:1.9">
-            1. <b>核心规则不落明文盘</b>：厂商离线用私钥签名并用 License Key 派生 AES-256-GCM 密钥加密生成 <code>.kwafpack</code>；客户面板或守护进程验签通过后只在内存中解密并热编译进 Coraza 规则盒。<br>
-            2. <b>防盗版与防扩散</b>：支持绑定客户机器码（<code>/etc/machine-id</code>）与有效期截止天数；过期、篡改、错密钥、跨机拷贝均无法通过验签解密。<br>
-            3. <b>二进制防逆向</b>：发布二进制建议使用项目内 <code>build/build_secure.sh</code>（优先 garble <code>-literals -tiny</code> 混淆字符串字面量与符号表），避免规则生成逻辑与核心算法被静态提取。<br>
-            4. <b>厂商离线打包命令</b>（在安全的离线打包机执行，<code>vendor_private.key</code> 切勿上传到客户服务器）：<br>
+            1. <b>无任何规则阉割</b>：内置 OWASP CRS 全量规则、虚拟补丁、社区国内 CMS 规则与自定义规则包全部明文可见，不设会员等级或到期锁定。<br>
+            2. <b>为什么保留签名</b>：Ed25519 签名是为了保证规则包在下载、分发过程中没有被第三方恶意篡改植入恶意规则（防供应链投毒），不是为了隐藏内容。您随时可以点击上方「查看明文」审阅包内每一条 SecLang。<br>
+            3. <b>自行签发/分享规则包命令</b>（kwafd 内置，无需额外安装工具）：<br>
             <code class="mono">kwafd pack-keygen --dir ./keys</code><br>
-            <code class="mono">kwafd pack-rules --in rules.json --out pack.kwafpack --key &lt;客户LICENSE&gt; --priv ./keys/vendor_private.key --days 365 --machine-id &lt;客户机器码&gt; --name 旗舰规则包</code>
+            <code class="mono">kwafd pack-rules --in rules.json --out my-rules.kwafpack --priv ./keys/vendor_private.key --name 我的开源规则包</code><br>
+            <code class="mono">kwafd unpack-rules --in my-rules.kwafpack --pub ./keys/vendor_public.key</code><br>
+            4. <b>二进制公开可复现验证</b>：官方 Release 二进制使用非混淆标准参数构建（体积约 11.5MB），同一源码 commit 与 Go 版本下您本地编译产物的 SHA-256 与官方发布完全一致，可直接验证官方未夹带任何私货。
           </div>
         </div>
       </div>
@@ -1669,6 +1709,7 @@ function renderEventsRows(events, compact){
 }
 
 async function loadOverview(silent){
+  refreshGlobalBypassBanner();
   var r = await api('get_overview', {}, 20000);
   if (!r.status) {
     if (!silent) toast(r.msg || '无法连接 KWAF 服务', 'err');
@@ -1980,7 +2021,11 @@ async function savePatch(){
     enabled: document.getElementById('vpEnabled').checked,
     rule: document.getElementById('vpRule').value
   };
-  var r = await api('save_virtual_patch', {patch: JSON.stringify(patch)}, 60000);
+  var r = await api('save_virtual_patch', {patch: JSON.stringify(patch)}, 90000);
+  if (!r.status && r.msg && r.msg.indexOf('回放预检未通过') >= 0 && confirm(r.msg + '\n\n是否跳过本次回放预检强制保存？（仍会自动生成配置快照，异常可一键回滚）')) {
+    patch.skip_precheck_once = true;
+    r = await api('save_virtual_patch', {patch: JSON.stringify(patch)}, 90000);
+  }
   toast(r.msg, r.status ? 'ok' : 'err');
   if (r.status) { closeModal('patchModal'); loadRules(); loadOverview(true); }
 }
@@ -1988,7 +2033,12 @@ async function togglePatch(id){
   var p = cachedPatches.find(function(x){ return String(x.id) === String(id); });
   if (!p) return;
   p.enabled = !p.enabled;
-  var r = await api('save_virtual_patch', {patch: JSON.stringify(p)}, 60000);
+  var r = await api('save_virtual_patch', {patch: JSON.stringify(p)}, 90000);
+  if (!r.status && r.msg && r.msg.indexOf('回放预检未通过') >= 0 && confirm(r.msg + '\n\n是否跳过本次回放预检强制切换？')) {
+    p.skip_precheck_once = true;
+    r = await api('save_virtual_patch', {patch: JSON.stringify(p)}, 90000);
+    delete p.skip_precheck_once;
+  }
   toast(r.msg, r.status ? 'ok' : 'err');
   loadRules();
 }
@@ -2698,7 +2748,7 @@ function advSwitchSub(btn, subId){
   loadAdvSub(subId);
 }
 function loadAdvSub(subId){
-  if (subId === 'advRolloutPane') { loadAdvRollout(); loadAdvConfigOnly(); }
+  if (subId === 'advRolloutPane') { loadAdvRollout(); loadAdvConfigOnly(); refreshBypassPanel(); loadAdvPrecheckStatus(); }
   else if (subId === 'advShieldPane') { loadAdvConfigOnly(); loadAdvParamStatus(); }
   else if (subId === 'advPatchPane') { loadAdvPatchSamples(); loadAdvFactoryPatches(); }
   else if (subId === 'advEdgePane') { loadAdvCfStatus(); loadAdvConfigOnly(); runAdvSslPrecheck(); }
@@ -2708,7 +2758,7 @@ function loadAdvSub(subId){
 function loadAdvancedTab(force){
   var active = document.querySelector('#pane-advanced .subpane.active');
   var subId = active ? active.id : 'advRolloutPane';
-  if (subId === 'advRolloutPane') { loadAdvRollout(); loadAdvConfigOnly(); }
+  if (subId === 'advRolloutPane') { loadAdvRollout(); loadAdvConfigOnly(); refreshBypassPanel(); loadAdvPrecheckStatus(); }
   else loadAdvSub(subId);
 }
 function advVal(id){ return document.getElementById(id).value; }
@@ -2738,6 +2788,7 @@ async function loadAdvConfigOnly(){
   setAdvVal('advBotGuardDifficulty', a.bot_guard_difficulty || 4);
   setAdvVal('advBotGuardCCThreshold', a.bot_guard_cc_threshold || 60);
   setAdvChk('advBotGuardBlockBadTLS', a.bot_guard_block_bad_tls);
+  setAdvChk('advSpiderWhitelist', !a.spider_whitelist_disabled);
   setAdvChk('advParamEnabled', a.param_profile_enabled);
   setAdvChk('advParamBlock', a.param_profile_block);
   setAdvVal('advParamMinSamples', a.param_profile_min_samples || 100);
@@ -2822,6 +2873,7 @@ async function saveAdvShield(){
     bot_guard_difficulty: parseInt(advVal('advBotGuardDifficulty'), 10) || 4,
     bot_guard_cc_threshold: parseInt(advVal('advBotGuardCCThreshold'), 10) || 60,
     bot_guard_block_bad_tls: advChk('advBotGuardBlockBadTLS'),
+    spider_whitelist_disabled: !advChk('advSpiderWhitelist'),
     param_profile_enabled: advChk('advParamEnabled'),
     param_profile_block: advChk('advParamBlock'),
     param_profile_min_samples: parseInt(advVal('advParamMinSamples'), 10) || 100,
@@ -3079,67 +3131,67 @@ async function broadcastAdvCluster(){
 async function loadAdvLicenseStatus(){
   var r = await api('get_license_status', {});
   if (!r.status) { document.getElementById('advPackSummary').textContent = r.msg || '读取失败'; return; }
-  setAdvVal('advMachineId', r.machine_id || '');
-  if (!advVal('advPackPubkey')) {
-    var ar = await api('get_advanced_config', {});
-    if (ar.status && ar.advanced && ar.advanced.pack_vendor_pubkey) setAdvVal('advPackPubkey', ar.advanced.pack_vendor_pubkey);
-  }
+  var ar = await api('get_advanced_config', {});
+  if (ar.status && ar.advanced) setAdvVal('advPackPubkey', ar.advanced.pack_vendor_pubkey || '');
   document.getElementById('advPackSummary').innerHTML =
-    '授权密钥：' + (r.license_key_set ? '<span class="badge b-green">已设置</span>' : '<span class="badge b-amber">未设置</span>') +
-    ' · 厂商公钥：' + (r.vendor_pubkey_set ? '<span class="badge b-green">已设置</span>' : '<span class="badge b-amber">未设置</span>') +
-    ' · 磁盘加密包：' + Number(r.on_disk_count || 0) + ' 个 · 内存激活：<b>' + Number(r.loaded_count || 0) + '</b> 个包 / <b>' + Number(r.loaded_rules || 0) + '</b> 条规则 · 存放目录：<code class="mono">' + esc(r.packs_dir || '') + '</code>';
+    '规则包模式：<span class="badge b-green">纯签名公开 · 无加密 · 无机器绑定</span>' +
+    ' · 验签公钥：' + (r.vendor_pubkey_set ? '<span class="badge b-green">已设置</span>' : '<span class="badge b-gray">未设置（仅导入 .json 无需公钥）</span>') +
+    ' · 磁盘包：' + Number(r.on_disk_count || 0) + ' 个 · 当前激活：<b>' + Number(r.loaded_count || 0) + '</b> 个包 / <b>' + Number(r.loaded_rules || 0) + '</b> 条规则';
   var errs = r.errors || [];
-  document.getElementById('advPackErrors').innerHTML = errs.length ? '<div class="form-help" style="color:var(--err-fg);margin-bottom:8px">部分包加载失败：<br>' + errs.map(esc).join('<br>') + '</div>' : '';
+  document.getElementById('advPackErrors').innerHTML = errs.length ? '<div class="form-help" style="color:var(--err-fg);margin-bottom:8px">部分包加载提示：<br>' + errs.map(esc).join('<br>') + '</div>' : '';
   advPacksCache = r.packs || [];
-  if (!advPacksCache.length) { document.getElementById('advPackTableBody').innerHTML = '<tr><td colspan="5" class="empty">暂无已激活规则包</td></tr>'; return; }
+  if (!advPacksCache.length) { document.getElementById('advPackTableBody').innerHTML = '<tr><td colspan="5" class="empty">暂无已激活签名规则包（可直接导入 .json 明文规则或签名包）</td></tr>'; return; }
   var h = '';
   advPacksCache.forEach(function(p, i){
-    h += '<tr><td class="mono small">' + esc(p.file || '') + '</td><td>' + esc(p.name || '') + '</td><td>' + Number(p.rules || 0) + '</td><td>' + esc(p.expires || '') + '</td>' +
-      '<td><button class="btn btn-sm btn-danger-o" onclick="deleteAdvPack(' + i + ')">移除</button></td></tr>';
+    h += '<tr><td class="mono small">' + esc(p.file || '') + '</td><td>' + esc(p.name || '') + '</td><td>' + Number(p.rules || 0) + '</td><td class="small">开源永久免费</td>' +
+      '<td><div class="ops-row"><button class="btn btn-sm btn-primary" onclick="viewAdvPackPlain(' + i + ')">查看明文</button><button class="btn btn-sm btn-danger-o" onclick="deleteAdvPack(' + i + ')">移除</button></div></td></tr>';
   });
   document.getElementById('advPackTableBody').innerHTML = h;
 }
-function copyAdvMachineId(){
-  var v = advVal('advMachineId');
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(v).then(function(){ toast('机器码已复制', 'ok'); }, function(){ toast('复制失败，请手动选中复制', 'err'); });
-  } else {
-    var el = document.getElementById('advMachineId'); el.select();
-    try { document.execCommand('copy'); toast('机器码已复制', 'ok'); } catch(e) { toast('请手动复制', 'err'); }
-  }
-}
-async function saveAdvLicenseCfg(){
-  var patch = {pack_vendor_pubkey: advVal('advPackPubkey').trim()};
-  var lk = advVal('advLicenseKey').trim();
-  if (lk) patch.license_key = lk;
-  var r = await api('save_advanced_config', {payload: JSON.stringify(patch)}, 90000);
+async function saveAdvPackPubkey(){
+  var r = await api('save_advanced_config', {payload: JSON.stringify({pack_vendor_pubkey: advVal('advPackPubkey').trim()})}, 90000);
   toast(r.msg, r.status ? 'ok' : 'err');
-  setAdvVal('advLicenseKey', '');
-  if (r.status) loadAdvLicenseStatus();
+  if (r.status) { await api('reload_rule_packs', {}, 65000); loadAdvLicenseStatus(); }
 }
-async function importAdvPack(){
+function importAdvPack(force){
   var fEl = document.getElementById('advPackFile');
   var f = fEl && fEl.files && fEl.files[0];
-  if (!f) { toast('请先选择 .kwafpack 文件', 'err'); return; }
+  if (!f) { toast('请先选择 .kwafpack 或 .json 文件', 'err'); return; }
   if (f.size > 32 * 1024 * 1024) { toast('规则包超过 32MB 上限', 'err'); return; }
   var reader = new FileReader();
   reader.onload = function(){
     var b64 = String(reader.result || '');
     var idx = b64.indexOf(',');
     if (idx >= 0) b64 = b64.slice(idx + 1);
-    toast('正在上传并验签导入规则包...');
-    api('import_rule_pack', {filename: f.name, data_base64: b64}, 130000).then(function(r){
-      toast(r.msg || (r.error ? '导入失败：' + r.error : ''), r.status ? 'ok' : 'err');
+    toast('正在导入规则并执行编译与回放预检...');
+    api('import_rule_pack', {filename: f.name, data_base64: b64, force: force ? 'true' : 'false'}, 135000).then(function(r){
+      var msg = r.msg || r.error || '导入完成';
+      if (!r.status && msg.indexOf('回放预检未通过') >= 0 && confirm(msg + '\n\n是否跳过本次回放预检强制导入？')) {
+        importAdvPack(true); return;
+      }
+      toast(msg, r.status ? 'ok' : 'err');
       fEl.value = '';
       loadAdvLicenseStatus();
+      if (r.imported_to === 'virtual_patches') loadRules();
     });
   };
   reader.onerror = function(){ toast('读取本地文件失败', 'err'); };
   reader.readAsDataURL(f);
 }
+async function viewAdvPackPlain(i){
+  var p = advPacksCache[i];
+  if (!p) return;
+  var r = await api('view_rule_pack', {filename: p.file}, 25000);
+  var box = document.getElementById('advPackPreviewBox');
+  if (!r.status) { box.innerHTML = '<div class="small" style="color:var(--err-fg)">' + esc(r.msg || r.error || '读取失败') + '</div>'; return; }
+  var patches = r.patches || [];
+  var lines = patches.map(function(x){ return '# [' + x.id + '] ' + (x.name || '') + ' (action=' + (x.action || 'block') + ')\n' + x.rule; });
+  box.innerHTML = '<div class="small" style="margin-bottom:6px"><b>规则包「' + esc(r.name || '') + '」完整明文规则（共 ' + patches.length + ' 条）：</b></div>' +
+    '<pre class="mono" style="padding:10px;background:var(--th-bg);border:1px solid var(--line);border-radius:6px;max-height:360px;overflow:auto;font-size:12px;white-space:pre-wrap;word-break:break-all">' + esc(lines.join('\n\n')) + '</pre>';
+}
 async function deleteAdvPack(i){
   var p = advPacksCache[i];
-  if (!p || !confirm('确认移除并停用规则包「' + (p.name || p.file) + '」？')) return;
+  if (!p || !confirm('确认移除规则包「' + (p.name || p.file) + '」？')) return;
   var r = await api('delete_rule_pack', {filename: p.file}, 65000);
   toast(r.msg, r.status ? 'ok' : 'err');
   loadAdvLicenseStatus();
@@ -3148,6 +3200,78 @@ async function reloadAdvPacks(){
   var r = await api('reload_rule_packs', {}, 65000);
   toast(r.msg || '规则包已重新加载', r.status ? 'ok' : 'err');
   loadAdvLicenseStatus();
+}
+
+async function refreshGlobalBypassBanner(){
+  var el = document.getElementById('globalBypassBanner');
+  if (!el) return;
+  var r = await api('get_protection_bypass', {});
+  if (!r.status || !r.manual_bypass) { el.style.display = 'none'; el.innerHTML = ''; return; }
+  el.style.display = '';
+  el.innerHTML = '<div class="card" style="border-left:4px solid var(--err-fg);margin:0"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">' +
+    '<div><b>当前网站处于 Nginx 直连（临时直通）模式，WAF 流量拦截未生效</b><div class="small" style="margin-top:4px">80/443 已由 Nginx 直接监听，网站访问不受影响。故障排除完成后请点击右侧按钮一键恢复 KWAF 防护。</div></div>' +
+    '<button class="btn btn-primary" onclick="setBypassMode(false)">恢复 KWAF 防护</button></div></div>';
+}
+async function refreshBypassPanel(){
+  var r = await api('get_protection_bypass', {});
+  var box = document.getElementById('advBypassStatus');
+  if (!box) return;
+  if (!r.status) { box.textContent = r.msg || '读取失败'; return; }
+  var wd = r.watchdog_status || {};
+  var html = '直连状态：' + (r.manual_bypass ? '<span class="badge b-amber">当前为 Nginx 临时直连模式</span>' : '<span class="badge b-green">正常 KWAF 接管模式</span>') +
+    ' · 外部看门狗：' + (r.watchdog_installed ? '<span class="badge b-green">已安装定时巡检</span>' : '<span class="badge b-gray">未检测到 systemd timer（可能使用 cron 或尚未运行插件安装器）</span>');
+  if (wd.detail) html += '<div class="small" style="margin-top:6px">看门狗最近一次巡检：' + esc(wd.time || '') + ' — ' + esc(wd.detail) + '</div>';
+  var tail = r.watchdog_log_tail || [];
+  if (tail.length) html += '<pre class="mono" style="margin-top:8px;padding:8px;background:var(--th-bg);border-radius:6px;max-height:150px;overflow:auto;font-size:11.5px">' + esc(tail.join('\n')) + '</pre>';
+  box.innerHTML = html;
+}
+async function setBypassMode(enable){
+  if (enable && !confirm('确认一键临时直通 Nginx？\n\n系统将立即停止 KWAF 对 80/443 的监听并恢复原 Nginx 配置（网站转为无 WAF 直连，但保证绝不中断）。\nKWAF 面板仍可在后台访问，随时可一键恢复防护。')) return;
+  toast(enable ? '正在切换到 Nginx 直连模式...' : '正在恢复 KWAF 接管与防护...');
+  var r = await api('set_protection_bypass', {enable: enable ? 'true' : 'false'}, 120000);
+  toast(r.msg || r.error, (r.status || r.ok) ? 'ok' : 'err');
+  refreshGlobalBypassBanner();
+  if (typeof refreshBypassPanel === 'function') refreshBypassPanel();
+  loadAdvRollout();
+  if (typeof loadOverview === 'function') loadOverview(true);
+}
+async function loadAdvPrecheckStatus(){
+  var r = await api('get_rules_precheck_status', {});
+  if (!r.status) return;
+  setAdvChk('advPrecheckEnabled', !!r.enabled);
+  setAdvVal('advPrecheckMaxFP', r.max_fp_pct || 2);
+  var lr = r.last_report || {};
+  if (lr && lr.message) document.getElementById('advPrecheckResult').innerHTML = '最近一次预检：' + (lr.passed ? '<span class="badge b-green">通过</span>' : '<span class="badge b-red">未通过</span>') + ' ' + esc(lr.message);
+}
+async function saveAdvPrecheckCfg(){
+  var patch = {
+    update_precheck_disabled: !advChk('advPrecheckEnabled'),
+    update_precheck_max_fp_pct: parseFloat(advVal('advPrecheckMaxFP')) || 2
+  };
+  var r = await api('save_advanced_config', {payload: JSON.stringify(patch)}, 90000);
+  toast(r.msg, r.status ? 'ok' : 'err');
+}
+async function runRulesPrecheckUI(){
+  toast('正在编译当前磁盘规则并回放近期正常业务流量...');
+  var r = await api('run_rules_precheck', {}, 95000);
+  var html = (r.passed ? '<span class="badge b-green">预检通过</span>' : '<span class="badge b-red">预检未通过（若立即切换将拒绝生效）</span>') + ' ' + esc(r.message || r.error || '');
+  if (typeof document.getElementById('advPrecheckResult') !== 'undefined' && document.getElementById('advPrecheckResult')) {
+    document.getElementById('advPrecheckResult').innerHTML = html;
+  }
+  if (document.getElementById('rulesPrecheckLine')) document.getElementById('rulesPrecheckLine').innerHTML = html;
+  toast(r.message || r.error || '预检完成', r.passed ? 'ok' : 'err');
+}
+async function testAdvSpiderIP(){
+  var ip = advVal('advSpiderTestIP').trim();
+  if (!ip) { toast('请输入待验证的 IP 地址', 'err'); return; }
+  var r = await api('verify_search_spider', {ip: ip});
+  var box = document.getElementById('advSpiderTestResult');
+  if (!r.status) { box.innerHTML = '<span style="color:var(--err-fg)">' + esc(r.msg || '查询失败') + '</span>'; return; }
+  var data = r.result || r;
+  // _wrap 会把守护进程字段平铺到返回对象顶层，同时保留原字段
+  var verified = r.verified !== undefined ? r.verified : data.verified;
+  var detail = r.detail || data.detail || '';
+  box.innerHTML = verified ? '<span class="badge b-green">已确认是官方搜索引擎蜘蛛</span> ' + esc(detail) : '<span class="badge b-gray">未通过蜘蛛核验</span> ' + esc(detail);
 }
 
 var kwafBooted = false;

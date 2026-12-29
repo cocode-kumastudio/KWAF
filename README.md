@@ -1,7 +1,7 @@
 # KWAF
 
 ![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)
-![Version](https://img.shields.io/badge/version-0.6.0-brightgreen.svg)
+![Version](https://img.shields.io/badge/version-0.6.1-brightgreen.svg)
 ![Go](https://img.shields.io/badge/Go-1.23-00ADD8.svg)
 ![OWASP CRS](https://img.shields.io/badge/OWASP%20CRS-4.18.0-orange.svg)
 
@@ -39,40 +39,64 @@ KWAF 采用「Go 反向代理核心（`kwafd`）+ 宝塔原生 Python 插件」�
 - **虚拟补丁工厂**：从近期拦截攻击样本一键泛化生成 SecLang 规则，自动执行 ReDoS 灾难性回溯压测、独立规则盒命中自检、与线上 CRS 合并试编译及历史正常流量误报回放；支持「影子模式（仅记录）→ 转正式拦截」两阶段上线。
 - **Cloudflare 源站防漏与 SSL 预检**：严格按 TCP 直连来源判定是否在 Cloudflare 官方回源网段内（防 XFF 伪造绕过），官方 IP 段每 24 小时自动同步（失败保留原段）；证书预检覆盖密钥配对、剩余有效期与 SAN 域名匹配，提前消除 Cloudflare 526 隐患。
 - **多服务器联防中心**：无中心服务器的点对点联防，节点间以 HMAC-SHA256 签名同步封禁列表、广播封禁/解封与虚拟补丁。
+- **业务连续性三重兜底**：外部看门狗（systemd timer 每 5 秒巡检）在 `kwafd` 崩溃、OOM 被杀或端口失联时自动停进程、还原 Nginx 原配置并交还 80/443，随后以直连模式拉起面板管理面；面板全局横幅与高级防护页提供「一键临时直通 Nginx / 一键恢复防护」；看门狗具备 20 秒启动宽限期、手动重启 45 秒保护标记与连续失败计数，避免误伤正常重启。
+- **规则更新正常流量回放预检**：虚拟补丁变更、JSON/KWPK2 规则包导入及 CRS 在线更新在正式切换前，先用最近真实放行的业务流量（最多 10000 条样本环，至少 20 条生效）对比候选规则盒与线上基线规则盒；新增误报率超过阈值（默认 2%，可调 0.1%–50%）即拒绝切换，线上引擎与端口零改动；支持人工核对后一次性强制应用（`skip_precheck_once` 绝不落盘）。
+- **搜索引擎蜘蛛双向 DNS 白名单**：对 UA 含百度、Google、Bing、搜狗、360、字节蜘蛛关键字的请求做 PTR 反查官方域名后缀（如 `googlebot.com`、`baidu.com` 等）+ 正向 A/AAAA 解析一致性核验，双向一致才认（正结果缓存 24h、负结果缓存 5min、总超时 3s）；验证通过的蜘蛛自动跳过 PoW 挑战与蜜饵拦截封禁，防止误伤 SEO 收录；非蜘蛛 UA 零 DNS 开销直接跳过，伪造 UA 照样受防护约束。
+- **国内常见 CMS 开源专杀规则**：内置 ThinkPHP RCE（`invokefunction` / `_method=__construct` / 模板文件写入等）、`$GLOBALS` 参数覆盖、WordPress `system.multicall` 放大攻击与 `wp-config.php` 备份泄露、DedeCMS `plupload` 上传、PHPUnit `eval-stdin.php`、SQL 备份文件下载等 10 条明文 SecLang 规则（ID `1910001–1910010`），位于 `plugin/kwaf/rules/community/KWAF-CN-CMS.conf`，安装时复制到 `/www/server/kwaf/rules/custom/` 加载，全部规则明文可读、可自行修改。
 
-## 商业保密与加密规则包（`.kwafpack`）
+## 开源透明承诺：可复现构建与纯签名规则包
 
-KWAF 从架构层支持核心商业规则与算法保护：
+KWAF 永久免费开源（Apache-2.0），代码、二进制与规则全部公开可审计。自 v0.6.1 起不再采用二进制混淆、规则加密、机器码绑定或许可证有效期限制。
 
-- **加密规则包（`.kwafpack`）**：二进制格式为 `KWPK1` + 头长度 + JSON 头（含 Ed25519 签名、PackID、签发信息、有效期、Salt）+ 12 字节 Nonce + AES-256-GCM 密文。
-  - 解密密钥由 `HKDF-SHA256(LicenseKey, salt, "kwaf-pack-aes-256-gcm", 32)` 派生；
-  - 严格使用服务端配置的厂商公钥验签（不信任规则包内嵌公钥），并校验有效期与绑定的机器码（`/etc/machine-id`）；
-  - 导入前执行合并规则全量试编译；通过后**只在内存解密并热编译进 Coraza 引擎**，明文规则绝不写入 `config.json`。
-- **二进制混淆防逆向**：`build/build_secure.sh` 默认使用 `garble -literals -tiny build -trimpath -ldflags="-s -w -buildid="` 混淆字符串字面量、包路径与符号信息（实测敏感算法盐值与 Cookie 名在 `strings` 检索中归零）；官方 GitHub Release 预编译二进制同样经 garble 混淆构建。
-- **厂商离线签发流程**（在离线打包机操作，`vendor_private.key` 切勿分发到客户服务器）：
+### 1. 默认非混淆可复现构建（Reproducible Build）
+
+- `build/build_secure.sh` 与 GitHub Release 官方预编译二进制统一使用标准 Go 工具链非混淆构建：
+  `CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w -buildid="`。
+- 官方 Release 工作流会对同一源码连续构建两次并执行 `cmp -s` 字节一致性断言，同时发布 `BUILD_INFO.txt`（记录 Go 版本、参数与 SHA-256）和每个二进制的 `.sha256` 校验文件。
+
+用户自行验证官方二进制与源码一致（Linux，Go 版本以 Release 的 `BUILD_INFO.txt` 标注为准）：
 
 ```bash
-# 1. 生成厂商 Ed25519 密钥对（公钥填入客户面板「高级防护 → 商业加密规则包」）
-./kwafd pack-keygen --dir ./keys
-
-# 2. 用客户提供的机器码与 License Key 离线签发加密规则包（rules.json 为 VirtualPatch 数组）
-./kwafd pack-rules --in rules.json --out pack.kwafpack \
-  --key "<客户LicenseKey>" --priv ./keys/vendor_private.key \
-  --days 365 --machine-id "<客户机器码>" --name "旗舰商业规则包"
-
-# 3. 本地验证解密内容（可选）
-./kwafd unpack-rules --in pack.kwafpack --key "<客户LicenseKey>" --pub ./keys/vendor_public.key
+go version  # 确认与 BUILD_INFO.txt 中的 Go 工具链版本完全一致
+git clone https://github.com/cocode-kumastudio/KWAF.git && cd KWAF
+git checkout v0.6.1
+(cd kwafd && CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o ../kwafd-self .)
+sha256sum kwafd-self
+curl -sSLO https://github.com/cocode-kumastudio/KWAF/releases/download/v0.6.1/kwafd-linux-amd64.sha256
+cat kwafd-linux-amd64.sha256   # 与上面自行编译得到的 SHA-256 完全一致
 ```
 
-客户在「高级防护 → 商业加密规则包」中填入厂商公钥与 License Key 后上传 `.kwafpack` 即可内存激活；修改授权密钥后守护进程自动重解密并重编译引擎。
+> 提示：若需特殊闭源二次分发，仍可显式运行 `GARBLE=1 INSTALL_GARBLE=1 bash build/build_secure.sh` 启用 garble 混淆，但这不属于官方默认构建方式。
 
-> 说明：混淆与加密属于提高逆向成本的手段而非绝对防破解；`license_key` 与厂商公钥属于客户侧敏感配置，请仅通过宝塔受保护管理面配置并限制服务器 SSH 访问。
+### 2. 纯签名开源规则包（KWPK2）与明文 JSON 导入
+
+- `.kwafpack` 二进制格式（`KWPK2`）：`KWPK2`（5 字节魔数）+ 4 字节大端头长度 + JSON 头（`version=2`、`pack_id`、`name`、`issued_at`、`encoding`(`plain`/`gzip`)、`sig`）+ 正文（明文 JSON 或确定性 gzip 压缩的 JSON）。
+- **只做 Ed25519 数字签名防供应链篡改**（摘要为 `SHA256(canonicalHeader(sig="") || bodyBlob)`，严格使用面板配置的 `pack_vendor_pubkey` 验签）：**不加密、不绑定机器码、不设到期时间**。
+- **100% 可审计**：导入后可在「高级防护 → 开源规则包中心」点击「查看明文」审阅包内全部 SecLang 规则；也可直接导入 `.json` 明文规则文件，规则会写入常规「虚拟补丁」列表，支持逐条启停、编辑与删除。
+- 所有规则包与 JSON 导入在生效前均自动执行规则编译校验与正常流量回放预检。
+
+离线签发与查看命令：
+
+```bash
+# 1. 生成规则签名 Ed25519 密钥对（vendor_public.key 公钥填入面板，vendor_private.key 私钥离线保管）
+./kwafd pack-keygen --dir ./keys
+
+# 2. 签发规则包（rules.json 为 VirtualPatch 数组或 {"name":"...","patches":[...]} 对象；--gzip 1 可选压缩）
+./kwafd pack-rules --in rules.json --out pack.kwafpack \
+  --priv ./keys/vendor_private.key --name "社区公开规则包" --gzip 1
+
+# 3. 强制验签并查看包内全部明文规则
+./kwafd unpack-rules --in pack.kwafpack --pub ./keys/vendor_public.key
+
+# 4. 不提供公钥也可直接读取明文（stderr 明确提示「未验签」）
+./kwafd unpack-rules --in pack.kwafpack
+```
 
 ## 默认安全防护设计
 
 - **两种站点模式**：`block`（拦截模式，默认，新接入站点推荐）与 `observe`（观察模式，只记录不拦截）。
 - **Nginx 配置备份与自动回滚**：开启防护前自动备份站点原配置；任何 `nginx -t` 校验失败自动恢复原配置，避免网站失联。
-- **一键应急恢复**：在「全局设置 → 守护进程与系统维护」点击「一键应急关闭并恢复 Nginx」，立即交还 80/443 端口并从备份还原 Nginx 配置。
+- **一键应急恢复与临时直通**：在「全局设置 → 守护进程与系统维护」点击「一键应急关闭并恢复 Nginx」立即交还 80/443 并从备份还原配置；日常排查时也可点击顶部横幅或「高级防护」页的「临时直通 Nginx」开关，面板保持可用且不会被后台端口同步逻辑抢回端口。外部看门狗在进程异常退出且非手动直连时自动执行应急恢复。
 - **安全卸载**：「卸载 KWAF」需手动输入口令 `确认卸载`；先同步恢复 Nginx 原配置并确认成功后，再由独立后台脚本清理系统服务、菜单、插件与程序目录，**不影响宝塔面板、网站文件与数据库**。
 - **管理面安全**：核心守护进程仅监听 Unix Socket（`/run/kwaf/kwafd.sock`），校验对端进程 UID（`SO_PEERCRED`）并做文件权限隔离；插件侧接口带 CSRF Token 校验。
 - **真实来源 IP**：基于 `trusted_proxies` 可信代理白名单（默认 `127.0.0.0/8`、`::1/128`），从右向左解析 `X-Forwarded-For`，不可信来源伪造 XFF 头会被忽略。
@@ -88,11 +112,12 @@ plugin/kwaf/           # 宝塔面板原生插件
   ├── templates/       # 宝塔路由渲染模板入口
   ├── static/          # 大屏与前端静态资源（Three.js、地球数据、asset_loader）
   ├── kwaf.sh          # 终端管理入口脚本（安装为 /usr/bin/kwaf，类 bt 编号菜单 + 子命令分发）
-  ├── scripts/         # kwaf 子命令对应的独立 .sh 脚本（status/restart/emergency/ban/crs_update 等）
+  ├── rules/community/ # 开源国内 CMS 专杀 SecLang 规则（安装至 rules/custom/）
+  ├── scripts/         # kwaf 子命令脚本与外部看门狗（watchdog.sh / install_watchdog.sh 等）
   ├── install.sh       # 插件安装后初始化脚本（含 CLI 与 /usr/bin/kwaf 软链接安装）
   └── uninstall.sh     # 安全卸载脚本（同步清理 /usr/bin/kwaf）
 assets_build/          # 3D 地球地图数据与生成脚本（Natural Earth，公有领域 CC0）
-build/                 # 版本一致性校验、插件单测与 garble 防逆向构建脚本（build_secure.sh）
+build/                 # 版本一致性校验、插件单测与默认非混淆可复现构建脚本（build_secure.sh）
 .github/workflows/     # GitHub Actions CI（版本/资源校验、go vet、go test -race、JS/Shell 语法检查）
 Makefile               # 构建、测试、校验、打包命令
 ```
@@ -107,7 +132,7 @@ make verify
 
 # 编译守护进程到 build/kwafd 并运行测试（含 -race 竞态检测）
 make build
-make secure-build   # 使用 garble 混淆构建防逆向二进制（输出 build/dist/）
+make secure-build   # 默认非混淆可复现构建（输出 build/dist/；仅 GARBLE=1 时启用混淆）
 make test
 
 # 打包宝塔插件离线安装包（输出 build/kwaf-<版本>.zip）

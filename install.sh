@@ -277,6 +277,18 @@ else
     ok "已存在 CRS 规则库，保留原规则与自定义配置（在线更新可运行 kwaf crs）"
 fi
 
+# 安装开源社区规则（国内 CMS 高危专杀，明文公开；不覆盖用户已修改的同名文件）
+if [ -d "$SRC_EXTRACTED/plugin/kwaf/rules/community" ]; then
+    for f in "$SRC_EXTRACTED"/plugin/kwaf/rules/community/*.conf; do
+        [ -f "$f" ] || continue
+        base="$(basename "$f")"
+        if [ ! -f "$KWAF_HOME/rules/custom/$base" ]; then
+            cp -f "$f" "$KWAF_HOME/rules/custom/$base"
+            chmod 644 "$KWAF_HOME/rules/custom/$base"
+        fi
+    done
+fi
+
 # [4/7] GeoIP 数据库
 say "[4/7] 准备 GeoIP 归属地数据库（DB-IP City Lite）..."
 mkdir -p "$GEOIP_DIR"
@@ -307,12 +319,15 @@ cat > "${PREFIX}/etc/systemd/system/kwafd.service" <<EOF
 [Unit]
 Description=KWAF Core WAF Service
 After=network.target
+StartLimitIntervalSec=60
+StartLimitBurst=15
 
 [Service]
 Type=simple
 ExecStart=${BIN_PATH}
-Restart=on-failure
-RestartSec=3
+Restart=always
+RestartSec=2
+OOMScoreAdjust=-500
 LimitNOFILE=65535
 NoNewPrivileges=true
 
@@ -444,4 +459,9 @@ elif d.get("btwaf_quarantined"):
 PY
     fi
     rm -f /tmp/.kwaf_csum_$$.json
+fi
+
+# [附加] 安装外部看门狗（systemd timer 每 5 秒巡检，异常秒级交还 80/443 给 Nginx）
+if [ -z "${PREFIX:-}" ] && [ -f "$KWAF_HOME/scripts/install_watchdog.sh" ]; then
+    bash "$KWAF_HOME/scripts/install_watchdog.sh" install || warn "看门狗安装未完成，可手动执行 bash $KWAF_HOME/scripts/install_watchdog.sh install"
 fi

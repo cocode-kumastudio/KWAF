@@ -13,16 +13,20 @@ import (
 	"time"
 )
 
-const (
+var (
+	// DefaultConfigPath 与 CustomRulesDir 定义为包级变量以便单元测试重定向到临时目录，生产环境值不变
 	DefaultConfigPath = "/www/server/kwaf/config.json"
-	CRSDir            = "/www/server/kwaf/crs"
 	CustomRulesDir    = "/www/server/kwaf/rules/custom"
-	DataDir           = "/www/server/kwaf/data"
-	LogDir            = "/www/server/kwaf/logs"
-	BackupDir         = "/www/server/kwaf/backups"
-	VhostDir          = "/www/server/panel/vhost/nginx"
-	SocketPath        = "/run/kwaf/kwafd.sock"
-	KWAFDVersion      = "0.6.0"
+)
+
+const (
+	CRSDir       = "/www/server/kwaf/crs"
+	DataDir      = "/www/server/kwaf/data"
+	LogDir       = "/www/server/kwaf/logs"
+	BackupDir    = "/www/server/kwaf/backups"
+	VhostDir     = "/www/server/panel/vhost/nginx"
+	SocketPath   = "/run/kwaf/kwafd.sock"
+	KWAFDVersion = "0.6.1"
 )
 
 type SiteConfig struct {
@@ -52,6 +56,8 @@ type VirtualPatch struct {
 type Config struct {
 	ProxyEnabled        bool                   `json:"proxy_enabled"`
 	NginxManaged        bool                   `json:"nginx_managed"`
+	ManualBypass        bool                   `json:"manual_bypass"`                // 一键临时直通 Nginx 或看门狗应急旁路状态（Nginx 直接监听 80/443）
+	SkipPrecheckOnce    bool                   `json:"skip_precheck_once,omitempty"` // 单次强制跳过规则更新回放预检（保存前自动清除，不落盘）
 	HTTPListen          string                 `json:"http_listen"`
 	HTTPSListen         string                 `json:"https_listen"`
 	UpstreamHTTP        string                 `json:"upstream_http"`
@@ -154,6 +160,7 @@ func DefaultConfig() *Config {
 			ParamProfileMinSamples: 100, ParamProfileWarmupSec: 3600,
 			HoneypotBanSec: 3600, BotGuardMode: "challenge", BotGuardDifficulty: 4,
 			BotGuardCCThreshold: 60, ClusterListen: "127.0.0.1:18888", ClusterSyncSec: 60,
+			UpdatePrecheckMaxFP: 2,
 		},
 	}
 }

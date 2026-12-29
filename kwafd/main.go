@@ -57,6 +57,9 @@ func main() {
 			fmt.Println("kwafd version " + KWAFDVersion)
 			return
 		}
+		if arg == "--emergency-restore" || arg == "emergency-restore" {
+			os.Exit(runEmergencyRestoreCLI())
+		}
 	}
 
 	if handled, code := RunPackCLI(os.Args[1:]); handled {
@@ -122,9 +125,9 @@ func main() {
 		cfg.VirtualPatches = fallback
 	}
 	if np, nr, perr := a.reloadLicensedPacks(); perr != nil {
-		log.Printf("[kwafd] 启动加载商业规则包告警: %v", perr)
+		log.Printf("[kwafd] 启动加载规则包告警: %v", perr)
 	} else if np > 0 {
-		log.Printf("[kwafd] 已内存加载 %d 个加密规则包（共 %d 条规则，未写入明文磁盘）", np, nr)
+		log.Printf("[kwafd] 已验签加载 %d 个开源签名规则包（共 %d 条公开规则）", np, nr)
 	}
 
 	if cfg.ProxyEnabled && cfg.NginxManaged {

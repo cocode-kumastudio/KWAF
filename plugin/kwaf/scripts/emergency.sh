@@ -18,7 +18,7 @@ kwaf_api POST /api/protection/disable_all '{"clear_bans":false}'
 if [ "$API_CODE" = "200" ]; then
     ok "应急关闭完成：80/443 已交还 Nginx，所有被修改的站点配置已从备份恢复"
     echo "$API_BODY" | python3 -m json.tool 2>/dev/null || echo "$API_BODY"
-    info "提示：kwafd 服务仍在后台运行但不接管流量；重启服务或执行 kwaf reconcile 可重新接入防护。"
+    info "提示：kwafd 服务仍在后台运行但不接管流量，网站当前直连 Nginx。恢复防护请点击面板「恢复 KWAF 防护」或执行 kwaf reconcile。"
 else
     err "应急接口调用失败（HTTP $API_CODE）：$API_BODY"
     exit 1

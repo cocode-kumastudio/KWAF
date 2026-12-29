@@ -122,6 +122,11 @@ func (a *App) handleHoneypotRequest(w http.ResponseWriter, r *http.Request, ip s
 		return false
 	}
 
+	// 已通过双向 DNS 核验的搜索引擎蜘蛛跳过蜜饵（防止爬虫误踩隐形链接导致收录下降）
+	if ok, _ := a.shouldBypassSpiderProtection(ip, r.UserAgent()); ok {
+		return false
+	}
+
 	path := r.URL.Path
 	isHPLink := strings.HasPrefix(path, honeyLinkPrefix) && a.verifyHoneypotLink(path)
 

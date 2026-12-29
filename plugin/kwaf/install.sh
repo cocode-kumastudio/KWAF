@@ -30,4 +30,22 @@ if [ -f "$PLUGIN_DIR/kwaf.sh" ]; then
     echo "CLI installed: type 'kwaf' in terminal to open menu"
 fi
 
+# 安装开源社区规则（国内 CMS 高危专杀，规则全明文公开；已存在的同名文件不覆盖，保留用户自定义修改）
+if [ -d "$PLUGIN_DIR/rules/community" ]; then
+    mkdir -p "$KWAF_HOME/rules/custom"
+    for f in "$PLUGIN_DIR"/rules/community/*.conf; do
+        [ -f "$f" ] || continue
+        base="$(basename "$f")"
+        if [ ! -f "$KWAF_HOME/rules/custom/$base" ]; then
+            cp -f "$f" "$KWAF_HOME/rules/custom/$base"
+            chmod 644 "$KWAF_HOME/rules/custom/$base"
+        fi
+    done
+fi
+
+# 安装并启动外部看门狗（每 5 秒巡检，异常自动交还 80/443 给 Nginx）
+if [ -f "$KWAF_HOME/scripts/install_watchdog.sh" ]; then
+    bash "$KWAF_HOME/scripts/install_watchdog.sh" install || true
+fi
+
 echo "KWAF plugin install success"

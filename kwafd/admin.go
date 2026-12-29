@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"time"
@@ -86,12 +87,28 @@ func (a *App) applyConfigCore(next *Config) (map[string]interface{}, error) {
 	if err != nil {
 		return nil, fmt.Errorf("可信代理解析失败: %v", err)
 	}
+	skipPrecheck := next.SkipPrecheckOnce
+	next.SkipPrecheckOnce = false // 一次性标志不写入运行配置与磁盘文件
+	if next.ProxyEnabled {
+		next.ManualBypass = false
+	} else if next.ManualBypass {
+		next.ProxyEnabled = false
+		next.NginxManaged = false
+	}
+
 	box, err := a.engine.CompileOnly(next, nil)
 	if err != nil {
 		return nil, err
 	}
 
 	oldCfg := a.getConfig()
+	// 规则更新前正常流量回放预检：发现 VirtualPatches 规则集变化且新增误报率超阈值时拒绝切换（尚未改动端口与线上引擎）
+	if !skipPrecheck && oldCfg != nil && !reflect.DeepEqual(oldCfg.VirtualPatches, next.VirtualPatches) {
+		rep := runNormalTrafficPrecheck(a, box, next.Advanced.UpdatePrecheckMaxFP, false)
+		if ok, _ := rep["passed"].(bool); !ok {
+			return nil, precheckErrorMessage(rep)
+		}
+	}
 	var reconcileInfo map[string]interface{}
 	if next.ProxyEnabled && next.NginxManaged && (!oldCfg.ProxyEnabled || !oldCfg.NginxManaged) {
 		scan := a.getConflicts().Scan(true)
@@ -240,17 +257,20 @@ func (a *App) handleAdmin(w http.ResponseWriter, r *http.Request) {
 	case path == "/api/health" && r.Method == "GET":
 		ok, errStr := a.engine.LastStatus()
 		crsVer, ruleFiles, customCount := a.engine.Box().info()
+		cfgNow := a.getConfig()
+		manualBypass := cfgNow != nil && cfgNow.ManualBypass
 		jsonResponse(w, 200, map[string]interface{}{
-			"ok":           true,
-			"version":      KWAFDVersion,
-			"engine_ok":    ok,
-			"engine_error": errStr,
-			"crs_version":  crsVer,
-			"crs_files":    ruleFiles,
-			"custom_rules": customCount,
-			"uptime_sec":   int64(time.Since(a.startTime).Seconds()),
-			"proxy":        a.proxy.Status(),
-			"active_bans":  len(a.bans.List()),
+			"ok":            true,
+			"manual_bypass": manualBypass,
+			"version":       KWAFDVersion,
+			"engine_ok":     ok,
+			"engine_error":  errStr,
+			"crs_version":   crsVer,
+			"crs_files":     ruleFiles,
+			"custom_rules":  customCount,
+			"uptime_sec":    int64(time.Since(a.startTime).Seconds()),
+			"proxy":         a.proxy.Status(),
+			"active_bans":   len(a.bans.List()),
 		})
 		return
 
@@ -282,6 +302,7 @@ func (a *App) handleAdmin(w http.ResponseWriter, r *http.Request) {
 			"nginx":            a.nginx.Status(),
 			"sites":            sites,
 			"protected_cnt":    protectedCount,
+			"manual_bypass":    cfg.ManualBypass,
 			"geo_ready":        a.geo.Ready(),
 			"server_loc":       a.serverLoc(cfg),
 			"stats":            stats,
@@ -490,13 +511,93 @@ func (a *App) handleAdmin(w http.ResponseWriter, r *http.Request) {
 		return
 
 	case path == "/api/nginx/reconcile" && r.Method == "POST":
-		res, err := a.nginx.Reconcile(a.getConfig())
+		cfgNow := a.getConfig()
+		if !cfgNow.ProxyEnabled || cfgNow.ManualBypass {
+			// 当前处于关闭接管或临时直连状态：重新开启接管并走完整热加载流程（含冲突检查与快照）
+			next := cloneConfig(cfgNow)
+			next.ManualBypass = false
+			if findNginxBinary() != "" && len(next.Sites) > 0 {
+				next.ProxyEnabled = true
+				next.NginxManaged = true
+			}
+			res, err := a.applyNewConfigWithRollout(next, "手动同步端口并恢复接管")
+			if err != nil {
+				jsonResponse(w, 200, map[string]interface{}{"ok": false, "error": err.Error()})
+				return
+			}
+			res["msg"] = "已重新开启 KWAF 接管并完成端口同步"
+			jsonResponse(w, 200, res)
+			return
+		}
+		res, err := a.nginx.Reconcile(cfgNow)
 		if err != nil {
 			jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": err.Error()})
 			return
 		}
 		res["ok"] = true
+		res["manual_bypass"] = false
 		jsonResponse(w, 200, res)
+		return
+
+	case path == "/api/protection/bypass" && r.Method == "GET":
+		jsonResponse(w, 200, getBypassStatus(a))
+		return
+
+	case path == "/api/protection/bypass" && r.Method == "POST":
+		var req struct {
+			Enable bool `json:"enable"`
+		}
+		if err := readBodyJSON(r, &req); err != nil {
+			jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": `请求体需为 {"enable": true/false}`})
+			return
+		}
+		res, err := a.setManualBypass(req.Enable)
+		if err != nil && res == nil {
+			jsonResponse(w, 500, map[string]interface{}{"ok": false, "error": err.Error()})
+			return
+		}
+		if err != nil && res != nil {
+			if _, hasErr := res["error"]; !hasErr {
+				res["error"] = err.Error()
+			}
+			if ok, exists := res["ok"].(bool); !exists || ok {
+				res["ok"] = false
+			}
+		}
+		jsonResponse(w, 200, res)
+		return
+
+	case path == "/api/rules/precheck" && r.Method == "POST":
+		var req struct {
+			VirtualPatches   *[]VirtualPatch `json:"virtual_patches"`
+			SkipPrecheckOnce bool            `json:"force"`
+		}
+		_ = readBodyJSON(r, &req)
+		if req.SkipPrecheckOnce {
+			rep := map[string]interface{}{"ok": true, "passed": true, "skipped": true, "message": "已请求强制跳过回放预检"}
+			jsonResponse(w, 200, rep)
+			return
+		}
+		hasPatch := req.VirtualPatches != nil
+		var patches []VirtualPatch
+		if hasPatch {
+			patches = *req.VirtualPatches
+		}
+		rep := a.runRulesReplayPrecheck(patches, hasPatch)
+		jsonResponse(w, 200, rep)
+		return
+
+	case path == "/api/rules/precheck/status" && r.Method == "GET":
+		cfgNow := a.getConfig()
+		jsonResponse(w, 200, map[string]interface{}{
+			"ok": true, "enabled": !cfgNow.Advanced.UpdatePrecheckDisabled,
+			"max_fp_pct": cfgNow.Advanced.UpdatePrecheckMaxFP, "last_report": a.getLastPrecheck(),
+		})
+		return
+
+	case path == "/api/spider/verify" && r.Method == "GET":
+		ip := r.URL.Query().Get("ip")
+		jsonResponse(w, 200, adminVerifySpider(ip))
 		return
 
 	case path == "/api/events" && r.Method == "GET":
@@ -615,8 +716,9 @@ func (a *App) handleAdmin(w http.ResponseWriter, r *http.Request) {
 		return
 
 	case path == "/api/rules/save" && r.Method == "POST":
+		rawBody, _ := io.ReadAll(io.LimitReader(r.Body, 4*1024*1024))
 		var req VirtualPatch
-		if err := readBodyJSON(r, &req); err != nil {
+		if err := json.Unmarshal(rawBody, &req); err != nil {
 			jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": err.Error()})
 			return
 		}
@@ -655,6 +757,11 @@ func (a *App) handleAdmin(w http.ResponseWriter, r *http.Request) {
 		if !found {
 			next.VirtualPatches = append(next.VirtualPatches, req)
 		}
+		var aux struct {
+			SkipPrecheckOnce bool `json:"skip_precheck_once"`
+		}
+		_ = json.Unmarshal(rawBody, &aux)
+		next.SkipPrecheckOnce = aux.SkipPrecheckOnce || r.URL.Query().Get("force") == "1"
 		if _, err := a.applyNewConfig(next); err != nil {
 			jsonResponse(w, 200, map[string]interface{}{"ok": false, "error": err.Error()})
 			return

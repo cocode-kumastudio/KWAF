@@ -292,9 +292,9 @@ class kwaf_main(object):
             html = f.read()
         try:
             with open(os.path.join(PLUGIN_DIR, "info.json"), "r", encoding="utf-8") as f:
-                version = json.load(f).get("versions", "0.6.0")
+                version = json.load(f).get("versions", "0.6.1")
         except Exception:
-            version = "0.6.0"
+            version = "0.6.1"
         theme_json = json.dumps(_read_bt_theme(), ensure_ascii=False).replace("</", "<\\/")
         html = html.replace("__KWAF_CSRF__", token).replace("__KWAF_THEME_JSON__", theme_json)
         html = html.replace("__KWAF_VERSION__", version)
@@ -663,6 +663,8 @@ class kwaf_main(object):
             return {"status": False, "msg": "规则数据格式错误"}
         patch["id"] = _to_int(patch.get("id", 0), 0)
         patch["enabled"] = _to_bool(patch.get("enabled", True))
+        if patch.get("skip_precheck_once"):
+            patch["skip_precheck_once"] = True
         res = _call_daemon("/api/rules/save", "POST", patch, timeout=60)
         return _wrap(res)
 
@@ -777,6 +779,9 @@ class kwaf_main(object):
 
         script = """#!/bin/bash
 sleep 3
+systemctl disable --now kwaf-watchdog.timer >/dev/null 2>&1 || true
+systemctl stop kwaf-watchdog.timer kwaf-watchdog.service >/dev/null 2>&1 || true
+rm -f /etc/systemd/system/kwaf-watchdog.service /etc/systemd/system/kwaf-watchdog.timer /etc/cron.d/kwaf-watchdog
 systemctl stop kwafd.service 2>/dev/null || true
 systemctl disable kwafd.service 2>/dev/null || true
 if [ -f /www/server/kwaf/kwaf_menu.py ]; then
@@ -847,6 +852,7 @@ rm -f /tmp/kwaf_uninstall_clean.sh
         "cluster_enabled", "cluster_listen", "cluster_token", "cluster_node_name",
         "cluster_sync_sec", "cluster_peers",
         "license_key", "pack_vendor_pubkey",
+        "update_precheck_disabled", "update_precheck_max_fp_pct", "spider_whitelist_disabled",
     }
     _ADV_BOOL_KEYS = {
         "rollout_disabled", "upload_scan_enabled", "upload_scan_block",
@@ -854,7 +860,7 @@ rm -f /tmp/kwaf_uninstall_clean.sh
         "param_profile_enabled", "param_profile_block", "param_profile_strict_new_params",
         "honeypot_enabled", "honeypot_tarpit", "bot_guard_enabled",
         "bot_guard_block_bad_tls", "cf_only_edge", "cf_auto_sync",
-        "cluster_enabled",
+        "cluster_enabled", "update_precheck_disabled", "spider_whitelist_disabled",
     }
     _ADV_INT_KEYS = {
         "rollout_monitor_sec": (10, 3600),
@@ -917,13 +923,14 @@ rm -f /tmp/kwaf_uninstall_clean.sh
                 if n < lo or n > hi:
                     return {"status": False, "msg": "字段 %s 超出允许范围（%d-%d）" % (k, lo, hi)}
                 clean[k] = n
-            elif k == "rollout_error_rate_pct":
+            elif k in ("rollout_error_rate_pct", "update_precheck_max_fp_pct"):
+                lo_f, hi_f = (0.1, 50) if k == "update_precheck_max_fp_pct" else (1, 100)
                 try:
                     fv = float(v)
                 except Exception:
-                    return {"status": False, "msg": "回滚 5xx 阈值必须为数字"}
-                if fv < 1 or fv > 100:
-                    return {"status": False, "msg": "回滚 5xx 阈值需在 1-100 之间"}
+                    return {"status": False, "msg": "百分比阈值必须为数字"}
+                if fv < lo_f or fv > hi_f:
+                    return {"status": False, "msg": "字段 %s 需在 %s-%s 之间" % (k, lo_f, hi_f)}
                 clean[k] = fv
             elif k in ("license_key", "cluster_token"):
                 sv = str(v).strip()
@@ -945,7 +952,7 @@ rm -f /tmp/kwaf_uninstall_clean.sh
         wrapped = _wrap(res, "高级防护策略已保存并热生效")
         if wrapped["status"] and key_changed:
             pr = _call_daemon("/api/packs/reload", "POST", {}, timeout=60)
-            wrapped["pack_reload"] = _wrap(pr, "商业规则包已按新密钥重新加载")
+            wrapped["pack_reload"] = _wrap(pr, "签名规则包已按新公钥重新加载")
         return wrapped
 
     def get_rollout_status(self, get=None):
@@ -1070,10 +1077,56 @@ rm -f /tmp/kwaf_uninstall_clean.sh
 
     def import_rule_pack(self, get=None):
         filename = os.path.basename(str(_get(get, "filename", "pack.kwafpack")).strip()) or "pack.kwafpack"
+        if not (filename.endswith(".kwafpack") or filename.endswith(".json")):
+            filename = filename + ".kwafpack"
         data_b64 = str(_get(get, "data_base64", "")).strip()
         if not data_b64 or len(data_b64) > 46 * 1024 * 1024:
             return {"status": False, "msg": "规则包数据为空或超过 32MB 上限"}
-        return _wrap(_call_daemon("/api/packs/import", "POST", {"filename": filename, "data_base64": data_b64}, timeout=120), "规则包导入成功")
+        payload = {"filename": filename, "data_base64": data_b64}
+        if _to_bool(_get(get, "force", False)):
+            payload["force"] = True
+        return _wrap(_call_daemon("/api/packs/import", "POST", payload, timeout=120), "规则包导入成功")
+
+    def view_rule_pack(self, get=None):
+        filename = os.path.basename(str(_get(get, "filename", "")).strip())
+        if not filename or not filename.endswith(".kwafpack"):
+            return {"status": False, "msg": "规则包文件名不合法"}
+        return _wrap(_call_daemon("/api/packs/view", "POST", {"filename": filename}, timeout=20))
+
+    def get_protection_bypass(self, get=None):
+        return _wrap(_call_daemon("/api/protection/bypass", "GET", timeout=15))
+
+    def set_protection_bypass(self, get=None):
+        enable = _to_bool(_get(get, "enable", True))
+        return _wrap(_call_daemon("/api/protection/bypass", "POST", {"enable": enable}, timeout=90))
+
+    def run_rules_precheck(self, get=None):
+        payload = {}
+        vp = str(_get(get, "virtual_patches", "") or "").strip()
+        if vp:
+            try:
+                parsed = json.loads(vp)
+            except Exception as e:
+                return {"status": False, "msg": "规则列表 JSON 解析失败：" + str(e)}
+            if not isinstance(parsed, list):
+                return {"status": False, "msg": "virtual_patches 必须为数组"}
+            payload["virtual_patches"] = parsed
+        return _wrap(_call_daemon("/api/rules/precheck", "POST", payload, timeout=90))
+
+    def get_rules_precheck_status(self, get=None):
+        return _wrap(_call_daemon("/api/rules/precheck/status", "GET", timeout=15))
+
+    def verify_search_spider(self, get=None):
+        ip = str(_get(get, "ip", "")).strip()[:64]
+        if not ip:
+            return {"status": False, "msg": "请提供待验证的 IP 地址"}
+        import ipaddress
+        import urllib.parse
+        try:
+            ipaddress.ip_address(ip)
+        except ValueError:
+            return {"status": False, "msg": "IP 地址格式不正确"}
+        return _wrap(_call_daemon("/api/spider/verify?ip=" + urllib.parse.quote(ip), "GET", timeout=15))
 
     def delete_rule_pack(self, get=None):
         filename = os.path.basename(str(_get(get, "filename", "")).strip())
@@ -1082,7 +1135,7 @@ rm -f /tmp/kwaf_uninstall_clean.sh
         return _wrap(_call_daemon("/api/packs/delete", "POST", {"filename": filename}, timeout=60), "规则包已移除")
 
     def reload_rule_packs(self, get=None):
-        return _wrap(_call_daemon("/api/packs/reload", "POST", {}, timeout=60), "商业规则包已重新加载")
+        return _wrap(_call_daemon("/api/packs/reload", "POST", {}, timeout=60), "规则包已重新加载")
 
     def get_ssl_precheck(self, get=None):
         return _wrap(_call_daemon("/api/ssl/precheck", "GET", timeout=30))

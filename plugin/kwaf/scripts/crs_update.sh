@@ -73,7 +73,32 @@ elif [ -f "$CRS_DIR/crs-setup.conf.example" ] && [ ! -f "$CRS_DIR/crs-setup.conf
     cp -a "$CRS_DIR/crs-setup.conf.example" "$CRS_DIR/crs-setup.conf"
 fi
 
-info "触发规则引擎热编译（无需重启服务）..."
+info "更新前自动执行正常业务流量回放预检（不影响当前线上运行规则）..."
+kwaf_api POST /api/rules/precheck '{}'
+PRECHECK_OK="$(echo "$API_BODY" | python3 -c 'import sys,json
+try:
+    d=json.load(sys.stdin)
+    print("yes" if d.get("passed") else "no")
+except Exception:
+    print("no")' 2>/dev/null)"
+if [ "$PRECHECK_OK" != "yes" ]; then
+    PRE_MSG="$(echo "$API_BODY" | python3 -c 'import sys,json
+try:
+    d=json.load(sys.stdin)
+    print(d.get("message") or d.get("error") or "")
+except Exception:
+    pass' 2>/dev/null)"
+    if [ -z "$PRE_MSG" ]; then PRE_MSG="$API_BODY"; fi
+    err "回放预检未通过，已自动回滚恢复原 CRS 规则（线上规则未切换、网站未受影响）：$PRE_MSG"
+    if [ -d "$BACKUP_DIR/crs" ]; then
+        rm -rf "$CRS_DIR"
+        cp -a "$BACKUP_DIR/crs" "$CRS_DIR"
+        ok "原 CRS 规则文件已完整恢复"
+    fi
+    exit 1
+fi
+
+info "回放预检通过，触发规则引擎热编译（无需重启服务）..."
 kwaf_api POST /api/config '{}'
 if [ "$API_CODE" = "200" ]; then
     ok "OWASP CRS 已更新至 v${VER} 并热加载成功"

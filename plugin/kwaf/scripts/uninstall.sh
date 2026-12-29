@@ -114,6 +114,9 @@ if not RESTORE and os.path.isfile(KWAF_HOME + "/backups/conflicts/active.json"):
     print("官方 WAF 隔离备份已转存到:", dst)
 PY
 
+systemctl disable --now kwaf-watchdog.timer >/dev/null 2>&1 || true
+systemctl stop kwaf-watchdog.timer kwaf-watchdog.service >/dev/null 2>&1 || true
+rm -f /etc/systemd/system/kwaf-watchdog.service /etc/systemd/system/kwaf-watchdog.timer /etc/cron.d/kwaf-watchdog
 systemctl stop "$KWAF_SVC" 2>/dev/null || true
 systemctl disable "$KWAF_SVC" 2>/dev/null || true
 rm -f /etc/systemd/system/kwafd.service

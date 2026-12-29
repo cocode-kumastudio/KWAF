@@ -5,6 +5,8 @@ source "$SCRIPT_DIR/lib.sh"
 need_root
 
 info "正在重启 kwafd 核心服务..."
+touch /run/kwaf_manual_restart 2>/dev/null || true
+trap 'rm -f /run/kwaf_manual_restart 2>/dev/null' EXIT
 systemctl restart "$KWAF_SVC"
 sleep 2
 if systemctl is-active --quiet "$KWAF_SVC"; then

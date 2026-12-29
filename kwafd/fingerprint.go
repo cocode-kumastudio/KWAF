@@ -629,6 +629,11 @@ func (a *App) handleBotGuard(w http.ResponseWriter, r *http.Request, ip, ua stri
 		return false
 	}
 
+	// 已通过反向 DNS + 正向解析双向核验的搜索引擎蜘蛛直接放行，不参与 PoW 挑战或可疑 TLS 拦截
+	if ok, _ := a.shouldBypassSpiderProtection(ip, ua); ok {
+		return false
+	}
+
 	fp := adv.fps.Get(r.RemoteAddr)
 	badTLSReason := suspiciousBrowserTLS(ua, fp)
 	if badTLSReason != "" {

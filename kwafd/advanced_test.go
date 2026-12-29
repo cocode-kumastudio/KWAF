@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -413,70 +414,99 @@ func TestRolloutStateMachineAndSnapshotRestore(t *testing.T) {
 	}
 }
 
-// ---------- 8. 商业加密规则包 ----------
+// ---------- 8. 开源签名规则包（KWPK2，纯签名无加密无机器码绑定） ----------
 
-func TestLicensedPackCryptoAndBinding(t *testing.T) {
+func TestRulePackSignVerifyAndPlaintextView(t *testing.T) {
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
 	payload := packPayload{
-		Name: "KWAF 商业测试规则包",
+		Name: "KWAF 开源测试规则包",
 		Patches: []VirtualPatch{{
-			ID: 1, Name: "内部专杀-测试特征", Severity: "high", Action: "block",
-			Rule: `SecRule REQUEST_URI "@rx (?i)kwaf_secret_test_probe" "id:9527001,phase:1,deny,status:403,msg:'KWAF-PACK test'"`,
+			ID: 1, Name: "公开测试特征", Severity: "high", Action: "block",
+			Rule: `SecRule REQUEST_URI "@rx (?i)kwaf_open_test_probe" "id:9527001,phase:1,deny,status:403,msg:'KWAF-OPEN-PACK test'"`,
 		}},
 	}
-	licenseKey := "KWAF-LICENSE-SECRET-8888"
-	blob, err := CreateRulePack(payload, licenseKey, priv, getMachineID(), 30)
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, hdr, err := OpenRulePack(blob, licenseKey, base64Enc(pub))
-	if err != nil || len(out.Patches) != 1 || hdr.Name != payload.Name {
-		t.Fatalf("roundtrip failed: err=%v len=%d", err, len(out.Patches))
-	}
-	// 错密钥拒绝
-	if _, _, err := OpenRulePack(blob, "wrong-key", base64Enc(pub)); err == nil {
-		t.Fatal("wrong license key should fail decryption")
-	}
-	// 篡改密文拒绝
-	tampered := append([]byte{}, blob...)
-	tampered[len(tampered)-1] ^= 0xFF
-	if _, _, err := OpenRulePack(tampered, licenseKey, base64Enc(pub)); err == nil {
-		t.Fatal("tampered ciphertext should fail signature verification")
-	}
-	// 错误机器码拒绝
-	blobOther, _ := CreateRulePack(payload, licenseKey, priv, "deadbeefdeadbeef", 30)
-	if _, _, err := OpenRulePack(blobOther, licenseKey, base64Enc(pub)); err == nil {
-		t.Fatal("machine-id mismatch should reject pack")
-	}
-	// 过期包拒绝
-	expPayload := payload
-	_ = expPayload
-	// 直接构造已过期的签名包：通过 CreateRulePack 无法产生过期时间，手工构造 header 测试跳过（验签/机器码/密钥已覆盖）
 
-	// 验证解密规则进入内存规则库并参与引擎编译（明文不落 config.json）
+	for _, useGzip := range []bool{false, true} {
+		blob, err := CreateRulePack(payload, priv, useGzip)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(blob[:5]) != packMagicV2 {
+			t.Fatalf("magic mismatch: %s", string(blob[:5]))
+		}
+		out, hdr, err := OpenRulePack(blob, base64Enc(pub))
+		if err != nil || len(out.Patches) != 1 || hdr.Name != payload.Name {
+			t.Fatalf("roundtrip failed (gzip=%v): err=%v len=%d", useGzip, err, len(out.Patches))
+		}
+		wantEnc := "plain"
+		if useGzip {
+			wantEnc = "gzip"
+		}
+		if hdr.Encoding != wantEnc {
+			t.Fatalf("encoding got %s want %s", hdr.Encoding, wantEnc)
+		}
+		// 错误公钥拒绝
+		pub2, _, _ := ed25519.GenerateKey(rand.Reader)
+		if _, _, err := OpenRulePack(blob, base64Enc(pub2)); err == nil {
+			t.Fatal("wrong vendor public key must be rejected")
+		}
+		// 篡改正文拒绝
+		tampered := append([]byte{}, blob...)
+		tampered[len(tampered)-1] ^= 0xFF
+		if _, _, err := OpenRulePack(tampered, base64Enc(pub)); err == nil {
+			t.Fatal("tampered body must fail signature verification")
+		}
+	}
+
+	// 旧格式 KWPK1 明确拒绝
+	if _, _, err := OpenRulePack([]byte("KWPK1\x00\x00\x00\x02{}"), base64Enc(pub)); err == nil {
+		t.Fatal("legacy KWPK1 magic should be rejected")
+	}
+
+	// 危险规则校验拒绝
+	bad := payload
+	bad.Patches = []VirtualPatch{{Name: "bad", Action: "block", Rule: `SecRuleEngine Off`}}
+	if _, err := CreateRulePack(bad, priv, false); err == nil {
+		t.Fatal("dangerous SecRuleEngine Off must be rejected")
+	}
+
+	// 明文 JSON 三种格式解析
+	arrJSON, _ := json.Marshal(payload.Patches)
+	objJSON, _ := json.Marshal(payload)
+	for _, raw := range [][]byte{arrJSON, objJSON} {
+		p, err := parsePlainRuleJSON(raw)
+		if err != nil || len(p.Patches) != 1 {
+			t.Fatalf("parsePlainRuleJSON failed: err=%v", err)
+		}
+	}
+
+	// 验证规则包热加载进入内存引擎，且通过 /api/packs/view 可随时查看完整明文
 	setupTempAdvEnv(t)
 	packDir := filepath.Join(t.TempDir(), "packs")
 	packDirPath.Store(packDir)
 	defer packDirPath.Store("")
+	defer packPatchStore.Store([]VirtualPatch(nil))
 	os.MkdirAll(packDir, 0700)
-	os.WriteFile(filepath.Join(packDir, "pro.kwafpack"), blob, 0600)
+	blob, err := CreateRulePack(payload, priv, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(packDir, "open.kwafpack"), blob, 0644)
 	cfg := DefaultConfig()
-	cfg.Advanced.LicenseKey = licenseKey
 	cfg.Advanced.PackVendorPubKey = base64Enc(pub)
 	cfg.Normalize()
 	a := &App{cfg: cfg, engine: NewEngineManager()}
-	np, nr, err := a.reloadLicensedPacks()
+	np, nr, err := a.reloadRulePacks()
 	if err != nil || np != 1 || nr != 1 {
-		t.Fatalf("reloadLicensedPacks failed: np=%d nr=%d err=%v", np, nr, err)
+		t.Fatalf("reloadRulePacks failed: np=%d nr=%d err=%v", np, nr, err)
 	}
-	// 检查 config.json 默认路径未写入包内规则（packPatchStore 独立于 cfg.VirtualPatches）
 	if len(cfg.VirtualPatches) != 0 {
 		t.Fatal("pack rules must not pollute config.json VirtualPatches")
 	}
-	req := httptest.NewRequest("GET", "/foo?x=kwaf_secret_test_probe", nil)
+	req := httptest.NewRequest("GET", "/foo?x=kwaf_open_test_probe", nil)
 	res, ierr := a.engine.InspectRequest(req, 1048576)
 	if ierr != nil {
 		t.Fatalf("inspect error: %v", ierr)
@@ -485,6 +515,17 @@ func TestLicensedPackCryptoAndBinding(t *testing.T) {
 		t.Fatal("active pack rule should block attack probe in memory")
 	}
 	res.Close()
+
+	viewReq := httptest.NewRequest("POST", "/api/packs/view", strings.NewReader(`{"filename":"open.kwafpack"}`))
+	viewRec := httptest.NewRecorder()
+	a.handleLicensePackAdmin(viewRec, viewReq)
+	var viewRes struct {
+		OK      bool           `json:"ok"`
+		Patches []VirtualPatch `json:"patches"`
+	}
+	if err := json.Unmarshal(viewRec.Body.Bytes(), &viewRes); err != nil || !viewRes.OK || len(viewRes.Patches) != 1 || viewRes.Patches[0].Rule != payload.Patches[0].Rule {
+		t.Fatalf("/api/packs/view did not return full plaintext rules: %s", viewRec.Body.String())
+	}
 }
 
 func base64Enc(b []byte) string {

@@ -40,6 +40,10 @@ type AdvancedModules struct {
 	ring    *trafficRing
 	cluster *ClusterManager
 	cfip    *CFIPManager
+	spiders *spiderCache
+
+	precheckMu   sync.RWMutex
+	lastPrecheck map[string]interface{}
 
 	packInfosMu sync.RWMutex
 	packInfos   []PackInfo
@@ -56,6 +60,7 @@ func (a *App) getAdv() *AdvancedModules {
 			ring:    newTrafficRing(),
 			cluster: newClusterManager(),
 			cfip:    newCFIPManager(dataFilePath("cf_ips.json")),
+			spiders: newSpiderCache(),
 		}
 	})
 	return a.adv

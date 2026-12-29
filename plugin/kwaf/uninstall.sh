@@ -125,6 +125,9 @@ SCRIPT_TMP="/tmp/kwaf_uninstall_safe_$$.sh"
 cat > "$SCRIPT_TMP" <<'EOF'
 #!/bin/bash
 sleep 2
+systemctl disable --now kwaf-watchdog.timer >/dev/null 2>&1 || true
+systemctl stop kwaf-watchdog.timer kwaf-watchdog.service >/dev/null 2>&1 || true
+rm -f /etc/systemd/system/kwaf-watchdog.service /etc/systemd/system/kwaf-watchdog.timer /etc/cron.d/kwaf-watchdog
 systemctl stop kwafd.service 2>/dev/null || true
 systemctl disable kwafd.service 2>/dev/null || true
 if [ -f /www/server/kwaf/kwaf_menu.py ]; then
