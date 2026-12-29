@@ -22,7 +22,7 @@ const (
 	BackupDir         = "/www/server/kwaf/backups"
 	VhostDir          = "/www/server/panel/vhost/nginx"
 	SocketPath        = "/run/kwaf/kwafd.sock"
-	KWAFDVersion      = "0.5.1"
+	KWAFDVersion      = "0.5.2"
 )
 
 type SiteConfig struct {
@@ -32,6 +32,7 @@ type SiteConfig struct {
 	VhostFile     string   `json:"vhost_file"`
 	SSLCert       string   `json:"ssl_cert"`
 	SSLKey        string   `json:"ssl_key"`
+	HasHTTPS      bool     `json:"has_https"`
 	UpstreamHTTP  string   `json:"upstream_http,omitempty"`
 	UpstreamHTTPS string   `json:"upstream_https,omitempty"`
 }
@@ -369,14 +370,18 @@ func hostOnly(hostport string) string {
 }
 
 func matchDomain(pattern, host string) bool {
-	pattern = strings.ToLower(pattern)
-	host = strings.ToLower(host)
+	pattern = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(pattern), "."))
+	host = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
+	if pattern == "" || host == "" {
+		return false
+	}
 	if pattern == host {
 		return true
 	}
 	if strings.HasPrefix(pattern, "*.") {
-		suffix := strings.TrimPrefix(pattern, "*")
-		return strings.HasSuffix(host, suffix) && strings.Count(host, ".") >= strings.Count(suffix, ".")
+		suffix := pattern[1:] // 保留前导点，例如 .kuma2.cn
+		// 仅匹配单层子域（RFC 6125）：标签层级数必须与通配符层级一致
+		return strings.HasSuffix(host, suffix) && strings.Count(host, ".") == strings.Count(pattern, ".")
 	}
 	return false
 }
@@ -389,10 +394,32 @@ func (c *Config) FindSite(hostport string) *SiteConfig {
 	if s, ok := c.Sites[h]; ok {
 		return s
 	}
+	// 按域名长度降序匹配通配符（更具体的后缀优先），避免 Go map 随机遍历选中错误站点
+	domains := make([]string, 0)
 	for _, s := range c.Sites {
-		for _, d := range s.Domains {
-			if matchDomain(d, h) {
-				return s
+		if s == nil {
+			continue
+		}
+		domains = append(domains, s.Domains...)
+	}
+	sort.Slice(domains, func(i, j int) bool {
+		if len(domains[i]) != len(domains[j]) {
+			return len(domains[i]) > len(domains[j])
+		}
+		return domains[i] < domains[j]
+	})
+	for _, d := range domains {
+		if !matchDomain(d, h) {
+			continue
+		}
+		for _, s := range c.Sites {
+			if s == nil {
+				continue
+			}
+			for _, sd := range s.Domains {
+				if strings.EqualFold(strings.TrimSpace(sd), d) {
+					return s
+				}
 			}
 		}
 	}

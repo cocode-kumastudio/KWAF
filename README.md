@@ -1,13 +1,20 @@
 # KWAF
 
 ![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)
-![Version](https://img.shields.io/badge/version-0.4.1-brightgreen.svg)
+![Version](https://img.shields.io/badge/version-0.5.2-brightgreen.svg)
 ![Go](https://img.shields.io/badge/Go-1.23-00ADD8.svg)
 ![OWASP CRS](https://img.shields.io/badge/OWASP%20CRS-4.18.0-orange.svg)
 
 专为宝塔面板用户打造的免费开源 WAF 防火墙：原生集成左侧菜单，一键接入站点。基于 Go + Coraza + OWASP CRS 4.18，支持 SQLi/XSS/RCE 拦截、CC 限流、自动封禁、GeoIP 地域管控、CVE 虚拟补丁与 3D 地球防护大屏。
 
 KWAF 采用「Go 反向代理核心（`kwafd`）+ 宝塔原生 Python 插件」架构：直接接管服务器 80/443 端口，按域名将正常流量转发给 Nginx 站点（回环端口 18080 / 18443），全程热加载规则，无需为每个站点单独配置 Nginx 规则文件。
+
+### HTTPS 证书与 CDN（Cloudflare）兼容
+
+- **公网 443 证书选择**：按 SNI 精确匹配站点证书，其次匹配站点 `server_name` 通配符与证书自身 SAN 通配符（仅单层子域），最后回退到确定性选择的未过期证书。共享同一证书文件的多个站点都会正确注册各自的域名。
+- **自动感知证书变更**：每 60 秒自动巡检站点 vhost 中的 `ssl_certificate` 路径与文件变化；在宝塔为站点补配或续签 SSL 证书后，无需重启 KWAF 即可生效。未配置 SSL 的 HTTP-only 站点收到 HTTPS 请求时自动回源到其 HTTP 内部端口（18080），不会串到默认 SSL 站点。
+- **回源 SNI 与强制 HTTPS**：回源到本机 Nginx 18443 时始终携带原始访问域名 SNI，确保命中正确的 server 块；端口接管会自动把宝塔「强制 HTTPS」中的 `if ($server_port != 443)` 条件改写为 `$scheme != https`，避免 HTTPS 请求被 301 自跳转死循环（关闭/卸载 KWAF 恢复原配置时同步还原）。
+- **Cloudflare SSL 模式**：建议使用 Full (Strict)，并确保源站证书未过期、域名在证书 SAN 范围内（单级子域可由 `*.example.com` 证书覆盖，多级子域如 `a.b.example.com` 需单独签发对应证书）。
 
 ## 主要功能
 

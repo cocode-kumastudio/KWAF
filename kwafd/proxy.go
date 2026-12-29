@@ -17,6 +17,8 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -41,9 +43,17 @@ type bruteRequestInfo struct {
 	isObserve bool
 }
 
+type certEntry struct {
+	cert     *tls.Certificate
+	leaf     *x509.Certificate
+	certPath string
+}
+
 type certBundle struct {
-	certs       map[string]*tls.Certificate
-	defaultCert *tls.Certificate
+	certs       map[string]*tls.Certificate // 精确域名 / 通配符 pattern -> 证书
+	wildcards   []string                    // 所有通配符 pattern，按更具体优先排序（确定顺序）
+	entries     []*certEntry                // 全部去重证书（按路径排序，保证兜底确定）
+	defaultCert *tls.Certificate            // 兜底证书：确定性选择且优先未过期
 	sig         string
 }
 
@@ -58,9 +68,94 @@ type ProxyManager struct {
 	runningHTTP  string
 	runningHTTPS string
 	bundle       atomic.Pointer[certBundle]
-	upstreamTx   *http.Transport
+	upstreamTx   *sniTransport
 	tlsInsecure  bool
 	caFile       string
+}
+
+// sniContextKey 用于在同一次回源请求中传递上游 SNI 主机名与是否跳过证书校验。
+type sniContextKey struct{}
+
+type upstreamTLSMeta struct {
+	serverName string
+	insecure   bool
+}
+
+// sniTransport 按 (上游地址, SNI 域名, TLS校验策略) 隔离 http.Transport 连接池，
+// 避免共享 Transport 以 127.0.0.1 作为 SNI 导致 Nginx 命中默认站点或串站复用连接。
+type sniTransport struct {
+	mu      sync.Mutex
+	baseTLS *tls.Config
+	caFile  string
+	cache   map[string]*http.Transport
+}
+
+func newSNIClientTransport(tlsCfg *tls.Config, caFile string) *sniTransport {
+	return &sniTransport{
+		baseTLS: tlsCfg,
+		caFile:  caFile,
+		cache:   make(map[string]*http.Transport),
+	}
+}
+
+func (t *sniTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	meta := upstreamTLSMeta{}
+	if v, ok := req.Context().Value(sniContextKey{}).(upstreamTLSMeta); ok {
+		meta = v
+	}
+	t.mu.Lock()
+	tr := t.getTransportLocked(meta, req.URL.Host)
+	t.mu.Unlock()
+	return tr.RoundTrip(req)
+}
+
+func (t *sniTransport) getTransportLocked(meta upstreamTLSMeta, targetHost string) *http.Transport {
+	key := targetHost + "|" + strings.ToLower(meta.serverName) + "|" + strconv.FormatBool(meta.insecure)
+	if tr, ok := t.cache[key]; ok {
+		return tr
+	}
+	if len(t.cache) >= 512 {
+		// 防止海量随机子域 Host 头导致连接池无限膨胀
+		for _, old := range t.cache {
+			old.CloseIdleConnections()
+		}
+		t.cache = make(map[string]*http.Transport)
+	}
+	tlsCfg := t.baseTLS.Clone()
+	tlsCfg.ServerName = meta.serverName
+	tlsCfg.InsecureSkipVerify = meta.insecure
+	tr := &http.Transport{
+		Proxy:                 nil,
+		MaxIdleConns:          256,
+		MaxIdleConnsPerHost:   64,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ExpectContinueTimeout: 2 * time.Second,
+		ResponseHeaderTimeout: 120 * time.Second,
+		TLSClientConfig:       tlsCfg,
+	}
+	t.cache[key] = tr
+	return tr
+}
+
+func (t *sniTransport) CloseIdleConnections() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, tr := range t.cache {
+		tr.CloseIdleConnections()
+	}
+}
+
+func isLoopbackUpstreamHost(u *url.URL) bool {
+	if u == nil {
+		return false
+	}
+	h := strings.ToLower(u.Hostname())
+	if h == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(h)
+	return ip != nil && ip.IsLoopback()
 }
 
 func NewProxyManager(app *App) *ProxyManager {
@@ -92,16 +187,7 @@ func (pm *ProxyManager) configureUpstream(cfg *Config) {
 		}
 	}
 	oldTx := pm.upstreamTx
-	pm.upstreamTx = &http.Transport{
-		Proxy:                 nil,
-		MaxIdleConns:          512,
-		MaxIdleConnsPerHost:   128,
-		IdleConnTimeout:       90 * time.Second,
-		TLSHandshakeTimeout:   10 * time.Second,
-		ExpectContinueTimeout: 2 * time.Second,
-		ResponseHeaderTimeout: 120 * time.Second,
-		TLSClientConfig:       tlsCfg,
-	}
+	pm.upstreamTx = newSNIClientTransport(tlsCfg, cfg.UpstreamCAFile)
 	pm.tlsInsecure = cfg.UpstreamTLSInsecure
 	pm.caFile = cfg.UpstreamCAFile
 	if oldTx != nil {
@@ -118,26 +204,78 @@ func (pm *ProxyManager) Status() map[string]interface{} {
 		certHosts = len(b.certs)
 	}
 	return map[string]interface{}{
-		"listening":       pm.http != nil || pm.https != nil,
-		"http_listener":   pm.runningHTTP,
-		"https_listener":  pm.runningHTTPS,
-		"cert_hosts":      certHosts,
+		"listening":      pm.http != nil || pm.https != nil,
+		"http_listener":  pm.runningHTTP,
+		"https_listener": pm.runningHTTPS,
+		"cert_hosts":     certHosts,
 	}
 }
 
-func certSignature(cfg *Config) string {
-	var sb strings.Builder
+type certSource struct {
+	siteName string
+	domains  []string
+	certPath string
+	keyPath  string
+}
+
+// collectCertSources 汇总各站点的证书路径与域名；实时读取 vhost 以支持宝塔后续补配/续签证书后自动生效。
+func collectCertSources(cfg *Config) []certSource {
 	keys := make([]string, 0, len(cfg.Sites))
 	for k := range cfg.Sites {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
+	sources := make([]certSource, 0, len(keys))
 	for _, k := range keys {
 		s := cfg.Sites[k]
-		if s == nil || s.SSLCert == "" || s.SSLKey == "" {
+		if s == nil {
 			continue
 		}
-		for _, p := range []string{s.SSLCert, s.SSLKey} {
+		certPath, keyPath := s.SSLCert, s.SSLKey
+		seenD := map[string]bool{}
+		domains := []string{}
+		addD := func(d string) {
+			d = strings.ToLower(strings.TrimSpace(strings.TrimSuffix(d, ".")))
+			if d != "" && !seenD[d] {
+				seenD[d] = true
+				domains = append(domains, d)
+			}
+		}
+		for _, d := range s.Domains {
+			addD(d)
+		}
+		vhPath := s.VhostFile
+		if vhPath == "" && regexp.MustCompile(`^[a-zA-Z0-9._*-]+$`).MatchString(s.Name) && !strings.Contains(s.Name, "..") {
+			vhPath = filepath.Join(VhostDir, s.Name+".conf")
+		}
+		if vhPath != "" {
+			if b, err := os.ReadFile(vhPath); err == nil {
+				vDomains, vCert, vKey := parseVhostMeta(string(b))
+				if vCert != "" && vKey != "" {
+					certPath, keyPath = vCert, vKey
+				}
+				for _, d := range vDomains {
+					addD(d)
+				}
+			}
+		}
+		sort.Strings(domains)
+		sources = append(sources, certSource{siteName: s.Name, domains: domains, certPath: certPath, keyPath: keyPath})
+	}
+	return sources
+}
+
+func certSignature(cfg *Config) string {
+	var sb strings.Builder
+	for _, src := range collectCertSources(cfg) {
+		if src.certPath == "" || src.keyPath == "" {
+			continue
+		}
+		sb.WriteString(src.siteName)
+		sb.WriteString("|")
+		sb.WriteString(strings.Join(src.domains, ","))
+		sb.WriteString("|")
+		for _, p := range []string{src.certPath, src.keyPath} {
 			st, err := os.Stat(p)
 			if err != nil {
 				sb.WriteString(p)
@@ -155,60 +293,147 @@ func certSignature(cfg *Config) string {
 	return sb.String()
 }
 
+func certCoversHost(leaf *x509.Certificate, host string) bool {
+	if leaf == nil || host == "" {
+		return false
+	}
+	return leaf.VerifyHostname(host) == nil
+}
+
 func (pm *ProxyManager) rebuildCerts(cfg *Config) {
 	sig := certSignature(cfg)
 	if cur := pm.bundle.Load(); cur != nil && cur.sig == sig {
 		return
 	}
+	sources := collectCertSources(cfg)
 	newCerts := map[string]*tls.Certificate{}
-	var first *tls.Certificate
-	seenPair := map[string]bool{}
-	for _, s := range cfg.Sites {
-		if s.SSLCert == "" || s.SSLKey == "" {
+	pairCerts := map[string]*tls.Certificate{}
+	entries := []*certEntry{}
+	seenEntry := map[string]bool{}
+
+	for _, src := range sources {
+		if src.certPath == "" || src.keyPath == "" {
 			continue
 		}
-		key := s.SSLCert + "|" + s.SSLKey
-		if seenPair[key] {
+		pairKey := src.certPath + "|" + src.keyPath
+		cert, ok := pairCerts[pairKey]
+		if !ok {
+			loaded, err := tls.LoadX509KeyPair(src.certPath, src.keyPath)
+			if err != nil {
+				log.Printf("[kwafd] 加载站点证书失败 site=%s cert=%s: %v", src.siteName, src.certPath, err)
+				pairCerts[pairKey] = nil
+				continue
+			}
+			if len(loaded.Certificate) > 0 {
+				if leaf, perr := x509.ParseCertificate(loaded.Certificate[0]); perr == nil {
+					loaded.Leaf = leaf
+				}
+			}
+			cert = &loaded
+			pairCerts[pairKey] = cert
+		}
+		if cert == nil {
 			continue
 		}
-		seenPair[key] = true
-		cert, err := tls.LoadX509KeyPair(s.SSLCert, s.SSLKey)
-		if err != nil {
-			log.Printf("[kwafd] 加载站点证书失败 %s: %v", s.Name, err)
+		if !seenEntry[pairKey] {
+			seenEntry[pairKey] = true
+			entries = append(entries, &certEntry{cert: cert, leaf: cert.Leaf, certPath: src.certPath})
+		}
+		// 显式站点域名映射始终写入，不能被共享同一证书的其他站点跳过
+		for _, d := range src.domains {
+			if existing, exists := newCerts[d]; exists && existing != cert {
+				if !certCoversHost(existing.Leaf, d) && certCoversHost(cert.Leaf, d) {
+					newCerts[d] = cert
+				}
+				continue
+			}
+			newCerts[d] = cert
+		}
+	}
+
+	// 补充证书自身 SAN 与 CN（如 *.kuma2.cn），不覆盖显式 server_name 映射
+	for _, e := range entries {
+		if e.leaf == nil {
 			continue
 		}
-		if first == nil {
-			first = &cert
+		sans := append([]string{}, e.leaf.DNSNames...)
+		for _, ip := range e.leaf.IPAddresses {
+			sans = append(sans, ip.String())
 		}
-		for _, d := range s.Domains {
-			d = strings.ToLower(d)
-			newCerts[d] = &cert
+		if e.leaf.Subject.CommonName != "" {
+			sans = append(sans, e.leaf.Subject.CommonName)
 		}
-		if len(s.Domains) == 0 {
-			if cn := cert.Leaf; cn != nil {
-				newCerts[strings.ToLower(cn.Subject.CommonName)] = &cert
+		for _, san := range sans {
+			d := strings.ToLower(strings.TrimSpace(strings.TrimSuffix(san, ".")))
+			if d != "" {
+				if _, ok := newCerts[d]; !ok {
+					newCerts[d] = e.cert
+				}
 			}
 		}
 	}
-	pm.bundle.Store(&certBundle{certs: newCerts, defaultCert: first, sig: sig})
+
+	sort.Slice(entries, func(i, j int) bool { return entries[i].certPath < entries[j].certPath })
+	wildcards := []string{}
+	for d := range newCerts {
+		if strings.HasPrefix(d, "*.") {
+			wildcards = append(wildcards, d)
+		}
+	}
+	sort.Slice(wildcards, func(i, j int) bool {
+		if len(wildcards[i]) != len(wildcards[j]) {
+			return len(wildcards[i]) > len(wildcards[j])
+		}
+		return wildcards[i] < wildcards[j]
+	})
+
+	// 确定性兜底证书：优先选择当前时间有效且未过期的证书，避免回退到过期的默认 IP 证书
+	now := time.Now()
+	var defaultCert *tls.Certificate
+	for _, e := range entries {
+		if defaultCert == nil {
+			defaultCert = e.cert
+		}
+		if e.leaf != nil && now.After(e.leaf.NotBefore) && now.Add(24*time.Hour).Before(e.leaf.NotAfter) {
+			defaultCert = e.cert
+			break
+		}
+	}
+
+	pm.bundle.Store(&certBundle{certs: newCerts, wildcards: wildcards, entries: entries, defaultCert: defaultCert, sig: sig})
+}
+
+func (pm *ProxyManager) lookupCert(name string) *tls.Certificate {
+	b := pm.bundle.Load()
+	if b == nil {
+		return nil
+	}
+	if name == "" {
+		return b.defaultCert
+	}
+	if c, ok := b.certs[name]; ok {
+		return c
+	}
+	for _, pattern := range b.wildcards {
+		if matchDomain(pattern, name) {
+			if c, ok := b.certs[pattern]; ok {
+				return c
+			}
+		}
+	}
+	for _, e := range b.entries {
+		if certCoversHost(e.leaf, name) {
+			return e.cert
+		}
+	}
+	return b.defaultCert
 }
 
 func (pm *ProxyManager) getCertificate(chi *tls.ClientHelloInfo) (*tls.Certificate, error) {
-	b := pm.bundle.Load()
-	if b == nil {
-		return nil, errors.New("没有可用 SSL 证书")
-	}
-	name := strings.ToLower(chi.ServerName)
-	if c, ok := b.certs[name]; ok {
+	name := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(chi.ServerName), "."))
+	c := pm.lookupCert(name)
+	if c != nil {
 		return c, nil
-	}
-	for pattern, c := range b.certs {
-		if matchDomain(pattern, name) {
-			return c, nil
-		}
-	}
-	if b.defaultCert != nil {
-		return b.defaultCert, nil
 	}
 	return nil, errors.New("没有可用 SSL 证书")
 }
@@ -333,14 +558,22 @@ func (pm *ProxyManager) ShutdownAll() {
 }
 
 func (pm *ProxyManager) proxyToUpstream(w http.ResponseWriter, r *http.Request, cfg *Config, site *SiteConfig, bruteInfo *bruteRequestInfo) {
+	incomingIsTLS := r.TLS != nil
+	siteHasHTTPS := false
+	if site != nil {
+		siteHasHTTPS = site.HasHTTPS || site.SSLCert != "" || site.UpstreamHTTPS != ""
+	}
+	// HTTP-only 站点在 Nginx 上没有 18443 监听，HTTPS 请求需回源到 18080，否则会落到默认 SSL 站点串站
 	upstream := cfg.UpstreamHTTP
-	if r.TLS != nil {
+	if incomingIsTLS && (site == nil || siteHasHTTPS) {
 		upstream = cfg.UpstreamHTTPS
 	}
 	if site != nil {
-		if r.TLS != nil && site.UpstreamHTTPS != "" {
+		if incomingIsTLS && site.UpstreamHTTPS != "" {
 			upstream = site.UpstreamHTTPS
-		} else if r.TLS == nil && site.UpstreamHTTP != "" {
+		} else if !incomingIsTLS && site.UpstreamHTTP != "" {
+			upstream = site.UpstreamHTTP
+		} else if incomingIsTLS && !siteHasHTTPS && site.UpstreamHTTP != "" {
 			upstream = site.UpstreamHTTP
 		}
 	}
@@ -350,9 +583,16 @@ func (pm *ProxyManager) proxyToUpstream(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	incomingScheme := "http"
-	if r.TLS != nil {
+	if incomingIsTLS {
 		incomingScheme = "https"
 	}
+
+	// 回源 TLS 的 SNI 必须使用原始访问域名（而非 127.0.0.1），否则 Nginx 按默认 server 块返回错误站点
+	sniHost := hostOnly(r.Host)
+	// 本机回环回源不校验对端证书链/有效期（流量不离开内核回环，且部分站点使用自签或 IP 证书）；
+	// 显式指定了 UpstreamCAFile 或非回环远程上游时按配置严格校验。
+	insecureUpstream := cfg.UpstreamTLSInsecure || (isLoopbackUpstreamHost(target) && cfg.UpstreamCAFile == "")
+	r = r.WithContext(context.WithValue(r.Context(), sniContextKey{}, upstreamTLSMeta{serverName: sniHost, insecure: insecureUpstream}))
 
 	pm.mu.Lock()
 	tx := pm.upstreamTx
@@ -431,8 +671,8 @@ func (pm *ProxyManager) proxyToUpstream(w http.ResponseWriter, r *http.Request, 
 					IP: bruteInfo.ip, Host: bruteInfo.host, Method: r.Method, URI: maskURI(r.RequestURI),
 					Category: "brute", Action: "observe", Mode: "observe",
 					UserAgent: r.UserAgent(),
-					RuleMsg: "登录失败频率超限（观察模式）",
-					Detail:  fmt.Sprintf("窗口内累计失败 %d 次，观察模式仅记录未封禁", count),
+					RuleMsg:   "登录失败频率超限（观察模式）",
+					Detail:    fmt.Sprintf("窗口内累计失败 %d 次，观察模式仅记录未封禁", count),
 				})
 				return nil
 			}
@@ -442,8 +682,8 @@ func (pm *ProxyManager) proxyToUpstream(w http.ResponseWriter, r *http.Request, 
 				IP: bruteInfo.ip, Host: bruteInfo.host, Method: r.Method, URI: maskURI(r.RequestURI),
 				Category: "brute", Action: "ban", Mode: bruteInfo.siteMode,
 				UserAgent: r.UserAgent(),
-				RuleMsg: "触发登录爆破防护，自动临时封 IP",
-				Detail:  fmt.Sprintf("累计失败 %d 次，封禁 %d 秒", count, banSec),
+				RuleMsg:   "触发登录爆破防护，自动临时封 IP",
+				Detail:    fmt.Sprintf("累计失败 %d 次，封禁 %d 秒", count, banSec),
 			})
 			body := renderBlockPage(bruteInfo.ip, r.Host, r.URL.Path, 0, "触发登录爆破防护，IP 已被临时封禁", banSec)
 			resp.StatusCode = http.StatusForbidden
@@ -728,9 +968,9 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 					IP: ip, Host: hostOnly(r.Host), Method: r.Method, URI: maskURI(r.RequestURI),
 					Category: "scanner", Action: act, Mode: site.Mode, RuleMsg: "恶意扫描器特征: " + scannerHit, UserAgent: ua,
 				})
-			a.autoBanAttackIP(ip, cfg, ua, hostOnly(r.Host), maskURI(r.RequestURI))
-			writeWAFBlock(w, cfg.WebBlockStatus, ip, r.Host, r.RequestURI, 0, "禁止自动化攻击/扫描工具访问", 0)
-			return
+				a.autoBanAttackIP(ip, cfg, ua, hostOnly(r.Host), maskURI(r.RequestURI))
+				writeWAFBlock(w, cfg.WebBlockStatus, ip, r.Host, r.RequestURI, 0, "禁止自动化攻击/扫描工具访问", 0)
+				return
 			}
 			a.events.Add(SecurityEvent{
 				IP: ip, Host: hostOnly(r.Host), Method: r.Method, URI: maskURI(r.RequestURI),

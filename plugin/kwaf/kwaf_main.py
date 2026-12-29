@@ -292,9 +292,9 @@ class kwaf_main(object):
             html = f.read()
         try:
             with open(os.path.join(PLUGIN_DIR, "info.json"), "r", encoding="utf-8") as f:
-                version = json.load(f).get("versions", "0.5.1")
+                version = json.load(f).get("versions", "0.5.2")
         except Exception:
-            version = "0.5.1"
+            version = "0.5.2"
         theme_json = json.dumps(_read_bt_theme(), ensure_ascii=False).replace("</", "<\\/")
         html = html.replace("__KWAF_CSRF__", token).replace("__KWAF_THEME_JSON__", theme_json)
         html = html.replace("__KWAF_VERSION__", version)

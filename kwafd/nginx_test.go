@@ -94,3 +94,39 @@ func TestParseVhostMeta(t *testing.T) {
 		t.Fatalf("cert/key mismatch: %s %s", cert, key)
 	}
 }
+
+func TestRewriteVhostBTForceHTTPSPortRule(t *testing.T) {
+	in := `server {
+    listen 80;
+    listen 443 ssl;
+    server_name kuma2.cn;
+    #HTTP_TO_HTTPS_START
+    set $isRedcert 1;
+    if ($server_port != 443) {
+        set $isRedcert 2;
+    }
+    #HTTP_TO_HTTPS_END
+    location / {
+        proxy_pass http://127.0.0.1:9000;
+        proxy_set_header Host $host:$server_port;
+    }
+    # if ($server_port != 443) { comment must stay }
+}`
+	out, changed := rewriteVhostContent(in, 18080, 18443)
+	if !changed {
+		t.Fatal("expected changed")
+	}
+	if !strings.Contains(out, "if ($scheme != https) {") {
+		t.Fatalf("force https rule not rewritten:/n%s", out)
+	}
+	if !strings.Contains(out, "proxy_set_header Host $host;") {
+		t.Fatalf("Host header with internal port not normalized:/n%s", out)
+	}
+	if !strings.Contains(out, "# if ($server_port != 443) { comment must stay }") {
+		t.Fatalf("comment altered:/n%s", out)
+	}
+	out2, changed2 := rewriteVhostContent(out, 18080, 18443)
+	if changed2 || out2 != out {
+		t.Fatalf("not idempotent:/n%s", out2)
+	}
+}

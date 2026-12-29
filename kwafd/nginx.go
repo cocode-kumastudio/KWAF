@@ -66,6 +66,10 @@ var (
 	reServerName  = regexp.MustCompile(`(?mi)^\s*server_name\s+([^;]+);`)
 	reSSLCert     = regexp.MustCompile(`(?mi)^\s*ssl_certificate\s+([^;]+);`)
 	reSSLKey      = regexp.MustCompile(`(?mi)^\s*ssl_certificate_key\s+([^;]+);`)
+	// BT 强制 HTTPS 规则检测 $server_port != 443；vhost 改听 18443 后需改用 $scheme 判断，
+	// 否则 SSL 回源端口会被误判为 HTTP 并 301 跳转到自身（死循环）。
+	reServerPortNE443 = regexp.MustCompile(`\(\s*\$server_port\s*!=\s*443\s*\)`)
+	reHostWithPort    = regexp.MustCompile(`^(\s*proxy_set_header\s+(?:Host|X-Host)\s+)\$host:\$server_port(\s*;.*)$`)
 )
 
 func stripQuotes(s string) string {
@@ -123,6 +127,28 @@ func rewriteVhostContent(content string, httpPort, httpsPort int) (string, bool)
 			if pendingServer && openB > 0 {
 				serverDepth = depth + 1
 				pendingServer = false
+			}
+		}
+
+		if serverDepth > 0 {
+			trimmedCode := strings.TrimSpace(code)
+			if !strings.HasPrefix(trimmedCode, "#") {
+				if m := reHostWithPort.FindStringSubmatch(raw); m != nil {
+					lines[i] = m[1] + "$host" + m[2]
+					changed = true
+					raw = lines[i]
+				}
+				if depth == serverDepth && reServerPortNE443.MatchString(trimmedCode) {
+					lines[i] = reServerPortNE443.ReplaceAllString(raw, "($$scheme != https)")
+					changed = true
+					raw = lines[i]
+					code = raw
+					if idx := strings.Index(code, "#"); idx >= 0 {
+						code = code[:idx]
+					}
+					openB = strings.Count(code, "{")
+					closeB = strings.Count(code, "}")
+				}
 			}
 		}
 
@@ -520,6 +546,27 @@ func SyncSiteFromVhost(siteName string) (*SiteConfig, error) {
 		VhostFile: cleanBase,
 		SSLCert:   cert,
 		SSLKey:    key,
+		HasHTTPS:  hasSSLServerBlock(string(b)),
 		Mode:      "block",
 	}, nil
+}
+
+// hasSSLServerBlock 判断站点配置中是否包含 HTTPS 监听（443 或带 ssl 参数的 listen，或配置了证书）。
+// 兼容 KWAF 改写后的 listen 127.0.0.1:18443 ssl 形式。
+func hasSSLServerBlock(content string) bool {
+	for _, raw := range strings.Split(content, "\n") {
+		code := raw
+		if idx := strings.Index(code, "#"); idx >= 0 {
+			code = code[:idx]
+		}
+		m := reListenLine.FindStringSubmatch(strings.TrimSpace(code))
+		if m == nil {
+			continue
+		}
+		port, isSSL, ok := parseListenPort(m[1])
+		if ok && (isSSL || port == 443) {
+			return true
+		}
+	}
+	return reSSLCert.MatchString(content)
 }
