@@ -22,18 +22,18 @@ const (
 	BackupDir         = "/www/server/kwaf/backups"
 	VhostDir          = "/www/server/panel/vhost/nginx"
 	SocketPath        = "/run/kwaf/kwafd.sock"
-	KWAFDVersion      = "0.5.0"
+	KWAFDVersion      = "0.5.1"
 )
 
 type SiteConfig struct {
-	Name         string   `json:"name"`
-	Domains      []string `json:"domains"`
-	Mode         string   `json:"mode"`
-	VhostFile    string   `json:"vhost_file"`
-	SSLCert      string   `json:"ssl_cert"`
-	SSLKey       string   `json:"ssl_key"`
-	UpstreamHTTP string   `json:"upstream_http,omitempty"`
-	UpstreamHTTPS string  `json:"upstream_https,omitempty"`
+	Name          string   `json:"name"`
+	Domains       []string `json:"domains"`
+	Mode          string   `json:"mode"`
+	VhostFile     string   `json:"vhost_file"`
+	SSLCert       string   `json:"ssl_cert"`
+	SSLKey        string   `json:"ssl_key"`
+	UpstreamHTTP  string   `json:"upstream_http,omitempty"`
+	UpstreamHTTPS string   `json:"upstream_https,omitempty"`
 }
 
 type VirtualPatch struct {
@@ -49,104 +49,104 @@ type VirtualPatch struct {
 }
 
 type Config struct {
-	ProxyEnabled       bool                   `json:"proxy_enabled"`
-	NginxManaged       bool                   `json:"nginx_managed"`
-	HTTPListen         string                 `json:"http_listen"`
-	HTTPSListen        string                 `json:"https_listen"`
-	UpstreamHTTP       string                 `json:"upstream_http"`
-	UpstreamHTTPS      string                 `json:"upstream_https"`
-	UpstreamHTTPPort   int                    `json:"upstream_http_port"`
-	UpstreamHTTPSPort  int                    `json:"upstream_https_port"`
-	UpstreamTLSInsecure bool                  `json:"upstream_tls_insecure"`
-	UpstreamCAFile     string                 `json:"upstream_ca_file"`
-	TrustedProxies     []string               `json:"trusted_proxies"`
-	BodyLimitBytes     int64                  `json:"body_limit_bytes"`
-	WebBlockStatus     int                    `json:"web_block_status"`
-	CCEnabled          bool                   `json:"cc_enabled"`
-	CCMaxRequests      int                    `json:"cc_max_requests"`
-	CCWindowSec        int                    `json:"cc_window_sec"`
-	CCAction           string                 `json:"cc_action"`
-	CCBanSec           int                    `json:"cc_ban_sec"`
-	CCPerURIEnabled    bool                   `json:"cc_per_uri_enabled"`
-	CCPerURIMax        int                    `json:"cc_per_uri_max"`
-	BruteEnabled       bool                   `json:"brute_enabled"`
-	BrutePaths         []string               `json:"brute_paths"`
-	BruteMaxFail       int                    `json:"brute_max_fail"`
-	BruteWindowSec     int                    `json:"brute_window_sec"`
-	BruteBanSec        int                    `json:"brute_ban_sec"`
-	BruteStatusCodes   []int                  `json:"brute_status_codes"`
-	BruteBodyKeywords  []string               `json:"brute_body_keywords"`
-	ScannerBlock       bool                   `json:"scanner_block"`
-	AutoBanEnabled     bool                   `json:"auto_ban_enabled"`
-	AutoBanThreshold   int                    `json:"auto_ban_threshold"`
-	AutoBanWindowSec   int                    `json:"auto_ban_window_sec"`
-	AutoBanSec         int                    `json:"auto_ban_sec"`
-	ChinaOnly          bool                   `json:"china_only"`
-	BlockCountries     []string               `json:"block_countries"`
-	BlockEmptyUA       bool                   `json:"block_empty_ua"`
-	BlockCIDRs         []string               `json:"block_cidrs"`
-	BlockURIs          []string               `json:"block_uris"`
-	AllowURIs          []string               `json:"allow_uris"`
-	BlockUAs           []string               `json:"block_uas"`
-	BlockMethods       []string               `json:"block_methods"`
-	ServerLabel        string                 `json:"server_label"`
-	ServerLat          float64                `json:"server_lat"`
-	ServerLon          float64                `json:"server_lon"`
-	Whitelist          []string               `json:"whitelist"`
-	BanDefaultSec      int                    `json:"ban_default_sec"`
-	Sites              map[string]*SiteConfig `json:"sites"`
-	VirtualPatches     []VirtualPatch         `json:"virtual_patches"`
+	ProxyEnabled        bool                   `json:"proxy_enabled"`
+	NginxManaged        bool                   `json:"nginx_managed"`
+	HTTPListen          string                 `json:"http_listen"`
+	HTTPSListen         string                 `json:"https_listen"`
+	UpstreamHTTP        string                 `json:"upstream_http"`
+	UpstreamHTTPS       string                 `json:"upstream_https"`
+	UpstreamHTTPPort    int                    `json:"upstream_http_port"`
+	UpstreamHTTPSPort   int                    `json:"upstream_https_port"`
+	UpstreamTLSInsecure bool                   `json:"upstream_tls_insecure"`
+	UpstreamCAFile      string                 `json:"upstream_ca_file"`
+	TrustedProxies      []string               `json:"trusted_proxies"`
+	BodyLimitBytes      int64                  `json:"body_limit_bytes"`
+	WebBlockStatus      int                    `json:"web_block_status"`
+	CCEnabled           bool                   `json:"cc_enabled"`
+	CCMaxRequests       int                    `json:"cc_max_requests"`
+	CCWindowSec         int                    `json:"cc_window_sec"`
+	CCAction            string                 `json:"cc_action"`
+	CCBanSec            int                    `json:"cc_ban_sec"`
+	CCPerURIEnabled     bool                   `json:"cc_per_uri_enabled"`
+	CCPerURIMax         int                    `json:"cc_per_uri_max"`
+	BruteEnabled        bool                   `json:"brute_enabled"`
+	BrutePaths          []string               `json:"brute_paths"`
+	BruteMaxFail        int                    `json:"brute_max_fail"`
+	BruteWindowSec      int                    `json:"brute_window_sec"`
+	BruteBanSec         int                    `json:"brute_ban_sec"`
+	BruteStatusCodes    []int                  `json:"brute_status_codes"`
+	BruteBodyKeywords   []string               `json:"brute_body_keywords"`
+	ScannerBlock        bool                   `json:"scanner_block"`
+	AutoBanEnabled      bool                   `json:"auto_ban_enabled"`
+	AutoBanThreshold    int                    `json:"auto_ban_threshold"`
+	AutoBanWindowSec    int                    `json:"auto_ban_window_sec"`
+	AutoBanSec          int                    `json:"auto_ban_sec"`
+	ChinaOnly           bool                   `json:"china_only"`
+	BlockCountries      []string               `json:"block_countries"`
+	BlockEmptyUA        bool                   `json:"block_empty_ua"`
+	BlockCIDRs          []string               `json:"block_cidrs"`
+	BlockURIs           []string               `json:"block_uris"`
+	AllowURIs           []string               `json:"allow_uris"`
+	BlockUAs            []string               `json:"block_uas"`
+	BlockMethods        []string               `json:"block_methods"`
+	ServerLabel         string                 `json:"server_label"`
+	ServerLat           float64                `json:"server_lat"`
+	ServerLon           float64                `json:"server_lon"`
+	Whitelist           []string               `json:"whitelist"`
+	BanDefaultSec       int                    `json:"ban_default_sec"`
+	Sites               map[string]*SiteConfig `json:"sites"`
+	VirtualPatches      []VirtualPatch         `json:"virtual_patches"`
 }
 
 func DefaultConfig() *Config {
 	return &Config{
-		ProxyEnabled:      false,
-		NginxManaged:      false,
-		HTTPListen:        ":80",
-		HTTPSListen:       ":443",
-		UpstreamHTTP:      "http://127.0.0.1:18080",
-		UpstreamHTTPS:     "https://127.0.0.1:18443",
+		ProxyEnabled:        false,
+		NginxManaged:        false,
+		HTTPListen:          ":80",
+		HTTPSListen:         ":443",
+		UpstreamHTTP:        "http://127.0.0.1:18080",
+		UpstreamHTTPS:       "https://127.0.0.1:18443",
 		UpstreamHTTPPort:    18080,
 		UpstreamHTTPSPort:   18443,
 		UpstreamTLSInsecure: false,
 		UpstreamCAFile:      "",
 		TrustedProxies:      []string{"127.0.0.0/8", "::1/128"},
 		BodyLimitBytes:      1048576,
-		WebBlockStatus:    403,
-		CCEnabled:         true,
-		CCMaxRequests:     120,
-		CCWindowSec:       60,
-		CCAction:          "429",
-		CCBanSec:          600,
-		CCPerURIEnabled:   false,
-		CCPerURIMax:       30,
-		BruteEnabled:      true,
-		BrutePaths:        []string{"/wp-login.php", "/login", "/user/login", "/admin/login", "/wp-admin/admin-ajax.php", "/admin.php?s=login"},
-		BruteMaxFail:      5,
-		BruteWindowSec:    300,
-		BruteBanSec:       1800,
-		BruteStatusCodes:  []int{401},
-		BruteBodyKeywords: []string{"incorrect password", "is incorrect", "wrong password", "invalid password", "login_error", "密码错误", "用户名或密码错误", "密码不正确", "登录失败", "登陆失败"},
-		ScannerBlock:      true,
-		AutoBanEnabled:    true,
-		AutoBanThreshold:  12,
-		AutoBanWindowSec:  60,
-		AutoBanSec:        3600,
-		ChinaOnly:         false,
-		BlockCountries:    []string{},
-		BlockEmptyUA:      false,
-		BlockCIDRs:        []string{},
-		BlockURIs:         []string{},
-		AllowURIs:         []string{},
-		BlockUAs:          []string{},
-		BlockMethods:      []string{},
-		ServerLabel:       "中国香港",
-		ServerLat:         22.2783,
-		ServerLon:         114.1747,
-		Whitelist:         []string{"127.0.0.0/8", "::1/128"},
-		BanDefaultSec:     1800,
-		Sites:             map[string]*SiteConfig{},
-		VirtualPatches:    []VirtualPatch{},
+		WebBlockStatus:      403,
+		CCEnabled:           true,
+		CCMaxRequests:       120,
+		CCWindowSec:         60,
+		CCAction:            "429",
+		CCBanSec:            600,
+		CCPerURIEnabled:     false,
+		CCPerURIMax:         30,
+		BruteEnabled:        true,
+		BrutePaths:          []string{"/wp-login.php", "/login", "/user/login", "/admin/login", "/wp-admin/admin-ajax.php", "/admin.php?s=login"},
+		BruteMaxFail:        5,
+		BruteWindowSec:      300,
+		BruteBanSec:         1800,
+		BruteStatusCodes:    []int{401},
+		BruteBodyKeywords:   []string{"incorrect password", "is incorrect", "wrong password", "invalid password", "login_error", "密码错误", "用户名或密码错误", "密码不正确", "登录失败", "登陆失败"},
+		ScannerBlock:        true,
+		AutoBanEnabled:      true,
+		AutoBanThreshold:    12,
+		AutoBanWindowSec:    60,
+		AutoBanSec:          3600,
+		ChinaOnly:           false,
+		BlockCountries:      []string{},
+		BlockEmptyUA:        false,
+		BlockCIDRs:          []string{},
+		BlockURIs:           []string{},
+		AllowURIs:           []string{},
+		BlockUAs:            []string{},
+		BlockMethods:        []string{},
+		ServerLabel:         "中国香港",
+		ServerLat:           22.2783,
+		ServerLon:           114.1747,
+		Whitelist:           []string{"127.0.0.0/8", "::1/128"},
+		BanDefaultSec:       1800,
+		Sites:               map[string]*SiteConfig{},
+		VirtualPatches:      []VirtualPatch{},
 	}
 }
 

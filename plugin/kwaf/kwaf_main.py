@@ -18,6 +18,8 @@ SOCKET_PATH = "/run/kwaf/kwafd.sock"
 VHOST_DIR = "/www/server/panel/vhost/nginx"
 BT_DB = "/www/server/panel/data/default.db"
 BT_THEME_JSON = "/www/server/panel/data/panel_asset.json"
+AGREEMENT_FILE = "/www/server/kwaf/data/agreement.json"
+AGREEMENT_VERSION = "1.0"
 
 
 def _read_bt_theme():
@@ -172,6 +174,25 @@ def _run_offline_conflict_cli(flag_name, confirm, extra_args=None, timeout=120):
         return {"ok": False, "error": "执行离线维护命令异常：%s" % str(e)}
 
 
+def _read_agreement():
+    try:
+        with open(AGREEMENT_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _write_agreement(data):
+    d = os.path.dirname(AGREEMENT_FILE)
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    tmp = "%s.tmp.%d" % (AGREEMENT_FILE, os.getpid())
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, AGREEMENT_FILE)
+
+
 def _list_bt_sites():
     """从宝塔数据库（只读）与 vhost 目录收集站点列表，返回统一列表。"""
     sites = {}
@@ -271,9 +292,9 @@ class kwaf_main(object):
             html = f.read()
         try:
             with open(os.path.join(PLUGIN_DIR, "info.json"), "r", encoding="utf-8") as f:
-                version = json.load(f).get("versions", "0.5.0")
+                version = json.load(f).get("versions", "0.5.1")
         except Exception:
-            version = "0.5.0"
+            version = "0.5.1"
         theme_json = json.dumps(_read_bt_theme(), ensure_ascii=False).replace("</", "<\\/")
         html = html.replace("__KWAF_CSRF__", token).replace("__KWAF_THEME_JSON__", theme_json)
         html = html.replace("__KWAF_VERSION__", version)
@@ -362,6 +383,76 @@ class kwaf_main(object):
             "official_waf_quarantined": bool(csum.get("btwaf_quarantined")),
             "conflict_summary": csum,
         }
+
+    def get_agreement(self, get=None):
+        rec = _read_agreement()
+        agreed = bool(rec.get("agreed") is True and rec.get("version") == AGREEMENT_VERSION)
+        return {
+            "status": True,
+            "agreed": agreed,
+            "version": AGREEMENT_VERSION,
+            "agreed_at": rec.get("agreed_at", 0),
+            "site_prompt_done": bool(rec.get("site_prompt_done")),
+        }
+
+    def accept_agreement(self, get=None):
+        import time
+        rec = _read_agreement()
+        now = int(time.time())
+        client_ip = ""
+        try:
+            from flask import request
+            client_ip = str(request.remote_addr or "")[:64]
+        except Exception:
+            client_ip = ""
+        out = {
+            "agreed": True,
+            "version": AGREEMENT_VERSION,
+            "agreed_at": now,
+            "client_ip": client_ip,
+            # 每次首次同意协议后进入都会进入全站开启询问流程（已有选择则尊重原记录）
+            "site_prompt_done": bool(rec.get("site_prompt_done")) if rec.get("agreed") else False,
+        }
+        try:
+            _write_agreement(out)
+        except Exception as e:
+            return {"status": False, "msg": "保存协议确认状态失败：%s" % str(e)}
+        return {"status": True, "msg": "已同意用户协议", "agreed": True, "agreed_at": now, "site_prompt_done": out["site_prompt_done"]}
+
+    def dismiss_site_prompt(self, get=None):
+        rec = _read_agreement()
+        rec["site_prompt_done"] = True
+        try:
+            _write_agreement(rec)
+        except Exception as e:
+            return {"status": False, "msg": "保存提示状态失败：%s" % str(e)}
+        return {"status": True, "site_prompt_done": True}
+
+    def enable_all_sites(self, get=None):
+        mode = str(_get(get, "mode", "block")).strip()
+        if mode not in ("block", "observe"):
+            mode = "block"
+        names = []
+        for s in _list_bt_sites():
+            name = str(s.get("name") or "").strip()
+            if not s.get("has_vhost"):
+                continue
+            if not _SAFE_NAME.match(name) or ".." in name:
+                continue
+            names.append(name)
+        if not names:
+            return {"status": False, "msg": "未检测到带独立 Nginx 配置的站点，请先在宝塔「网站」创建站点并确认使用 Nginx。"}
+        res = _call_daemon("/api/sites/enable_all", "POST", {"mode": mode, "names": names}, timeout=120)
+        out = _wrap(res, "已开启全部站点防护")
+        if out.get("status"):
+            rec = _read_agreement()
+            if rec:
+                rec["site_prompt_done"] = True
+                try:
+                    _write_agreement(rec)
+                except Exception:
+                    pass
+        return out
 
     def enable_site(self, get=None):
         name = str(_get(get, "name", "")).strip()

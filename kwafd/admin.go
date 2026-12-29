@@ -391,6 +391,10 @@ func (a *App) handleAdmin(w http.ResponseWriter, r *http.Request) {
 		jsonResponse(w, 200, res)
 		return
 
+	case path == "/api/sites/enable_all" && r.Method == "POST":
+		a.handleEnableAllSites(w, r)
+		return
+
 	case path == "/api/site/mode" && r.Method == "POST":
 		var req struct {
 			Name string `json:"name"`

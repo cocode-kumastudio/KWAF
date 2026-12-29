@@ -2,6 +2,7 @@
 """kwaf_main.py 冲突接口与卸载恢复顺序单元测试（全部 mock 网络/子进程，不触碰真实系统）。"""
 import importlib.util
 import os
+import tempfile
 import sys
 import unittest
 from pathlib import Path
@@ -134,6 +135,85 @@ class ConflictPluginTests(unittest.TestCase):
             self.assertTrue(r["status"])
             self.assertEqual(cd.call_args[0][0], "/api/conflicts/scan")
             self.assertEqual(cd.call_args[0][1], "POST")
+
+
+class OnboardingPluginTests(unittest.TestCase):
+    def setUp(self):
+        self.m = load_plugin()
+        self.inst = self.m.kwaf_main()
+        self.tmp = tempfile.TemporaryDirectory()
+        self.m.AGREEMENT_FILE = os.path.join(self.tmp.name, "data", "agreement.json")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_agreement_initially_not_agreed(self):
+        with mock.patch.object(self.m, "_call_daemon", side_effect=AssertionError("不应调用核心")):
+            r = self.inst.get_agreement({})
+        self.assertTrue(r["status"])
+        self.assertFalse(r["agreed"])
+        self.assertFalse(r["site_prompt_done"])
+
+    def test_accept_agreement_persists_and_survives_reload(self):
+        r = self.inst.accept_agreement({"agree": "1"})
+        self.assertTrue(r["status"])
+        self.assertFalse(r["site_prompt_done"])
+        self.assertTrue(os.path.isfile(self.m.AGREEMENT_FILE))
+        # 重新加载模块模拟新请求实例（指向同一 AGREEMENT_FILE）
+        m2 = load_plugin()
+        m2.AGREEMENT_FILE = self.m.AGREEMENT_FILE
+        r2 = m2.kwaf_main().get_agreement({})
+        self.assertTrue(r2["agreed"])
+        self.assertEqual(r2["version"], self.m.AGREEMENT_VERSION)
+
+    def test_agreement_version_mismatch_requires_reagree(self):
+        self.m._write_agreement({"agreed": True, "version": "0.0-old", "site_prompt_done": True})
+        r = self.inst.get_agreement({})
+        self.assertFalse(r["agreed"])
+
+    def test_dismiss_site_prompt_keeps_agreement(self):
+        self.inst.accept_agreement({})
+        r = self.inst.dismiss_site_prompt({})
+        self.assertTrue(r["status"])
+        g = self.inst.get_agreement({})
+        self.assertTrue(g["agreed"])
+        self.assertTrue(g["site_prompt_done"])
+
+    def test_enable_all_sites_filters_invalid_and_forwards(self):
+        fake_sites = [
+            {"name": "a.com", "has_vhost": True},
+            {"name": "b.com", "has_vhost": True},
+            {"name": "no_vhost.com", "has_vhost": False},
+            {"name": "../evil", "has_vhost": True},
+        ]
+        with mock.patch.object(self.m, "_list_bt_sites", return_value=fake_sites), \
+             mock.patch.object(self.m, "_call_daemon", return_value={"ok": True, "msg": "已为 2 个站点开启拦截模式防护", "enabled_count": 2}) as cd:
+            self.inst.accept_agreement({})
+            r = self.inst.enable_all_sites({"mode": "observe"})
+            self.assertTrue(r["status"])
+            args, kwargs = cd.call_args[0][0], None
+            self.assertEqual(cd.call_args[0][0], "/api/sites/enable_all")
+            self.assertEqual(cd.call_args[0][1], "POST")
+            self.assertEqual(cd.call_args[0][2]["mode"], "observe")
+            self.assertEqual(cd.call_args[0][2]["names"], ["a.com", "b.com"])
+            self.assertEqual(cd.call_args[1]["timeout"], 120)
+            # 开启成功后自动标记提示已完成
+            self.assertTrue(self.inst.get_agreement({})["site_prompt_done"])
+
+    def test_enable_all_sites_no_vhost_does_not_call_daemon(self):
+        with mock.patch.object(self.m, "_list_bt_sites", return_value=[{"name": "x", "has_vhost": False}]), \
+             mock.patch.object(self.m, "_call_daemon") as cd:
+            r = self.inst.enable_all_sites({"mode": "block"})
+            self.assertFalse(r["status"])
+            cd.assert_not_called()
+
+    def test_enable_all_sites_does_not_mark_prompt_done_on_blocker_failure(self):
+        with mock.patch.object(self.m, "_list_bt_sites", return_value=[{"name": "a.com", "has_vhost": True}]), \
+             mock.patch.object(self.m, "_call_daemon", return_value={"ok": False, "error": "冲突检测发现阻断项"}):
+            self.inst.accept_agreement({})
+            r = self.inst.enable_all_sites({"mode": "block"})
+            self.assertFalse(r["status"])
+            self.assertFalse(self.inst.get_agreement({})["site_prompt_done"])
 
 
 if __name__ == "__main__":
