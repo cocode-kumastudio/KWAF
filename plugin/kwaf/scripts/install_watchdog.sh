@@ -26,6 +26,9 @@ case "$ACTION" in
 
         # 强化主服务自动拉起与防 OOM 优先级（daemon-reload 后即生效，不重启业务）
         if [ -f /etc/systemd/system/kwafd.service ]; then
+            if ! grep -q '^StartLimitIntervalSec=' /etc/systemd/system/kwafd.service; then
+                sed -i '/^After=/a StartLimitIntervalSec=60\nStartLimitBurst=15' /etc/systemd/system/kwafd.service
+            fi
             sed -i 's/^Restart=.*/Restart=always/' /etc/systemd/system/kwafd.service
             if grep -q '^RestartSec=' /etc/systemd/system/kwafd.service; then
                 sed -i 's/^RestartSec=.*/RestartSec=2/' /etc/systemd/system/kwafd.service
