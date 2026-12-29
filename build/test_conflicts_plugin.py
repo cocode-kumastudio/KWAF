@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """kwaf_main.py 冲突接口与卸载恢复顺序单元测试（全部 mock 网络/子进程，不触碰真实系统）。"""
 import importlib.util
+import json
 import os
 import tempfile
 import sys
@@ -214,6 +215,119 @@ class OnboardingPluginTests(unittest.TestCase):
             r = self.inst.enable_all_sites({"mode": "block"})
             self.assertFalse(r["status"])
             self.assertFalse(self.inst.get_agreement({})["site_prompt_done"])
+
+
+
+class AdvancedPluginTests(unittest.TestCase):
+    def setUp(self):
+        self.m = load_plugin()
+        self.inst = self.m.kwaf_main()
+
+    def _fake_cfg_daemon(self, existing_adv=None, calls=None):
+        base_adv = {
+            "license_key": "existing-license-key-123",
+            "cluster_token": "existing-cluster-token",
+            "upload_scan_enabled": False,
+            "cluster_peers": [{"name": "n1", "url": "http://10.0.0.2:18888", "token": "peersecret", "enable": True}],
+        }
+        if existing_adv:
+            base_adv.update(existing_adv)
+        calls = calls if calls is not None else []
+
+        def fake(path, method="GET", payload=None, timeout=30):
+            calls.append((path, method, payload))
+            if path == "/api/config" and method == "GET":
+                return {"sites": {}, "advanced": dict(base_adv)}
+            if path == "/api/config" and method == "POST":
+                base_adv.update(payload.get("advanced", {}))
+                return {"ok": True, "msg": "saved"}
+            return {"ok": True, "msg": "ok"}
+
+        return fake, calls
+
+    def test_get_advanced_config_masks_secrets(self):
+        fake, _ = self._fake_cfg_daemon()
+        with mock.patch.object(self.m, "_call_daemon", side_effect=fake):
+            r = self.inst.get_advanced_config({})
+        self.assertTrue(r["status"], r)
+        adv = r["advanced"]
+        self.assertNotIn("license_key", adv)
+        self.assertNotIn("cluster_token", adv)
+        self.assertTrue(adv["license_key_set"])
+        self.assertTrue(adv["cluster_token_set"])
+        self.assertNotIn("token", adv["cluster_peers"][0])
+        self.assertTrue(adv["cluster_peers"][0]["has_token"])
+
+    def test_save_advanced_config_merges_and_preserves_blank_secret(self):
+        fake, calls = self._fake_cfg_daemon()
+        with mock.patch.object(self.m, "_call_daemon", side_effect=fake):
+            r = self.inst.save_advanced_config({"payload": json.dumps({
+                "upload_scan_enabled": "true",
+                "license_key": "",
+                "bot_guard_difficulty": "5",
+            })})
+        self.assertTrue(r["status"], r)
+        posts = [c for c in calls if c[0] == "/api/config" and c[1] == "POST"]
+        self.assertEqual(len(posts), 1)
+        sent_adv = posts[0][2]["advanced"]
+        self.assertTrue(sent_adv["upload_scan_enabled"])
+        self.assertEqual(sent_adv["bot_guard_difficulty"], 5)
+        self.assertEqual(sent_adv["license_key"], "existing-license-key-123")
+        self.assertEqual(sent_adv["cluster_token"], "existing-cluster-token")
+        self.assertFalse(any(c[0] == "/api/packs/reload" for c in calls))
+
+    def test_save_advanced_config_license_change_triggers_pack_reload(self):
+        fake, calls = self._fake_cfg_daemon()
+        with mock.patch.object(self.m, "_call_daemon", side_effect=fake):
+            r = self.inst.save_advanced_config({"payload": json.dumps({"license_key": "new-license-key-9876"})})
+        self.assertTrue(r["status"], r)
+        self.assertTrue(any(c[0] == "/api/packs/reload" and c[1] == "POST" for c in calls))
+
+    def test_save_advanced_config_rejects_unknown_and_out_of_range(self):
+        with mock.patch.object(self.m, "_call_daemon") as cd:
+            r1 = self.inst.save_advanced_config({"payload": json.dumps({"proxy_enabled": False})})
+            self.assertFalse(r1["status"])
+            r2 = self.inst.save_advanced_config({"payload": json.dumps({"bot_guard_difficulty": 99})})
+            self.assertFalse(r2["status"])
+            cd.assert_not_called()
+
+    def test_rollback_snapshot_validation_and_forward(self):
+        with mock.patch.object(self.m, "_call_daemon", return_value={"ok": True}) as cd:
+            self.assertFalse(self.inst.rollback_snapshot({"id": "../../etc"})["status"])
+            cd.assert_not_called()
+            r = self.inst.rollback_snapshot({"id": "20261229-120000-abc123"})
+            self.assertTrue(r["status"])
+            self.assertEqual(cd.call_args[0][:3], ("/api/rollout/rollback", "POST", {"id": "20261229-120000-abc123"}))
+
+    def test_factory_patch_deploy_promote_and_generate_validation(self):
+        with mock.patch.object(self.m, "_call_daemon", return_value={"ok": True}) as cd:
+            self.assertFalse(self.inst.deploy_factory_patch({"rule": "SecRule A", "mode": "bad"})["status"])
+            self.assertFalse(self.inst.generate_factory_patch({})["status"])
+            cd.assert_not_called()
+            r = self.inst.deploy_factory_patch({"rule": "SecRule ARGS", "mode": "shadow", "name": "p1"})
+            self.assertTrue(r["status"])
+            self.assertEqual(cd.call_args[0][0], "/api/patch_factory/deploy")
+            self.assertEqual(cd.call_args[0][2]["mode"], "shadow")
+            r2 = self.inst.promote_factory_patch({"id": "7", "block": "true"})
+            self.assertTrue(r2["status"])
+            self.assertEqual(cd.call_args[0][2], {"id": 7, "block": True})
+
+    def test_rule_pack_import_sanitizes_name_and_delete_suffix(self):
+        with mock.patch.object(self.m, "_call_daemon", return_value={"ok": True}) as cd:
+            r = self.inst.import_rule_pack({"filename": "../../evil.kwafpack", "data_base64": "S1dQSzE="})
+            self.assertTrue(r["status"])
+            self.assertEqual(cd.call_args[0][2]["filename"], "evil.kwafpack")
+            self.assertFalse(self.inst.delete_rule_pack({"filename": "evil.exe"})["status"])
+
+    def test_cluster_broadcast_and_settings_validation(self):
+        with mock.patch.object(self.m, "_call_daemon", return_value={"ok": True}) as cd:
+            self.assertFalse(self.inst.broadcast_cluster({"type": "ban", "ip": "bad ip"})["status"])
+            self.assertFalse(self.inst.save_cluster_settings({"listen": "bad listen", "enabled": "1"})["status"])
+            cd.assert_not_called()
+            r = self.inst.broadcast_cluster({"type": "ban", "ip": "203.0.113.9", "sec": "600"})
+            self.assertTrue(r["status"])
+            self.assertEqual(cd.call_args[0][0], "/api/cluster/broadcast")
+            self.assertEqual(cd.call_args[0][2]["sec"], 600)
 
 
 if __name__ == "__main__":

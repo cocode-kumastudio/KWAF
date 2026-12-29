@@ -56,9 +56,21 @@ func mergeConfigJSON(base *Config, patch []byte) (*Config, error) {
 }
 
 func (a *App) applyNewConfig(next *Config) (map[string]interface{}, error) {
+	return a.applyNewConfigWithRollout(next, "配置热更新")
+}
+
+func (a *App) applyNewConfigWithRollout(next *Config, reason string) (map[string]interface{}, error) {
 	a.applyMu.Lock()
 	defer a.applyMu.Unlock()
+	adv := a.getAdv()
+	if adv != nil && adv.rollout != nil {
+		adv.rollout.beforeApply(a, next, reason)
+	}
+	return a.applyConfigCore(next)
+}
 
+// applyConfigCore 执行配置切换核心流程；调用方须已持有 applyMu 或确认不会并发冲突（回滚路径使用）
+func (a *App) applyConfigCore(next *Config) (map[string]interface{}, error) {
 	if err := next.Normalize(); err != nil {
 		return nil, err
 	}
@@ -120,6 +132,9 @@ func (a *App) applyNewConfig(next *Config) (map[string]interface{}, error) {
 
 	if err := saveJSONAtomic(DefaultConfigPath, next, 0600); err != nil {
 		log.Printf("[kwafd] 保存配置文件失败（内存已生效）: %v", err)
+	}
+	if adv := a.getAdv(); adv != nil {
+		adv.cluster.ApplyConfig(next)
 	}
 
 	res := map[string]interface{}{"ok": true, "msg": "配置已热生效"}
@@ -725,6 +740,76 @@ func (a *App) handleAdmin(w http.ResponseWriter, r *http.Request) {
 			code = 400
 		}
 		jsonResponse(w, code, res)
+		return
+	}
+
+	// v0.6.0 高级安全与商业模块管理路由
+	if strings.HasPrefix(path, "/api/rollout/") {
+		a.handleRolloutAdmin(w, r)
+		return
+	}
+	if strings.HasPrefix(path, "/api/patch_factory/") {
+		a.handlePatchFactoryAdmin(w, r)
+		return
+	}
+	if strings.HasPrefix(path, "/api/cluster/") {
+		a.handleClusterAdmin(w, r)
+		return
+	}
+	if strings.HasPrefix(path, "/api/license") || strings.HasPrefix(path, "/api/packs/") {
+		a.handleLicensePackAdmin(w, r)
+		return
+	}
+	if path == "/api/ssl/precheck" && r.Method == "GET" {
+		jsonResponse(w, 200, map[string]interface{}{"ok": true, "precheck": a.sslPrecheck()})
+		return
+	}
+	if path == "/api/param_profile/status" && r.Method == "GET" {
+		st := a.getAdv().prof.StatsSummary(a.getConfig().Advanced.ParamProfileMinSamples)
+		st["config"] = map[string]interface{}{
+			"enabled": a.getConfig().Advanced.ParamProfileEnabled,
+			"block":   a.getConfig().Advanced.ParamProfileBlock,
+		}
+		jsonResponse(w, 200, map[string]interface{}{"ok": true, "profile": st})
+		return
+	}
+	if path == "/api/param_profile/reset" && r.Method == "POST" {
+		a.getAdv().prof.Reset()
+		jsonResponse(w, 200, map[string]interface{}{"ok": true, "msg": "参数画像已清空重学"})
+		return
+	}
+	if path == "/api/cf/status" && r.Method == "GET" {
+		st := a.getAdv().cfip.Status()
+		st["cf_only_edge"] = a.getConfig().Advanced.CFOnlyEdge
+		st["cf_auto_sync"] = a.getConfig().Advanced.CFAutoSync
+		jsonResponse(w, 200, map[string]interface{}{"ok": true, "cf": st})
+		return
+	}
+	if path == "/api/cf/sync" && r.Method == "POST" {
+		err := a.getAdv().cfip.Sync()
+		if err != nil {
+			jsonResponse(w, 200, map[string]interface{}{"ok": false, "error": err.Error()})
+			return
+		}
+		jsonResponse(w, 200, map[string]interface{}{"ok": true, "msg": "Cloudflare 官方 IP 段同步成功", "cf": a.getAdv().cfip.Status()})
+		return
+	}
+	if path == "/api/fingerprints" && r.Method == "GET" {
+		q := r.URL.Query().Get("ip")
+		if strings.TrimSpace(q) == "" {
+			items := a.getAdv().fps.Recent(50)
+			if items == nil {
+				items = []*clientTLSFP{}
+			}
+			jsonResponse(w, 200, map[string]interface{}{"ok": true, "items": items})
+			return
+		}
+		fp := a.getAdv().fps.Query(q)
+		if fp == nil {
+			jsonResponse(w, 200, map[string]interface{}{"ok": false, "error": "未找到该来源 IP 的指纹记录（请先通过 HTTPS 访问一次站点，或确认记录未超过 10 分钟过期）"})
+			return
+		}
+		jsonResponse(w, 200, map[string]interface{}{"ok": true, "fingerprint": fp})
 		return
 	}
 

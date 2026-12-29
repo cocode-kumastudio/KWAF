@@ -282,53 +282,53 @@ func (bt *BruteTracker) Cleanup() {
 }
 
 type SecurityEvent struct {
-	ID        int64    `json:"id"`
-	Time      string   `json:"time"`
-	Unix      int64    `json:"unix"`
-	IP        string   `json:"ip"`
-	Host      string   `json:"host"`
-	Method    string   `json:"method"`
-	URI       string   `json:"uri"`
-	Category  string   `json:"category"`
-	Action    string   `json:"action"`
-	Mode      string   `json:"mode"`
-	RuleID    int      `json:"rule_id"`
-	RuleMsg   string   `json:"rule_msg"`
-	RuleMsgCN string   `json:"rule_msg_cn,omitempty"`
-	RuleIDs   []int    `json:"rule_ids"`
-	UserAgent string   `json:"user_agent"`
-	Detail    string   `json:"detail,omitempty"`
-	LocLabel  string   `json:"loc_label,omitempty"`
-	Country   string   `json:"country,omitempty"`
-	CountryCode string `json:"country_code,omitempty"`
-	Lat       float64  `json:"lat,omitempty"`
-	Lon       float64  `json:"lon,omitempty"`
+	ID          int64   `json:"id"`
+	Time        string  `json:"time"`
+	Unix        int64   `json:"unix"`
+	IP          string  `json:"ip"`
+	Host        string  `json:"host"`
+	Method      string  `json:"method"`
+	URI         string  `json:"uri"`
+	Category    string  `json:"category"`
+	Action      string  `json:"action"`
+	Mode        string  `json:"mode"`
+	RuleID      int     `json:"rule_id"`
+	RuleMsg     string  `json:"rule_msg"`
+	RuleMsgCN   string  `json:"rule_msg_cn,omitempty"`
+	RuleIDs     []int   `json:"rule_ids"`
+	UserAgent   string  `json:"user_agent"`
+	Detail      string  `json:"detail,omitempty"`
+	LocLabel    string  `json:"loc_label,omitempty"`
+	Country     string  `json:"country,omitempty"`
+	CountryCode string  `json:"country_code,omitempty"`
+	Lat         float64 `json:"lat,omitempty"`
+	Lon         float64 `json:"lon,omitempty"`
 }
 
 type StatsSnapshot struct {
-	TotalReq   int64            `json:"total_req"`
-	Allowed    int64            `json:"allowed"`
-	Observed   int64            `json:"observed"`
-	Blocked    int64            `json:"blocked"`
-	Rate429    int64            `json:"rate_429"`
-	Bans       int64            `json:"bans"`
-	BruteBans  int64            `json:"brute_bans"`
-	TopIPs     map[string]int   `json:"top_ips"`
-	TopRules   map[int]int      `json:"top_rules"`
-	TopRegions map[string]int   `json:"top_regions,omitempty"`
-	TopURIs    map[string]int   `json:"top_uris,omitempty"`
-	TopHosts   map[string]int   `json:"top_hosts,omitempty"`
-	Hourly     map[string]int   `json:"hourly"`
+	TotalReq   int64          `json:"total_req"`
+	Allowed    int64          `json:"allowed"`
+	Observed   int64          `json:"observed"`
+	Blocked    int64          `json:"blocked"`
+	Rate429    int64          `json:"rate_429"`
+	Bans       int64          `json:"bans"`
+	BruteBans  int64          `json:"brute_bans"`
+	TopIPs     map[string]int `json:"top_ips"`
+	TopRules   map[int]int    `json:"top_rules"`
+	TopRegions map[string]int `json:"top_regions,omitempty"`
+	TopURIs    map[string]int `json:"top_uris,omitempty"`
+	TopHosts   map[string]int `json:"top_hosts,omitempty"`
+	Hourly     map[string]int `json:"hourly"`
 }
 
 type EventLog struct {
-	mu       sync.Mutex
-	ring     []SecurityEvent
-	head     int
-	count    int
-	cap      int
-	nextID   int64
-	st       StatsSnapshot
+	mu        sync.Mutex
+	ring      []SecurityEvent
+	head      int
+	count     int
+	cap       int
+	nextID    int64
+	st        StatsSnapshot
 	path      string
 	statPath  string
 	geo       *GeoLocator
@@ -337,10 +337,10 @@ type EventLog struct {
 	doneCh    chan struct{}
 	closeOnce sync.Once
 
-	secCur   int64
-	secReq   [120]int64
-	secBlk   [120]int64
-	secObs   [120]int64
+	secCur int64
+	secReq [120]int64
+	secBlk [120]int64
+	secObs [120]int64
 }
 
 const eventCap = 5000
@@ -622,7 +622,7 @@ func (el *EventLog) fillGeoLocked(ev *SecurityEvent) {
 
 func isSecurityDimEvent(cat string) bool {
 	switch cat {
-	case "web", "cc", "brute", "scanner", "geo", "autoban":
+	case "web", "cc", "brute", "scanner", "geo", "autoban", "honeypot", "honey_cred", "botguard", "upload", "param_profile", "resp_guard":
 		return true
 	}
 	return false
@@ -975,13 +975,13 @@ func (el *EventLog) Snapshot() map[string]interface{} {
 		})
 	}
 	return map[string]interface{}{
-		"total_req": el.st.TotalReq,
-		"allowed":   el.st.Allowed,
-		"observed":  el.st.Observed,
-		"blocked":   el.st.Blocked,
-		"rate_429":  el.st.Rate429,
-		"bans":      el.st.Bans,
-		"brute_bans": el.st.BruteBans,
+		"total_req":   el.st.TotalReq,
+		"allowed":     el.st.Allowed,
+		"observed":    el.st.Observed,
+		"blocked":     el.st.Blocked,
+		"rate_429":    el.st.Rate429,
+		"bans":        el.st.Bans,
+		"brute_bans":  el.st.BruteBans,
 		"top_ips":     ips,
 		"all_ips":     allIPs,
 		"top_rules":   rules,

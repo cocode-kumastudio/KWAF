@@ -36,6 +36,9 @@ type App struct {
 	conflicts     *ConflictManager
 	conflictsOnce sync.Once
 
+	advOnce sync.Once
+	adv     *AdvancedModules
+
 	startTime time.Time
 }
 
@@ -54,6 +57,10 @@ func main() {
 			fmt.Println("kwafd version " + KWAFDVersion)
 			return
 		}
+	}
+
+	if handled, code := RunPackCLI(os.Args[1:]); handled {
+		os.Exit(code)
 	}
 
 	if runConflictMaintenanceCLI(os.Args[1:]) {
@@ -89,6 +96,9 @@ func main() {
 		startTime: time.Now(),
 	}
 	a.proxy = NewProxyManager(a)
+	setClusterOwnerApp(a)
+	adv := a.getAdv()
+	adv.cluster.ApplyConfig(cfg)
 
 	prefixes, err := compilePrefixes(cfg.Whitelist)
 	if err != nil {
@@ -111,6 +121,11 @@ func main() {
 		}
 		cfg.VirtualPatches = fallback
 	}
+	if np, nr, perr := a.reloadLicensedPacks(); perr != nil {
+		log.Printf("[kwafd] 启动加载商业规则包告警: %v", perr)
+	} else if np > 0 {
+		log.Printf("[kwafd] 已内存加载 %d 个加密规则包（共 %d 条规则，未写入明文磁盘）", np, nr)
+	}
 
 	if cfg.ProxyEnabled && cfg.NginxManaged {
 		if _, err := a.nginx.Reconcile(cfg); err != nil {
@@ -124,13 +139,19 @@ func main() {
 		log.Fatalf("[kwafd] 启动管理接口失败: %v", err)
 	}
 
+	go a.clusterSyncLoop()
 	go func() {
 		ticker := time.NewTicker(10 * time.Second)
 		defer ticker.Stop()
 		certTicker := time.NewTicker(60 * time.Second)
 		defer certTicker.Stop()
+		rolloutFastTicker := time.NewTicker(3 * time.Second)
+		defer rolloutFastTicker.Stop()
+		lastCFSync := time.Now()
 		for {
 			select {
+			case <-rolloutFastTicker.C:
+				adv.rollout.tick(a)
 			case <-ticker.C:
 				cfgNow := a.getConfig()
 				if cfgNow.ProxyEnabled && cfgNow.NginxManaged {
@@ -143,6 +164,12 @@ func main() {
 				a.brute.Cleanup()
 				a.abTrack.Cleanup()
 				a.events.SaveStats()
+				adv.prof.SaveIfDirty()
+				adv.fps.Cleanup()
+				if cfgNow.Advanced.CFAutoSync && time.Since(lastCFSync) >= 24*time.Hour {
+					lastCFSync = time.Now()
+					go func() { _ = adv.cfip.Sync() }()
+				}
 			case <-certTicker.C:
 				cfgNow := a.getConfig()
 				if cfgNow.ProxyEnabled {
@@ -174,6 +201,8 @@ func main() {
 			log.Printf("[kwafd] 退出恢复 Nginx 警告: %v", err)
 		}
 	}
+	adv.prof.SaveIfDirty()
+	adv.cluster.ApplyConfig(&Config{Advanced: AdvancedConfig{ClusterEnabled: false}})
 	a.events.Close()
 	a.proxy.ShutdownAll()
 	_ = os.Remove(SocketPath)

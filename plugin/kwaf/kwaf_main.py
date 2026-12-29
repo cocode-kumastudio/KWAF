@@ -292,9 +292,9 @@ class kwaf_main(object):
             html = f.read()
         try:
             with open(os.path.join(PLUGIN_DIR, "info.json"), "r", encoding="utf-8") as f:
-                version = json.load(f).get("versions", "0.5.2")
+                version = json.load(f).get("versions", "0.6.0")
         except Exception:
-            version = "0.5.2"
+            version = "0.6.0"
         theme_json = json.dumps(_read_bt_theme(), ensure_ascii=False).replace("</", "<\\/")
         html = html.replace("__KWAF_CSRF__", token).replace("__KWAF_THEME_JSON__", theme_json)
         html = html.replace("__KWAF_VERSION__", version)
@@ -831,3 +831,276 @@ rm -f /tmp/kwaf_uninstall_clean.sh
             if not h.get("ok"):
                 return {"status": False, "msg": "服务已重启，但健康检查尚未就绪：%s" % h.get("error", "")}
         return {"status": True, "msg": "KWAF 服务 %s 成功" % {"start": "启动", "stop": "停止", "restart": "重启"}[action]}
+
+    # ==================== v0.6.0 高级安全与商业模块接口 ====================
+
+    _ADV_ALLOWED_KEYS = {
+        "rollout_disabled", "rollout_monitor_sec", "rollout_error_rate_pct", "rollout_canary_percent",
+        "upload_scan_enabled", "upload_scan_block",
+        "response_guard_enabled", "response_guard_block",
+        "param_profile_enabled", "param_profile_block", "param_profile_min_samples",
+        "param_profile_warmup_sec", "param_profile_strict_new_params",
+        "honeypot_enabled", "honeypot_ban_sec", "honeypot_tarpit",
+        "bot_guard_enabled", "bot_guard_mode", "bot_guard_difficulty",
+        "bot_guard_block_bad_tls", "bot_guard_cc_threshold",
+        "cf_only_edge", "cf_auto_sync",
+        "cluster_enabled", "cluster_listen", "cluster_token", "cluster_node_name",
+        "cluster_sync_sec", "cluster_peers",
+        "license_key", "pack_vendor_pubkey",
+    }
+    _ADV_BOOL_KEYS = {
+        "rollout_disabled", "upload_scan_enabled", "upload_scan_block",
+        "response_guard_enabled", "response_guard_block",
+        "param_profile_enabled", "param_profile_block", "param_profile_strict_new_params",
+        "honeypot_enabled", "honeypot_tarpit", "bot_guard_enabled",
+        "bot_guard_block_bad_tls", "cf_only_edge", "cf_auto_sync",
+        "cluster_enabled",
+    }
+    _ADV_INT_KEYS = {
+        "rollout_monitor_sec": (10, 3600),
+        "rollout_canary_percent": (1, 100),
+        "param_profile_min_samples": (10, 1000000),
+        "param_profile_warmup_sec": (0, 86400 * 30),
+        "honeypot_ban_sec": (60, 86400 * 30),
+        "bot_guard_difficulty": (2, 6),
+        "bot_guard_cc_threshold": (5, 100),
+        "cluster_sync_sec": (10, 86400),
+    }
+
+    def _read_advanced_cfg(self):
+        cfg = _call_daemon("/api/config", "GET")
+        if not isinstance(cfg, dict) or cfg.get("error") or "sites" not in cfg:
+            return None
+        adv = cfg.get("advanced")
+        return dict(adv) if isinstance(adv, dict) else {}
+
+    def get_advanced_config(self, get=None):
+        adv = self._read_advanced_cfg()
+        if adv is None:
+            return {"status": False, "msg": "读取高级配置失败（KWAF 核心服务未运行或版本过旧）"}
+        # 不在前端明文展示密钥与令牌内容，仅告知是否已设置
+        pub = dict(adv)
+        pub["license_key_set"] = bool(adv.get("license_key"))
+        pub["cluster_token_set"] = bool(adv.get("cluster_token"))
+        pub["pack_vendor_pubkey_set"] = bool(adv.get("pack_vendor_pubkey"))
+        pub_peers = []
+        for p in (adv.get("cluster_peers") or []):
+            if isinstance(p, dict):
+                item = {k: v for k, v in p.items() if k != "token"}
+                item["has_token"] = bool(p.get("token"))
+                pub_peers.append(item)
+        pub["cluster_peers"] = pub_peers
+        pub.pop("license_key", None)
+        pub.pop("cluster_token", None)
+        return {"status": True, "msg": "查询成功", "advanced": pub}
+
+    def save_advanced_config(self, get=None):
+        raw = str(_get(get, "payload", "")).strip()
+        if not raw:
+            return {"status": False, "msg": "缺少配置内容"}
+        try:
+            patch = json.loads(raw)
+        except Exception as e:
+            return {"status": False, "msg": "配置 JSON 解析失败：" + str(e)}
+        if not isinstance(patch, dict) or not patch:
+            return {"status": False, "msg": "没有可保存的配置项"}
+        unknown = [k for k in patch if k not in self._ADV_ALLOWED_KEYS]
+        if unknown:
+            return {"status": False, "msg": "包含不允许修改的高级配置字段：" + ",".join(unknown[:5])}
+        clean = {}
+        for k, v in patch.items():
+            if k in self._ADV_BOOL_KEYS:
+                clean[k] = _to_bool(v)
+            elif k in self._ADV_INT_KEYS:
+                lo, hi = self._ADV_INT_KEYS[k]
+                n = _to_int(v, lo)
+                if n < lo or n > hi:
+                    return {"status": False, "msg": "字段 %s 超出允许范围（%d-%d）" % (k, lo, hi)}
+                clean[k] = n
+            elif k == "rollout_error_rate_pct":
+                try:
+                    fv = float(v)
+                except Exception:
+                    return {"status": False, "msg": "回滚 5xx 阈值必须为数字"}
+                if fv < 1 or fv > 100:
+                    return {"status": False, "msg": "回滚 5xx 阈值需在 1-100 之间"}
+                clean[k] = fv
+            elif k in ("license_key", "cluster_token"):
+                sv = str(v).strip()
+                if sv:
+                    if len(sv) < 8 and k == "license_key":
+                        return {"status": False, "msg": "License Key 长度至少 8 位（留空表示不修改原密钥）"}
+                    clean[k] = sv
+            else:
+                clean[k] = str(v).strip() if k != "cluster_peers" else v
+        if clean.get("bot_guard_mode") not in (None, "challenge", "observe"):
+            return {"status": False, "msg": "bot_guard_mode 仅支持 challenge 或 observe"}
+
+        merged = self._read_advanced_cfg()
+        if merged is None:
+            return {"status": False, "msg": "读取现有高级配置失败，未执行保存"}
+        merged.update(clean)
+        key_changed = bool(clean.get("license_key") or clean.get("pack_vendor_pubkey"))
+        res = _call_daemon("/api/config", "POST", {"advanced": merged}, timeout=60)
+        wrapped = _wrap(res, "高级防护策略已保存并热生效")
+        if wrapped["status"] and key_changed:
+            pr = _call_daemon("/api/packs/reload", "POST", {}, timeout=60)
+            wrapped["pack_reload"] = _wrap(pr, "商业规则包已按新密钥重新加载")
+        return wrapped
+
+    def get_rollout_status(self, get=None):
+        return _wrap(_call_daemon("/api/rollout/status", "GET", timeout=15))
+
+    def ack_rollout(self, get=None):
+        return _wrap(_call_daemon("/api/rollout/ack", "POST", {}, timeout=15), "已确认变更稳定")
+
+    def rollback_snapshot(self, get=None):
+        sid = str(_get(get, "id", "")).strip()
+        if not sid or len(sid) > 80 or not re.fullmatch(r"[a-zA-Z0-9._-]+", sid):
+            return {"status": False, "msg": "快照 ID 不合法"}
+        res = _call_daemon("/api/rollout/rollback", "POST", {"id": sid}, timeout=120)
+        return _wrap(res, "已回滚到指定快照")
+
+    def get_patch_samples(self, get=None):
+        return _wrap(_call_daemon("/api/patch_factory/samples", "GET", timeout=15))
+
+    def generate_factory_patch(self, get=None):
+        payload = {}
+        si = str(_get(get, "sample_index", "")).strip()
+        if si != "":
+            idx = _to_int(si, -1)
+            if idx < 0 or idx > 99999:
+                return {"status": False, "msg": "样本索引不合法"}
+            payload["sample_index"] = idx
+        for k in ("uri", "method", "host", "body", "custom_pattern"):
+            v = str(_get(get, k, "") or "")
+            if len(v) > 16384:
+                return {"status": False, "msg": "字段 %s 内容过长" % k}
+            if v:
+                payload[k] = v
+        if "sample_index" not in payload and not payload.get("uri"):
+            return {"status": False, "msg": "请选择历史攻击样本或填写攻击 URI"}
+        return _wrap(_call_daemon("/api/patch_factory/generate", "POST", payload, timeout=90), "候选补丁已生成并通过自检")
+
+    def deploy_factory_patch(self, get=None):
+        rule = str(_get(get, "rule", "")).strip()
+        if not rule or len(rule) > 16384:
+            return {"status": False, "msg": "规则内容为空或过长"}
+        mode = str(_get(get, "mode", "shadow")).strip()
+        if mode not in ("shadow", "block"):
+            return {"status": False, "msg": "部署模式仅支持 shadow（影子观察）或 block（正式拦截）"}
+        severity = str(_get(get, "severity", "high")).strip()
+        if severity not in ("low", "medium", "high", "critical"):
+            severity = "high"
+        payload = {
+            "name": str(_get(get, "name", "")).strip()[:120],
+            "rule": rule, "mode": mode, "severity": severity,
+        }
+        return _wrap(_call_daemon("/api/patch_factory/deploy", "POST", payload, timeout=90), "虚拟补丁已下发并热生效")
+
+    def promote_factory_patch(self, get=None):
+        pid = _to_int(_get(get, "id", 0), 0)
+        if pid <= 0:
+            return {"status": False, "msg": "补丁 ID 不合法"}
+        block = _to_bool(_get(get, "block", True))
+        return _wrap(_call_daemon("/api/patch_factory/promote", "POST", {"id": pid, "block": block}, timeout=90), "补丁模式已切换")
+
+    def get_cluster_status(self, get=None):
+        return _wrap(_call_daemon("/api/cluster/status", "GET", timeout=15))
+
+    def save_cluster_settings(self, get=None):
+        enabled = _to_bool(_get(get, "enabled", False))
+        listen = str(_get(get, "listen", "")).strip()
+        token = str(_get(get, "token", "")).strip()
+        node_name = str(_get(get, "node_name", "")).strip()
+        if listen and not re.fullmatch(r"[a-zA-Z0-9.:\-\[\]]+:[0-9]{2,5}", listen):
+            return {"status": False, "msg": "监听地址格式应为 host:port"}
+        payload = {"enabled": enabled, "listen": listen, "token": token, "node_name": node_name}
+        return _wrap(_call_daemon("/api/cluster/settings", "POST", payload, timeout=60), "集群设置已保存")
+
+    def save_cluster_peer(self, get=None):
+        action = str(_get(get, "action", "add")).strip()
+        if action not in ("add", "delete"):
+            return {"status": False, "msg": "节点操作仅支持 add 或 delete"}
+        url = str(_get(get, "url", "")).strip().rstrip("/")
+        if not url or not re.match(r"^https?://[a-zA-Z0-9.:\-\[\]]+", url):
+            return {"status": False, "msg": "节点地址需为合法的 http(s):// 地址"}
+        if action == "delete":
+            payload = {"action": "delete", "url": url}
+        else:
+            peer = {
+                "name": str(_get(get, "name", "")).strip()[:80] or url,
+                "url": url,
+                "token": str(_get(get, "token", "")).strip(),
+                "enable": _to_bool(_get(get, "enable", True)),
+            }
+            payload = {"action": "add", "peer": peer}
+        return _wrap(_call_daemon("/api/cluster/peers", "POST", payload, timeout=60), "节点列表已更新")
+
+    def ping_cluster_peer(self, get=None):
+        url = str(_get(get, "url", "")).strip()
+        token = str(_get(get, "token", "")).strip()
+        if not url:
+            return {"status": False, "msg": "缺少节点地址"}
+        return _wrap(_call_daemon("/api/cluster/ping", "POST", {"url": url, "token": token}, timeout=20))
+
+    def sync_cluster(self, get=None):
+        return _wrap(_call_daemon("/api/cluster/sync", "POST", {}, timeout=90), "集群封禁同步完成")
+
+    def broadcast_cluster(self, get=None):
+        btype = str(_get(get, "type", "")).strip()
+        if btype not in ("ban", "unban", "patch"):
+            return {"status": False, "msg": "广播类型仅支持 ban / unban / patch"}
+        payload = {
+            "type": btype,
+            "ip": str(_get(get, "ip", "")).strip(),
+            "sec": _to_int(_get(get, "sec", 3600), 3600),
+            "reason": str(_get(get, "reason", "")).strip()[:200],
+            "name": str(_get(get, "name", "")).strip()[:120],
+            "rule": str(_get(get, "rule", "")).strip()[:8192],
+        }
+        if btype in ("ban", "unban") and not re.fullmatch(r"[0-9a-fA-F:.]{3,45}", payload["ip"]):
+            return {"status": False, "msg": "封禁/解封广播需填写合法 IP 地址"}
+        if btype == "patch" and not payload["rule"]:
+            return {"status": False, "msg": "下发规则广播需填写规则内容"}
+        return _wrap(_call_daemon("/api/cluster/broadcast", "POST", payload, timeout=90), "集群广播指令已下发")
+
+    def get_license_status(self, get=None):
+        return _wrap(_call_daemon("/api/license/status", "GET", timeout=20))
+
+    def import_rule_pack(self, get=None):
+        filename = os.path.basename(str(_get(get, "filename", "pack.kwafpack")).strip()) or "pack.kwafpack"
+        data_b64 = str(_get(get, "data_base64", "")).strip()
+        if not data_b64 or len(data_b64) > 46 * 1024 * 1024:
+            return {"status": False, "msg": "规则包数据为空或超过 32MB 上限"}
+        return _wrap(_call_daemon("/api/packs/import", "POST", {"filename": filename, "data_base64": data_b64}, timeout=120), "规则包导入成功")
+
+    def delete_rule_pack(self, get=None):
+        filename = os.path.basename(str(_get(get, "filename", "")).strip())
+        if not filename or not filename.endswith(".kwafpack"):
+            return {"status": False, "msg": "规则包文件名不合法"}
+        return _wrap(_call_daemon("/api/packs/delete", "POST", {"filename": filename}, timeout=60), "规则包已移除")
+
+    def reload_rule_packs(self, get=None):
+        return _wrap(_call_daemon("/api/packs/reload", "POST", {}, timeout=60), "商业规则包已重新加载")
+
+    def get_ssl_precheck(self, get=None):
+        return _wrap(_call_daemon("/api/ssl/precheck", "GET", timeout=30))
+
+    def get_param_profile_status(self, get=None):
+        return _wrap(_call_daemon("/api/param_profile/status", "GET", timeout=15))
+
+    def reset_param_profile(self, get=None):
+        return _wrap(_call_daemon("/api/param_profile/reset", "POST", {}, timeout=30), "参数画像已重置")
+
+    def get_cf_status(self, get=None):
+        return _wrap(_call_daemon("/api/cf/status", "GET", timeout=15))
+
+    def sync_cf_ips(self, get=None):
+        return _wrap(_call_daemon("/api/cf/sync", "POST", {}, timeout=60), "Cloudflare 官方 IP 段已同步")
+
+    def get_fingerprints(self, get=None):
+        ip = str(_get(get, "ip", "")).strip()[:64]
+        import urllib.parse
+        qs = ("?ip=" + urllib.parse.quote(ip)) if ip else ""
+        return _wrap(_call_daemon("/api/fingerprints" + qs, "GET", timeout=15))

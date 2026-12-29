@@ -44,10 +44,10 @@ func (r *InspectResult) Close() {
 }
 
 type EngineManager struct {
-	box    atomic.Pointer[wafBox]
-	mu     sync.Mutex
-	lastMu sync.RWMutex
-	lastOK bool
+	box     atomic.Pointer[wafBox]
+	mu      sync.Mutex
+	lastMu  sync.RWMutex
+	lastOK  bool
 	lastErr string
 }
 
@@ -135,6 +135,17 @@ func buildWAFBox(cfg *Config, candidatePatch *VirtualPatch) (*wafBox, error) {
 		sb.WriteString("\n# KWAF virtual patch: " + sanitizeComment(p.Name+" "+p.CVE) + "\n")
 		sb.WriteString(normalizeRuleForAction(p.Rule, p.Action) + "\n")
 	}
+	if pv := packPatchStore.Load(); pv != nil {
+		if packRules, ok := pv.([]VirtualPatch); ok {
+			for _, p := range packRules {
+				if !p.Enabled || strings.TrimSpace(p.Rule) == "" {
+					continue
+				}
+				sb.WriteString("\n# KWAF licensed pack patch: " + sanitizeComment(p.Name) + "\n")
+				sb.WriteString(normalizeRuleForAction(p.Rule, p.Action) + "\n")
+			}
+		}
+	}
 	if candidatePatch != nil {
 		if strings.TrimSpace(candidatePatch.Rule) == "" {
 			return nil, errors.New("规则内容不能为空")
@@ -219,6 +230,11 @@ type onlyReader struct{ io.Reader }
 
 func (em *EngineManager) InspectRequest(r *http.Request, bodyLimit int64) (*InspectResult, error) {
 	box := em.box.Load()
+	return inspectWithBox(box, r, bodyLimit)
+}
+
+// inspectWithBox 允许对指定已编译的规则盒执行检测（用于补丁工厂的候选规则回放，不污染线上引擎）
+func inspectWithBox(box *wafBox, r *http.Request, bodyLimit int64) (*InspectResult, error) {
 	if box == nil || box.waf == nil {
 		return nil, errors.New("规则引擎尚未就绪")
 	}

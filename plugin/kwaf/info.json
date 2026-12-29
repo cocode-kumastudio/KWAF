@@ -1,9 +1,9 @@
 {
   "name": "kwaf",
   "title": "KWAF",
-  "versions": "0.5.2",
+  "versions": "0.6.0",
   "type": "security",
-  "ps": "KWAF 网站防火墙：Web 攻击拦截（SQL注入/XSS/RCE/文件上传）、CC 限流、登录爆破封禁、IP 黑白名单与 CVE 虚拟补丁，原生集成宝塔左侧菜单。",
+  "ps": "KWAF 网站防火墙：Web 攻击拦截（SQL注入/XSS/RCE）、CC 限流、自动封禁、GeoIP 管控、虚拟补丁工厂、TLS 指纹 PoW 反爬、动态蜜饵、参数画像、灰度熔断回滚与商业加密规则包。",
   "author": "KWAF Studio",
   "home": "https://www.bt.cn",
   "icon": "icon.svg",

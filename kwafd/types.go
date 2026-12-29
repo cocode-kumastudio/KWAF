@@ -22,7 +22,7 @@ const (
 	BackupDir         = "/www/server/kwaf/backups"
 	VhostDir          = "/www/server/panel/vhost/nginx"
 	SocketPath        = "/run/kwaf/kwafd.sock"
-	KWAFDVersion      = "0.5.2"
+	KWAFDVersion      = "0.6.0"
 )
 
 type SiteConfig struct {
@@ -97,6 +97,7 @@ type Config struct {
 	BanDefaultSec       int                    `json:"ban_default_sec"`
 	Sites               map[string]*SiteConfig `json:"sites"`
 	VirtualPatches      []VirtualPatch         `json:"virtual_patches"`
+	Advanced            AdvancedConfig         `json:"advanced"`
 }
 
 func DefaultConfig() *Config {
@@ -148,6 +149,12 @@ func DefaultConfig() *Config {
 		BanDefaultSec:       1800,
 		Sites:               map[string]*SiteConfig{},
 		VirtualPatches:      []VirtualPatch{},
+		Advanced: AdvancedConfig{
+			RolloutMonitorSec: 120, RolloutErrorRatePct: 15, RolloutCanaryPercent: 100,
+			ParamProfileMinSamples: 100, ParamProfileWarmupSec: 3600,
+			HoneypotBanSec: 3600, BotGuardMode: "challenge", BotGuardDifficulty: 4,
+			BotGuardCCThreshold: 60, ClusterListen: "127.0.0.1:18888", ClusterSyncSec: 60,
+		},
 	}
 }
 
@@ -281,6 +288,9 @@ func (c *Config) Normalize() error {
 		if p.Action != "log" {
 			p.Action = "block"
 		}
+	}
+	if err := c.Advanced.Normalize(); err != nil {
+		return err
 	}
 	cleanTrusted := make([]string, 0, len(c.TrustedProxies))
 	for _, tp := range c.TrustedProxies {

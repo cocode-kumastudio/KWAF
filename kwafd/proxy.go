@@ -487,6 +487,7 @@ func (pm *ProxyManager) Apply(cfg *Config) error {
 				ReadHeaderTimeout: 15 * time.Second,
 				IdleTimeout:       90 * time.Second,
 				MaxHeaderBytes:    1 << 20,
+				ErrorLog:          log.New(&tlsErrWriter{app: pm.app}, "", 0),
 			}
 			pm.http = srv
 			pm.lnH = ln
@@ -521,12 +522,14 @@ func (pm *ProxyManager) Apply(cfg *Config) error {
 				IdleTimeout:       90 * time.Second,
 				MaxHeaderBytes:    1 << 20,
 				TLSConfig:         tlsCfg,
+				ErrorLog:          log.New(&tlsErrWriter{app: pm.app}, "", 0),
 			}
 			pm.https = srv
 			pm.lnS = ln
 			pm.runningHTTPS = wantHTTPS
+			fpLn := &fingerprintListener{Listener: ln, store: pm.app.getAdv().fps}
 			go func() {
-				if err := srv.Serve(tls.NewListener(ln, tlsCfg)); err != nil && err != http.ErrServerClosed {
+				if err := srv.Serve(tls.NewListener(fpLn, tlsCfg)); err != nil && err != http.ErrServerClosed {
 					log.Printf("[kwafd] HTTPS 服务退出: %v", err)
 				}
 			}()
@@ -597,6 +600,28 @@ func (pm *ProxyManager) proxyToUpstream(w http.ResponseWriter, r *http.Request, 
 	pm.mu.Lock()
 	tx := pm.upstreamTx
 	pm.mu.Unlock()
+
+	startTime := time.Now()
+	adv := pm.app.getAdv()
+	bcfg := cfg.Advanced
+	siteProtected := site != nil && site.Mode != "off"
+	doRespGuard := bcfg.ResponseGuardEnabled && siteProtected
+	doHoneypot := bcfg.HoneypotEnabled && siteProtected
+	learnMeta, _ := r.Context().Value(paramLearnCtxKey{}).(*paramLearnMeta)
+	needBodyForExtras := bruteInfo != nil || doRespGuard || (doHoneypot && true) || learnMeta != nil
+
+	replaceRespBody := func(resp *http.Response, status int, statusText string, body []byte, contentType string) {
+		resp.StatusCode = status
+		resp.Status = statusText
+		if contentType != "" {
+			resp.Header.Set("Content-Type", contentType)
+		}
+		resp.Header.Del("Content-Encoding")
+		resp.ContentLength = int64(len(body))
+		resp.Header.Set("Content-Length", fmt.Sprint(len(body)))
+		resp.Body = io.NopCloser(bytes.NewReader(body))
+	}
+
 	proxy := &httputil.ReverseProxy{
 		Transport: tx,
 		Director: func(req *http.Request) {
@@ -615,11 +640,12 @@ func (pm *ProxyManager) proxyToUpstream(w http.ResponseWriter, r *http.Request, 
 			req.Header.Set("X-Forwarded-Proto", incomingScheme)
 			req.Header.Set("X-Forwarded-Ssl", map[bool]string{true: "on", false: "off"}[r.TLS != nil])
 			req.Header.Set("X-Forwarded-For", clientIP)
-			if bruteInfo != nil {
+			if needBodyForExtras {
 				req.Header.Set("Accept-Encoding", "identity")
 			}
 		},
 		ModifyResponse: func(resp *http.Response) error {
+			adv.rollout.RecordUpstream(resp.StatusCode, time.Since(startTime))
 			loc := resp.Header.Get("Location")
 			if loc != "" {
 				loc = strings.ReplaceAll(loc, fmt.Sprintf(":%d", cfg.UpstreamHTTPPort), "")
@@ -627,75 +653,104 @@ func (pm *ProxyManager) proxyToUpstream(w http.ResponseWriter, r *http.Request, 
 				loc = strings.ReplaceAll(loc, "127.0.0.1", hostOnly(r.Host))
 				resp.Header.Set("Location", loc)
 			}
-			if bruteInfo == nil {
+			if !needBodyForExtras {
 				return nil
 			}
 			b, err := io.ReadAll(io.LimitReader(resp.Body, 4*1024*1024))
 			resp.Body.Close()
-			if err != nil {
-				resp.Body = io.NopCloser(bytes.NewReader(b))
-				resp.ContentLength = int64(len(b))
-				return nil
-			}
 			resp.Body = io.NopCloser(bytes.NewReader(b))
 			resp.ContentLength = int64(len(b))
 			resp.Header.Set("Content-Length", fmt.Sprint(len(b)))
 			resp.Header.Del("Content-Encoding")
-
-			failed := false
-			for _, code := range bruteInfo.cfg.BruteStatusCodes {
-				if resp.StatusCode == code {
-					failed = true
-					break
-				}
+			if err != nil {
+				return nil
 			}
-			if !failed && len(bruteInfo.cfg.BruteBodyKeywords) > 0 {
-				lower := strings.ToLower(string(b))
-				for _, kw := range bruteInfo.cfg.BruteBodyKeywords {
-					kw = strings.TrimSpace(strings.ToLower(kw))
-					if kw != "" && strings.Contains(lower, kw) {
+
+			// 1. 登录爆破判定（保持原有逻辑优先级）
+			if bruteInfo != nil {
+				failed := false
+				for _, code := range bruteInfo.cfg.BruteStatusCodes {
+					if resp.StatusCode == code {
 						failed = true
 						break
 					}
 				}
+				if !failed && len(bruteInfo.cfg.BruteBodyKeywords) > 0 {
+					lower := strings.ToLower(string(b))
+					for _, kw := range bruteInfo.cfg.BruteBodyKeywords {
+						kw = strings.TrimSpace(strings.ToLower(kw))
+						if kw != "" && strings.Contains(lower, kw) {
+							failed = true
+							break
+						}
+					}
+				}
+				if failed {
+					count := pm.app.brute.Record(bruteInfo.ip+"|"+bruteInfo.host, bruteInfo.cfg.BruteWindowSec)
+					if count >= bruteInfo.cfg.BruteMaxFail {
+						if bruteInfo.siteMode == "observe" {
+							pm.app.events.Add(SecurityEvent{
+								IP: bruteInfo.ip, Host: bruteInfo.host, Method: r.Method, URI: maskURI(r.RequestURI),
+								Category: "brute", Action: "observe", Mode: "observe", UserAgent: r.UserAgent(),
+								RuleMsg: "登录失败频率超限（观察模式）",
+								Detail:  fmt.Sprintf("窗口内累计失败 %d 次，观察模式仅记录未封禁", count),
+							})
+						} else {
+							banSec := bruteInfo.cfg.BruteBanSec
+							pm.app.addBan(bruteInfo.ip, banSec, fmt.Sprintf("登录爆破：%d秒内失败%d次", bruteInfo.cfg.BruteWindowSec, count), "brute")
+							pm.app.events.Add(SecurityEvent{
+								IP: bruteInfo.ip, Host: bruteInfo.host, Method: r.Method, URI: maskURI(r.RequestURI),
+								Category: "brute", Action: "ban", Mode: bruteInfo.siteMode, UserAgent: r.UserAgent(),
+								RuleMsg: "触发登录爆破防护，自动临时封 IP",
+								Detail:  fmt.Sprintf("累计失败 %d 次，封禁 %d 秒", count, banSec),
+							})
+							body := renderBlockPage(bruteInfo.ip, r.Host, r.URL.Path, 0, "触发登录爆破防护，IP 已被临时封禁", banSec)
+							replaceRespBody(resp, http.StatusForbidden, "403 Forbidden", body, "text/html; charset=utf-8")
+							return nil
+						}
+					}
+				}
 			}
-			if !failed {
-				return nil
+
+			// 2. 响应防泄漏与脱敏
+			respGuardTriggered := false
+			if doRespGuard && isTextLikeContentType(resp.Header.Get("Content-Type")) {
+				newBody, triggered, codeStr := processResponseGuard(b, bcfg.ResponseGuardBlock && site.Mode == "block" && inCanary(pm.app.clientIP(r), bcfg.RolloutCanaryPercent))
+				if len(triggered) > 0 {
+					respGuardTriggered = true
+					pm.app.events.Add(SecurityEvent{
+						IP: pm.app.clientIP(r), Host: hostOnly(r.Host), Method: r.Method, URI: maskURI(r.RequestURI),
+						Category: "resp_guard", Action: map[bool]string{true: "mask", false: "observe"}[site.Mode == "block"],
+						Mode: site.Mode, UserAgent: r.UserAgent(),
+						RuleMsg: "响应敏感信息防护触发", Detail: strings.Join(triggered, "、") + "（" + codeStr + "）",
+					})
+					if bcfg.ResponseGuardBlock && site.Mode == "block" && inCanary(pm.app.clientIP(r), bcfg.RolloutCanaryPercent) {
+						body := renderBlockPage(pm.app.clientIP(r), r.Host, r.URL.Path, 0, "响应内容包含敏感信息，已按安全策略拦截", 0)
+						replaceRespBody(resp, http.StatusForbidden, "403 Forbidden", body, "text/html; charset=utf-8")
+						return nil
+					}
+					if site.Mode == "block" {
+						replaceRespBody(resp, resp.StatusCode, resp.Status, newBody, resp.Header.Get("Content-Type"))
+						b = newBody
+					}
+				}
 			}
-			count := pm.app.brute.Record(bruteInfo.ip+"|"+bruteInfo.host, bruteInfo.cfg.BruteWindowSec)
-			if count < bruteInfo.cfg.BruteMaxFail {
-				return nil
+
+			// 3. 参数画像自学习（仅学习未被拦截且非敏感错误泄漏的正常 2xx/3xx 响应对应参数）
+			if learnMeta != nil && resp.StatusCode >= 200 && resp.StatusCode < 400 && !respGuardTriggered {
+				adv.prof.Learn(learnMeta.host, learnMeta.path, learnMeta.params)
 			}
-			if bruteInfo.siteMode == "observe" {
-				pm.app.events.Add(SecurityEvent{
-					IP: bruteInfo.ip, Host: bruteInfo.host, Method: r.Method, URI: maskURI(r.RequestURI),
-					Category: "brute", Action: "observe", Mode: "observe",
-					UserAgent: r.UserAgent(),
-					RuleMsg:   "登录失败频率超限（观察模式）",
-					Detail:    fmt.Sprintf("窗口内累计失败 %d 次，观察模式仅记录未封禁", count),
-				})
-				return nil
+
+			// 4. 蜜饵注入（HTML 200 页面）
+			if doHoneypot && shouldInjectHoneypot(resp.StatusCode, resp.Header.Get("Content-Type"), r.URL.Path) {
+				// 检查用户是否已通过 Canay 判断（蜜饵注入本身零风险，100% 流量均可投放）
+				nb, _ := advInjectHoneypot(pm.app, b, hostOnly(r.Host))
+				replaceRespBody(resp, resp.StatusCode, resp.Status, nb, resp.Header.Get("Content-Type"))
 			}
-			banSec := bruteInfo.cfg.BruteBanSec
-			pm.app.addBan(bruteInfo.ip, banSec, fmt.Sprintf("登录爆破：%d秒内失败%d次", bruteInfo.cfg.BruteWindowSec, count), "brute")
-			pm.app.events.Add(SecurityEvent{
-				IP: bruteInfo.ip, Host: bruteInfo.host, Method: r.Method, URI: maskURI(r.RequestURI),
-				Category: "brute", Action: "ban", Mode: bruteInfo.siteMode,
-				UserAgent: r.UserAgent(),
-				RuleMsg:   "触发登录爆破防护，自动临时封 IP",
-				Detail:    fmt.Sprintf("累计失败 %d 次，封禁 %d 秒", count, banSec),
-			})
-			body := renderBlockPage(bruteInfo.ip, r.Host, r.URL.Path, 0, "触发登录爆破防护，IP 已被临时封禁", banSec)
-			resp.StatusCode = http.StatusForbidden
-			resp.Status = "403 Forbidden"
-			resp.Header.Set("Content-Type", "text/html; charset=utf-8")
-			resp.Header.Del("Content-Encoding")
-			resp.ContentLength = int64(len(body))
-			resp.Header.Set("Content-Length", fmt.Sprint(len(body)))
-			resp.Body = io.NopCloser(bytes.NewReader(body))
 			return nil
 		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			adv.rollout.RecordUpstream(502, time.Since(startTime))
 			log.Printf("[kwafd] 代理上游错误 host=%s uri=%s err=%v", r.Host, r.RequestURI, err)
 			writeProxyError(w, http.StatusBadGateway, "后端 Web 服务连接失败，请检查站点是否正常运行")
 		},
@@ -801,6 +856,27 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ip := a.clientIP(r)
 	ua := r.UserAgent()
 
+	// PoW 答案校验端点（无状态验签，任何路径域名均可处理）
+	if r.URL.Path == "/__kwaf_pow_verify" {
+		a.handleBotGuard(w, r, ip, ua)
+		return
+	}
+
+	// Cloudflare 源站防漏：按 TCP 直连 IP 判断，防止伪造 X-Forwarded-For 绕过
+	if cfg.Advanced.CFOnlyEdge {
+		directIP := extractIP(r.RemoteAddr)
+		isLocal := strings.HasPrefix(directIP, "127.") || directIP == "::1"
+		if !isLocal && !a.isWhitelisted(directIP) && !a.getAdv().cfip.IsAllowedEdgeDirectIP(directIP) {
+			a.events.Add(SecurityEvent{
+				IP: directIP, Host: hostOnly(r.Host), Method: r.Method, URI: maskURI(r.RequestURI),
+				Category: "acl", Action: "403", Mode: "block", UserAgent: ua,
+				RuleMsg: "非 Cloudflare 节点直连源站拦截", Detail: "开启源站防漏后仅允许 CF 回源 IP 段访问 80/443（TCP 直连 IP 判定）",
+			})
+			writeWAFBlock(w, 403, directIP, r.Host, r.RequestURI, 0, "请通过 Cloudflare CDN 域名访问本站，禁止直连源站 IP", 0)
+			return
+		}
+	}
+
 	if site == nil || site.Mode == "off" {
 		a.events.IncAllowed()
 		a.proxy.proxyToUpstream(w, r, cfg, site, nil)
@@ -810,6 +886,15 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if a.isWhitelisted(ip) {
 		a.events.IncAllowed()
 		a.proxy.proxyToUpstream(w, r, cfg, site, nil)
+		return
+	}
+
+	// 蜜饵链接访问与蜜饵凭证使用检测（优先于 CC/CRS）
+	if a.handleHoneypotRequest(w, r, ip) {
+		return
+	}
+	// TLS 指纹与 PoW 无感反爬挑战
+	if a.handleBotGuard(w, r, ip, ua) {
 		return
 	}
 
@@ -979,6 +1064,28 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// 文件上传深度检测（魔数、双扩展、图片马、压缩炸弹）
+	if cfg.Advanced.UploadScanEnabled && (r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch) {
+		if uv := ScanUploadRequest(r, cfg.BodyLimitBytes); uv != nil {
+			canaryOK := inCanary(ip, cfg.Advanced.RolloutCanaryPercent)
+			shouldBlock := cfg.Advanced.UploadScanBlock && site.Mode == "block" && canaryOK
+			act := "observe"
+			if shouldBlock {
+				act = "403"
+			}
+			a.events.Add(SecurityEvent{
+				IP: ip, Host: hostOnly(r.Host), Method: r.Method, URI: maskURI(r.RequestURI),
+				Category: "upload", Action: act, Mode: site.Mode, UserAgent: ua,
+				RuleMsg: "上传文件风险检测: " + uv.Rule, Detail: uv.Detail,
+			})
+			if shouldBlock {
+				a.getAdv().ring.AddAttack(r, ip)
+				writeWAFBlock(w, cfg.WebBlockStatus, ip, r.Host, r.RequestURI, 0, "上传文件未通过安全检测："+uv.Detail, 0)
+				return
+			}
+		}
+	}
+
 	if allowHit := matchAllowPath(r.URL.Path, cfg.AllowURIs); allowHit != "" {
 	} else if res, err := a.engine.InspectRequest(r, cfg.BodyLimitBytes); err != nil {
 		log.Printf("[kwafd] 规则检测异常（放行保护业务）: %v", err)
@@ -1013,6 +1120,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				Category: "web", Action: "403", Mode: site.Mode,
 				RuleID: rid, RuleIDs: ids, RuleMsg: msg, UserAgent: ua,
 			})
+			a.getAdv().ring.AddAttack(r, ip)
 			res.Close()
 			a.autoBanAttackIP(ip, cfg, ua, hostOnly(r.Host), maskURI(r.RequestURI))
 			writeWAFBlock(w, cfg.WebBlockStatus, ip, r.Host, r.RequestURI, rid, msg, 0)
@@ -1056,6 +1164,41 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// API 参数画像：提取参数做异常比对（学习在回源返回正常 2xx/3xx 后由 ModifyResponse 执行）
+	if cfg.Advanced.ParamProfileEnabled {
+		var bodyStr string
+		if r.Method == http.MethodPost || r.Method == http.MethodPut {
+			ct := strings.ToLower(r.Header.Get("Content-Type"))
+			if strings.Contains(ct, "application/json") || strings.Contains(ct, "application/x-www-form-urlencoded") {
+				bodyStr = readBodyPreview(r, 256*1024)
+			}
+		}
+		pParams := extractRequestParams(r, []byte(bodyStr))
+		if len(pParams) > 0 {
+			if reasons := a.getAdv().prof.Check(hostOnly(r.Host), r.URL.Path, pParams, cfg.Advanced); len(reasons) > 0 {
+				canaryOK := inCanary(ip, cfg.Advanced.RolloutCanaryPercent)
+				blockNow := cfg.Advanced.ParamProfileBlock && site.Mode == "block" && canaryOK
+				act := "observe"
+				if blockNow {
+					act = "403"
+				}
+				a.events.Add(SecurityEvent{
+					IP: ip, Host: hostOnly(r.Host), Method: r.Method, URI: maskURI(r.RequestURI),
+					Category: "param_profile", Action: act, Mode: site.Mode, UserAgent: ua,
+					RuleMsg: "API 参数画像异常（0day 语义检测）", Detail: strings.Join(reasons, "; "),
+				})
+				if blockNow {
+					writeWAFBlock(w, cfg.WebBlockStatus, ip, r.Host, r.RequestURI, 0, "请求参数未通过参数画像安全校验", 0)
+					return
+				}
+			}
+			r = r.WithContext(context.WithValue(r.Context(), paramLearnCtxKey{}, &paramLearnMeta{
+				host: hostOnly(r.Host), path: r.URL.Path, params: pParams,
+			}))
+		}
+	}
+
+	a.getAdv().ring.AddAllowed(r, ip, true)
 	a.proxy.proxyToUpstream(w, r, cfg, site, bInfo)
 }
 
