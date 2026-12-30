@@ -60,8 +60,8 @@ type AdvancedConfig struct {
 	ClusterSyncSec  int           `json:"cluster_sync_sec"`
 	ClusterPeers    []ClusterPeer `json:"cluster_peers"`
 
-	// 规则包验签（开源签名规则包 KWPK2，Ed25519 防篡改，内容完全公开透明）
-	LicenseKey       string `json:"license_key,omitempty"` // 已废弃保留字段（v0.6.1 起规则包不再加密）
+	// 规则包验签与历史加密包恢复（默认 KWPK2 纯签名；KWPK1 仅用于解开 v0.6.0 旧加密包）
+	LicenseKey       string `json:"license_key,omitempty"` // 历史 KWPK1 加密包解密密钥（仅内存解密用，默认规则包不使用）
 	PackVendorPubKey string `json:"pack_vendor_pubkey"`    // Ed25519 验签公钥（hex 或 base64）
 
 	// 规则更新前正常流量回放预检（防规则库更新误伤正常业务）

@@ -348,6 +348,35 @@ class AdvancedPluginTests(unittest.TestCase):
             self.assertTrue(r2["status"])
             self.assertEqual(cd.call_args[0][2], {"filename": "open.kwafpack"})
 
+    def test_kwpack_v1_decrypt_and_recover_wrappers(self):
+        with mock.patch.object(self.m, "_call_daemon", return_value={"ok": True}) as cd:
+            # 解密恢复接口：支持 filename 或 data_base64，透传 license_key / import_to_patches / write_json
+            r = self.inst.decrypt_rule_pack({"filename": "../legacy.kwafpack", "license_key": "SecretKey123", "import_to_patches": "1"})
+            self.assertTrue(r["status"])
+            self.assertEqual(cd.call_args[0][0], "/api/packs/decrypt_export")
+            self.assertEqual(cd.call_args[0][1], "POST")
+            body = cd.call_args[0][2]
+            self.assertEqual(body["filename"], "legacy.kwafpack")
+            self.assertEqual(body["license_key"], "SecretKey123")
+            self.assertTrue(body["import_to_patches"])
+            self.assertTrue(body["write_json"])
+
+            # 缺文件参数必须拒绝且不发请求
+            cd.reset_mock()
+            self.assertFalse(self.inst.decrypt_rule_pack({"license_key": "SecretKey123"})["status"])
+            self.assertFalse(self.inst.decrypt_rule_pack({"filename": "a.kwafpack", "license_key": "x" * 300})["status"])
+            cd.assert_not_called()
+
+            # import_rule_pack 透传 recover_plaintext 与 license_key
+            r2 = self.inst.import_rule_pack({"filename": "v1.kwafpack", "data_base64": "S1dQSDE=", "license_key": "SecretKey123", "recover_plaintext": True})
+            self.assertTrue(r2["status"])
+            self.assertTrue(cd.call_args[0][2]["recover_plaintext"])
+            self.assertEqual(cd.call_args[0][2]["license_key"], "SecretKey123")
+
+            # view_rule_pack 透传临时 license_key
+            self.inst.view_rule_pack({"filename": "v1.kwafpack", "license_key": "TempKey888"})
+            self.assertEqual(cd.call_args[0][2], {"filename": "v1.kwafpack", "license_key": "TempKey888"})
+
     def test_bypass_precheck_and_spider_wrappers(self):
         with mock.patch.object(self.m, "_call_daemon", return_value={"ok": True}) as cd:
             r = self.inst.set_protection_bypass({"enable": "false"})

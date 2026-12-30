@@ -1201,7 +1201,7 @@ rm -f /tmp/kwaf_uninstall_clean.sh
         "cf_only_edge", "cf_auto_sync",
         "cluster_enabled", "cluster_listen", "cluster_token", "cluster_node_name",
         "cluster_sync_sec", "cluster_peers",
-        "license_key", "pack_vendor_pubkey",  # license_key 仅作旧配置向后兼容保留，新授权体系不使用
+        "license_key", "pack_vendor_pubkey",  # license_key 用于解开 v0.6.0 历史 KWPK1 加密规则包
         "update_precheck_disabled", "update_precheck_max_fp_pct", "spider_whitelist_disabled",
     }
     _ADV_BOOL_KEYS = {
@@ -1302,7 +1302,7 @@ rm -f /tmp/kwaf_uninstall_clean.sh
         wrapped = _wrap(res, "高级防护策略已保存并热生效")
         if wrapped["status"] and key_changed:
             pr = _call_daemon("/api/packs/reload", "POST", {}, timeout=60)
-            wrapped["pack_reload"] = _wrap(pr, "签名规则包已按新公钥重新加载")
+            wrapped["pack_reload"] = _wrap(pr, "规则包已按新公钥/解密密钥重新加载")
         return wrapped
 
     def get_rollout_status(self, get=None):
@@ -1425,6 +1425,13 @@ rm -f /tmp/kwaf_uninstall_clean.sh
     def get_license_status(self, get=None):
         return _wrap(_call_daemon("/api/license/status", "GET", timeout=20))
 
+    @staticmethod
+    def _pack_license_key_param(get):
+        key = str(_get(get, "license_key", "") or "").strip()
+        if len(key) > 256:
+            return None, "LicenseKey 长度不能超过 256 字符"
+        return key, None
+
     def import_rule_pack(self, get=None):
         filename = os.path.basename(str(_get(get, "filename", "pack.kwafpack")).strip()) or "pack.kwafpack"
         if not (filename.endswith(".kwafpack") or filename.endswith(".json")):
@@ -1432,16 +1439,57 @@ rm -f /tmp/kwaf_uninstall_clean.sh
         data_b64 = str(_get(get, "data_base64", "")).strip()
         if not data_b64 or len(data_b64) > 46 * 1024 * 1024:
             return {"status": False, "msg": "规则包数据为空或超过 32MB 上限"}
+        key, kerr = self._pack_license_key_param(get)
+        if kerr:
+            return {"status": False, "msg": kerr}
         payload = {"filename": filename, "data_base64": data_b64}
         if _to_bool(_get(get, "force", False)):
             payload["force"] = True
+        if key:
+            payload["license_key"] = key
+        if _to_bool(_get(get, "save_license_key", False)):
+            payload["save_license_key"] = True
+        if _to_bool(_get(get, "recover_plaintext", False)):
+            payload["recover_plaintext"] = True
         return _wrap(_call_daemon("/api/packs/import", "POST", payload, timeout=120), "规则包导入成功")
 
     def view_rule_pack(self, get=None):
         filename = os.path.basename(str(_get(get, "filename", "")).strip())
         if not filename or not filename.endswith(".kwafpack"):
             return {"status": False, "msg": "规则包文件名不合法"}
-        return _wrap(_call_daemon("/api/packs/view", "POST", {"filename": filename}, timeout=20))
+        key, kerr = self._pack_license_key_param(get)
+        if kerr:
+            return {"status": False, "msg": kerr}
+        payload = {"filename": filename}
+        if key:
+            payload["license_key"] = key
+        return _wrap(_call_daemon("/api/packs/view", "POST", payload, timeout=60))
+
+    def decrypt_rule_pack(self, get=None):
+        """解开 v0.6.0 历史 KWPK1 加密规则包：支持恢复为明文补丁、导出明文 JSON 或直接查看明文。"""
+        filename = os.path.basename(str(_get(get, "filename", "") or "").strip())
+        data_b64 = str(_get(get, "data_base64", "") or "").strip()
+        if not filename and not data_b64:
+            return {"status": False, "msg": "请提供规则包文件名或上传文件内容"}
+        if data_b64 and len(data_b64) > 46 * 1024 * 1024:
+            return {"status": False, "msg": "规则包数据超过 32MB 上限"}
+        key, kerr = self._pack_license_key_param(get)
+        if kerr:
+            return {"status": False, "msg": kerr}
+        payload = {"write_json": _to_bool(_get(get, "write_json", True))}
+        if filename:
+            payload["filename"] = filename
+        if data_b64:
+            payload["data_base64"] = data_b64
+        if key:
+            payload["license_key"] = key
+        if _to_bool(_get(get, "save_license_key", False)):
+            payload["save_license_key"] = True
+        if _to_bool(_get(get, "import_to_patches", False)):
+            payload["import_to_patches"] = True
+        if _to_bool(_get(get, "force", False)):
+            payload["force"] = True
+        return _wrap(_call_daemon("/api/packs/decrypt_export", "POST", payload, timeout=120), "规则包解密恢复成功")
 
     def get_protection_bypass(self, get=None):
         return _wrap(_call_daemon("/api/protection/bypass", "GET", timeout=15))

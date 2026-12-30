@@ -1126,6 +1126,15 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
           </div>
           <div class="form-item"><label>规则包验签公钥（pack_vendor_pubkey，base64 或 hex；导入 .kwafpack 签名包前填写）</label><input id="advPackPubkey" class="mono" placeholder="由 kwafd pack-keygen 生成的 vendor_public.key 内容；直接导入 .json 明文规则无需公钥"></div>
           <div class="actions"><button class="btn btn-primary" onclick="saveAdvPackPubkey()">保存验签公钥</button></div>
+          <div style="margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)">
+            <div class="form-row" style="margin-bottom:6px">
+              <div class="form-item" style="margin-bottom:0"><label>历史 KWPK1 加密包解密密钥 LicenseKey（用于解开旧版 0.6 系列加密包）</label><input type="password" id="advPackLicenseKey" class="mono" placeholder="至少 8 位；留空则使用已保存密钥，填写新值后导入/解密时自动生效"></div>
+            </div>
+            <div class="actions">
+              <button class="btn btn-sm" onclick="saveAdvPackLicenseKey()">保存解密密钥</button>
+              <label class="small" style="display:flex;align-items:center;gap:6px;margin:0"><input type="checkbox" id="advPackRecoverPlain"> 导入 KWPK1 时直接恢复为明文补丁（写入规则与补丁列表并导出 .decrypted.json）</label>
+            </div>
+          </div>
           <div class="form-help" style="margin-top:8px">快捷方式：直接把规则整理为 JSON 文件（数组或含 patches 字段的对象）在下方选择导入，规则会进入「规则与补丁」列表，支持逐条查看、编辑、停用和删除，无需任何密钥。</div>
         </div>
         <div class="card">
@@ -1135,14 +1144,15 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
               <button class="btn btn-sm" onclick="reloadAdvPacks()">从磁盘重新加载</button>
             </div>
           </div>
-          <div class="form-row" style="grid-template-columns:1fr auto">
-            <div class="form-item"><label>选择 .kwafpack 或 .json 规则文件（最大 32MB）</label><input type="file" id="advPackFile" accept=".kwafpack,.json"></div>
+          <div class="form-row" style="grid-template-columns:1fr auto auto">
+            <div class="form-item"><label>选择 .kwafpack 或 .json 规则文件（最大 32MB，支持 KWPK1 / KWPK2）</label><input type="file" id="advPackFile" accept=".kwafpack,.json"></div>
             <div class="form-item"><label>&nbsp;</label><button class="btn btn-primary" onclick="importAdvPack(false)">导入并激活规则</button></div>
+            <div class="form-item"><label>&nbsp;</label><button class="btn" onclick="decryptLocalPackToJson()">解密恢复为明文 JSON（仅下载不入库）</button></div>
           </div>
           <div id="advPackSummary" class="small" style="margin-bottom:8px">尚未读取状态</div>
           <div id="advPackErrors"></div>
           <div style="overflow-x:auto"><table>
-            <thead><tr><th>文件名</th><th>规则包名称</th><th>规则数</th><th>开源说明</th><th>操作</th></tr></thead>
+            <thead><tr><th>文件名</th><th>规则包名称</th><th>规则数</th><th>格式与状态</th><th>操作</th></tr></thead>
             <tbody id="advPackTableBody"><tr><td colspan="5" class="empty">暂无已激活规则包</td></tr></tbody>
           </table></div>
           <div id="advPackPreviewBox" style="margin-top:10px"></div>
@@ -1156,6 +1166,9 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
             <code class="mono">kwafd pack-keygen --dir ./keys</code><br>
             <code class="mono">kwafd pack-rules --in rules.json --out my-rules.kwafpack --priv ./keys/vendor_private.key --name 我的开源规则包</code><br>
             <code class="mono">kwafd unpack-rules --in my-rules.kwafpack --pub ./keys/vendor_public.key</code><br>
+            5. <b>历史 KWPK1 加密包解密恢复</b>：旧版 0.6 旧加密包（AES-256-GCM + LicenseKey）现已恢复完整解密支持。面板填写 LicenseKey 后可直接导入激活，或点「解密恢复」转成永久明文补丁；命令行离线恢复：<br>
+            <code class="mono">kwafd decrypt-pack --in old.kwafpack --key "&lt;LicenseKey&gt;" --pub ./keys/vendor_public.key --out plain.json</code><br>
+            6. <b>默认格式不变</b>：新建规则包仍默认使用 KWPK2 纯签名（明文可审计、无加密、无机器绑定），官方二进制仍为可复现非混淆构建。
             4. <b>二进制公开可复现验证</b>：官方 Release 二进制使用非混淆标准参数构建（体积约 11.5MB），同一源码 commit 与 Go 版本下您本地编译产物的 SHA-256 与官方发布完全一致，可直接验证官方未夹带任何私货。
           </div>
         </div>
@@ -3455,21 +3468,47 @@ async function loadAdvLicenseStatus(){
   var r = await api('get_license_status', {});
   if (!r.status) { document.getElementById('advPackSummary').textContent = r.msg || '读取失败'; return; }
   var ar = await api('get_advanced_config', {});
-  if (ar.status && ar.advanced) setAdvVal('advPackPubkey', ar.advanced.pack_vendor_pubkey || '');
+  if (ar.status && ar.advanced) {
+    setAdvVal('advPackPubkey', ar.advanced.pack_vendor_pubkey || '');
+    document.getElementById('advPackLicenseKey').placeholder = ar.advanced.license_key_set ? '已保存解密密钥（输入框不回显明文）；如需更换请直接输入新密钥' : '至少 8 位；KWPK1 历史加密包需填写 LicenseKey';
+  }
   document.getElementById('advPackSummary').innerHTML =
-    '规则包模式：<span class="badge b-green">纯签名公开 · 无加密 · 无机器绑定</span>' +
+    '默认格式：<span class="badge b-green">KWPK2 纯签名公开 · 无加密</span> ' +
+    '<span class="badge b-blue">已支持 KWPK1 旧加密包解密恢复</span>' +
     ' · 验签公钥：' + (r.vendor_pubkey_set ? '<span class="badge b-green">已设置</span>' : '<span class="badge b-gray">未设置（仅导入 .json 无需公钥）</span>') +
-    ' · 磁盘包：' + Number(r.on_disk_count || 0) + ' 个 · 当前激活：<b>' + Number(r.loaded_count || 0) + '</b> 个包 / <b>' + Number(r.loaded_rules || 0) + '</b> 条规则';
+    ' · KWPK1 密钥：' + (r.license_key_set ? '<span class="badge b-green">已保存</span>' : '<span class="badge b-gray">未保存</span>') +
+    '<br><span class="small">本机机器码（查绑机用）：<code class="mono">' + esc(r.machine_id || '-') + '</code></span>' +
+    '<br>磁盘包：' + Number(r.on_disk_count || 0) + ' 个 · 当前激活：<b>' + Number(r.loaded_count || 0) + '</b> 个包 / <b>' + Number(r.loaded_rules || 0) + '</b> 条规则';
   var errs = r.errors || [];
-  document.getElementById('advPackErrors').innerHTML = errs.length ? '<div class="form-help" style="color:var(--err-fg);margin-bottom:8px">部分包加载提示：<br>' + errs.map(esc).join('<br>') + '</div>' : '';
+  document.getElementById('advPackErrors').innerHTML = errs.length ? '<div class="form-help" style="color:var(--err-fg);margin-bottom:8px">部分包加载提示（KWPK1 包缺密钥时会在此提示）：<br>' + errs.map(esc).join('<br>') + '</div>' : '';
   advPacksCache = r.packs || [];
-  if (!advPacksCache.length) { document.getElementById('advPackTableBody').innerHTML = '<tr><td colspan="5" class="empty">暂无已激活签名规则包（可直接导入 .json 明文规则或签名包）</td></tr>'; return; }
+  if (!advPacksCache.length) { document.getElementById('advPackTableBody').innerHTML = '<tr><td colspan="5" class="empty">暂无已激活签名规则包（可直接导入 .json 明文规则、KWPK2 签名包或 KWPK1 加密包）</td></tr>'; return; }
   var h = '';
   advPacksCache.forEach(function(p, i){
-    h += '<tr><td class="mono small">' + esc(p.file || '') + '</td><td>' + esc(p.name || '') + '</td><td>' + Number(p.rules || 0) + '</td><td class="small">开源永久免费</td>' +
-      '<td><div class="ops-row"><button class="btn btn-sm btn-primary" onclick="viewAdvPackPlain(' + i + ')">查看明文</button><button class="btn btn-sm btn-danger-o" onclick="deleteAdvPack(' + i + ')">移除</button></div></td></tr>';
+    var fmtBadge = p.encrypted ? '<span class="badge b-amber">KWPK1 加密包</span>' : '<span class="badge b-green">KWPK2 签名包</span>';
+    var recoverBtn = p.encrypted ? '<button class="btn btn-sm" onclick="recoverAdvPackToPatches(' + i + ')">解密恢复</button>' : '';
+    h += '<tr><td class="mono small">' + esc(p.file || '') + '</td><td>' + esc(p.name || '') + '</td><td>' + Number(p.rules || 0) + '</td><td class="small">' + fmtBadge + '<div class="small" style="margin-top:3px">' + esc(p.expires || '') + '</div></td>' +
+      '<td><div class="ops-row"><button class="btn btn-sm btn-primary" onclick="viewAdvPackPlain(' + i + ')">查看明文</button>' + recoverBtn + '<button class="btn btn-sm btn-danger-o" onclick="deleteAdvPack(' + i + ')">移除</button></div></td></tr>';
   });
   document.getElementById('advPackTableBody').innerHTML = h;
+}
+async function saveAdvPackLicenseKey(){
+  var k = advVal('advPackLicenseKey').trim();
+  if (!k) { toast('请输入要保存的 LicenseKey（至少 8 位）', 'err'); return; }
+  if (k.length < 8) { toast('LicenseKey 长度至少 8 位', 'err'); return; }
+  var r = await api('save_advanced_config', {payload: JSON.stringify({license_key: k})}, 90000);
+  toast(r.msg, r.status ? 'ok' : 'err');
+  if (r.status) { setAdvVal('advPackLicenseKey', ''); loadAdvLicenseStatus(); }
+}
+function renderPackPlainPreview(title, subtitle, patches, dlObj, dlName){
+  var box = document.getElementById('advPackPreviewBox');
+  var lines = (patches || []).map(function(x){ return '# [' + x.id + '] ' + (x.name || '') + ' (action=' + (x.action || 'block') + ')\n' + x.rule; });
+  box.innerHTML = '<div class="small" style="margin-bottom:6px"><b>' + esc(title) + '</b> ' + esc(subtitle || '') + '</div>' +
+    (dlObj ? '<div class="actions" style="margin-bottom:6px"><button class="btn btn-sm btn-primary" id="advPackDlBtn">下载解密后的明文 JSON</button></div>' : '') +
+    '<pre class="mono" style="padding:10px;background:var(--th-bg);border:1px solid var(--line);border-radius:6px;max-height:360px;overflow:auto;font-size:12px;white-space:pre-wrap;word-break:break-all">' + esc(lines.join('\n\n')) + '</pre>';
+  if (dlObj) {
+    document.getElementById('advPackDlBtn').onclick = function(){ downloadBlob(dlName || 'recovered_rules.json', JSON.stringify(dlObj, null, 2), 'application/json'); };
+  }
 }
 async function saveAdvPackPubkey(){
   var r = await api('save_advanced_config', {payload: JSON.stringify({pack_vendor_pubkey: advVal('advPackPubkey').trim()})}, 90000);
@@ -3487,30 +3526,79 @@ function importAdvPack(force){
     var idx = b64.indexOf(',');
     if (idx >= 0) b64 = b64.slice(idx + 1);
     toast('正在导入规则并执行编译与回放预检...');
-    api('import_rule_pack', {filename: f.name, data_base64: b64, force: force ? 'true' : 'false'}, 135000).then(function(r){
+    var params = {filename: f.name, data_base64: b64, force: force ? 'true' : 'false'};
+    var k = advVal('advPackLicenseKey').trim();
+    if (k) params.license_key = k;
+    if (document.getElementById('advPackRecoverPlain').checked) params.recover_plaintext = 'true';
+    api('import_rule_pack', params, 135000).then(function(r){
       var msg = r.msg || r.error || '导入完成';
       if (!r.status && msg.indexOf('回放预检未通过') >= 0 && confirm(msg + '\n\n是否跳过本次回放预检强制导入？')) {
         importAdvPack(true); return;
       }
       toast(msg, r.status ? 'ok' : 'err');
+      if (!r.status && (msg.indexOf('LicenseKey') >= 0 || msg.indexOf('解密') >= 0)) {
+        toast('若为 KWPK1 加密包，请在上方填入正确的 LicenseKey 后重试', 'err');
+      }
       fEl.value = '';
       loadAdvLicenseStatus();
-      if (r.imported_to === 'virtual_patches') loadRules();
+      if (r.imported_to === 'virtual_patches') { loadRules(); renderPackPlainPreview('已恢复为明文补丁', '共 ' + (r.patches || []).length + ' 条已写入规则与补丁列表', r.patches || [], null, ''); }
     });
   };
   reader.onerror = function(){ toast('读取本地文件失败', 'err'); };
   reader.readAsDataURL(f);
 }
+function decryptLocalPackToJson(){
+  var fEl = document.getElementById('advPackFile');
+  var f = fEl && fEl.files && fEl.files[0];
+  if (!f) { toast('请先选择要解密的 .kwafpack 文件', 'err'); return; }
+  var k = advVal('advPackLicenseKey').trim();
+  var reader = new FileReader();
+  reader.onload = async function(){
+    var b64 = String(reader.result || '');
+    var idx = b64.indexOf(',');
+    if (idx >= 0) b64 = b64.slice(idx + 1);
+    toast('正在解密恢复...');
+    var params = {filename: f.name, data_base64: b64, write_json: 'false'};
+    if (k) params.license_key = k;
+    var r = await api('decrypt_rule_pack', params, 120000);
+    if (!r.status) { toast(r.msg || r.error || '解密失败，请检查 LicenseKey', 'err'); return; }
+    toast('解密成功：恢复 ' + (r.rules || 0) + ' 条明文规则', 'ok');
+    var clean = {name: r.name || '恢复的规则包', description: r.description || '', patches: r.patches || []};
+    renderPackPlainPreview('解密恢复成功：' + (r.name || ''), '(' + (r.rules || 0) + ' 条规则，未入库，可直接下载 JSON)', r.patches || [], clean, (f.name.replace(/\.kwafpack$/, '')) + '.decrypted.json');
+  };
+  reader.readAsDataURL(f);
+}
+async function recoverAdvPackToPatches(i){
+  var p = advPacksCache[i];
+  if (!p) return;
+  if (!confirm('确认将规则包「' + (p.name || p.file) + '」解密恢复为明文补丁？恢复后规则会进入「规则与补丁」列表，以后不再依赖密钥。')) return;
+  var params = {filename: p.file, import_to_patches: 'true', write_json: 'true'};
+  var k = advVal('advPackLicenseKey').trim();
+  if (k) params.license_key = k;
+  var r = await api('decrypt_rule_pack', params, 120000);
+  var msg = r.msg || r.error || '';
+  if (!r.status && msg.indexOf('回放预检未通过') >= 0 && confirm(msg + '\n\n是否跳过本次回放预检强制恢复？')) {
+    params.force = 'true';
+    r = await api('decrypt_rule_pack', params, 120000);
+  }
+  toast(r.status ? ('已解密恢复 ' + (r.added || 0) + ' 条明文规则，并导出 ' + (r.exported_json || '明文JSON')) : (r.msg || r.error || '恢复失败'), r.status ? 'ok' : 'err');
+  if (r.status) {
+    renderPackPlainPreview('已恢复规则包「' + (r.name || '') + '」', '（共 ' + (r.patches || []).length + ' 条明文规则）', r.patches || [], {name: r.name, description: r.description || '', patches: r.patches || []}, p.file.replace(/\.kwafpack$/, '') + '.decrypted.json');
+    loadRules();
+    loadAdvLicenseStatus();
+  }
+}
 async function viewAdvPackPlain(i){
   var p = advPacksCache[i];
   if (!p) return;
-  var r = await api('view_rule_pack', {filename: p.file}, 25000);
-  var box = document.getElementById('advPackPreviewBox');
-  if (!r.status) { box.innerHTML = '<div class="small" style="color:var(--err-fg)">' + esc(r.msg || r.error || '读取失败') + '</div>'; return; }
+  var params = {filename: p.file};
+  var k = advVal('advPackLicenseKey').trim();
+  if (k) params.license_key = k;
+  var r = await api('view_rule_pack', params, 60000);
+  if (!r.status) { document.getElementById('advPackPreviewBox').innerHTML = '<div class="small" style="color:var(--err-fg)">' + esc(r.msg || r.error || '读取失败（KWPK1 加密包请先在上方填写 LicenseKey）') + '</div>'; return; }
   var patches = r.patches || [];
-  var lines = patches.map(function(x){ return '# [' + x.id + '] ' + (x.name || '') + ' (action=' + (x.action || 'block') + ')\n' + x.rule; });
-  box.innerHTML = '<div class="small" style="margin-bottom:6px"><b>规则包「' + esc(r.name || '') + '」完整明文规则（共 ' + patches.length + ' 条）：</b></div>' +
-    '<pre class="mono" style="padding:10px;background:var(--th-bg);border:1px solid var(--line);border-radius:6px;max-height:360px;overflow:auto;font-size:12px;white-space:pre-wrap;word-break:break-all">' + esc(lines.join('\n\n')) + '</pre>';
+  var sub = r.status_note ? '（' + r.status_note + '）' : '（共 ' + patches.length + ' 条）';
+  renderPackPlainPreview('规则包「' + (r.name || '') + '」完整明文规则', sub, patches, {name: r.name, description: r.description || '', patches: patches}, p.file.replace(/\.kwafpack$/, '') + '.json');
 }
 async function deleteAdvPack(i){
   var p = advPacksCache[i];

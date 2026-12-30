@@ -1,7 +1,7 @@
 # KWAF
 
 ![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)
-![Version](https://img.shields.io/badge/version-26.4.0-brightgreen.svg)
+![Version](https://img.shields.io/badge/version-26.4.1-brightgreen.svg)
 ![Go](https://img.shields.io/badge/Go-1.23-00ADD8.svg)
 ![OWASP CRS](https://img.shields.io/badge/OWASP%20CRS-4.18.0-orange.svg)
 
@@ -15,6 +15,30 @@ KWAF 采用「Go 反向代理核心（`kwafd`）+ 宝塔原生 Python 插件」�
 - **自动感知证书变更**：每 60 秒自动巡检站点 vhost 中的 `ssl_certificate` 路径与文件变化；在宝塔为站点补配或续签 SSL 证书后，无需重启 KWAF 即可生效。未配置 SSL 的 HTTP-only 站点收到 HTTPS 请求时自动回源到其 HTTP 内部端口（18080），不会串到默认 SSL 站点。
 - **回源 SNI 与强制 HTTPS**：回源到本机 Nginx 18443 时始终携带原始访问域名 SNI，确保命中正确的 server 块；端口接管会自动把宝塔「强制 HTTPS」中的 `if ($server_port != 443)` 条件改写为 `$scheme != https`，避免 HTTPS 请求被 301 自跳转死循环（关闭/卸载 KWAF 恢复原配置时同步还原）。
 - **Cloudflare SSL 模式**：建议使用 Full (Strict)，并确保源站证书未过期、域名在证书 SAN 范围内（单级子域可由 `*.example.com` 证书覆盖，多级子域如 `a.b.example.com` 需单独签发对应证书）。
+
+## 历史 KWPK1 加密规则包解密恢复（v26.4.1）
+
+为兼容 v0.6.0 时期生成的 `.kwafpack`（`KWPK1`：Ed25519 验签 + HKDF-SHA256 + AES-256-GCM + LicenseKey 解密的旧加密规则包），v26.4.1 恢复了完整的**解密与恢复能力**：
+
+- **面板恢复**：进入「高级防护 → 开源规则包中心」，填写历史 `LicenseKey`（验签公钥 `pack_vendor_pubkey` 已配置则强制验签），即可：
+  - 直接导入激活旧加密包（磁盘保留密文，仅内存解密进引擎，重启后自动加载）；
+  - 点击「解密恢复」或勾选「恢复为明文补丁」，一键把旧包解成明文规则写入「规则与补丁」列表，并在规则包目录生成 `*.decrypted.json` 备份，从此不再依赖 LicenseKey；
+  - 选中本地 `.kwafpack` 点「解密恢复为明文 JSON（仅下载不入库）」，只导出明文文件不改动线上配置。
+- **过期/换机可恢复**：旧包即使原有效期已过或绑定的机器码与当前服务器不一致，只要 `LicenseKey` 正确即可解开恢复（界面明确标注 `已过期恢复` / `机器码不一致` 状态，不做永久锁死）。
+- **命令行离线恢复与验证**（`kwafd` 内置子命令）：
+
+```bash
+# 解密 KWPK1 加密包为明文 JSON（--pub 可选：提供则强制验签，未提供会在输出中标记 verified=false）
+kwafd decrypt-pack --in old.kwafpack --key "<LicenseKey>" --pub vendor_public.key --out plain.json
+
+# 同效兼容命令：unpack-rules 也支持 --key 与 --out
+kwafd unpack-rules --in old.kwafpack --key keys/license.key --pub keys/vendor_public.key --out plain.json
+
+# 旧格式兼容打包（仅特殊兼容场景；默认新建包仍是 KWPK2 纯签名无加密）
+kwafd pack-rules --in plain.json --out old.kwafpack --priv vendor_private.key --encrypt --key "<LicenseKey>" --days 365
+```
+
+> 默认安全模型不变：新建规则包默认仍为 **KWPK2 纯 Ed25519 签名（无加密、不绑机、无到期）**，官方 Release 二进制仍为**非混淆可复现构建**（`GARBLE=1` 仅为显式可选编译参数，不影响默认构建哈希）。
 
 ## 主要功能
 
