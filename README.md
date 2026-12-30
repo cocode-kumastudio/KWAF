@@ -1,7 +1,7 @@
 # KWAF
 
 ![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)
-![Version](https://img.shields.io/badge/version-26.0.0-brightgreen.svg)
+![Version](https://img.shields.io/badge/version-26.4.0-brightgreen.svg)
 ![Go](https://img.shields.io/badge/Go-1.23-00ADD8.svg)
 ![OWASP CRS](https://img.shields.io/badge/OWASP%20CRS-4.18.0-orange.svg)
 
@@ -53,6 +53,19 @@ KWAF 采用「Go 反向代理核心（`kwafd`）+ 宝塔原生 Python 插件」�
 - **可信代理与回源 TLS 面板化**：支持在面板配置 `trusted_proxies`（XFF 真实 IP 信任网段，防伪造 XFF 绕过封禁）、`upstream_ca_file`（自定义回源 CA 证书路径，保存前校验文件存在）与 `upstream_tls_insecure`。
 - **阻断日志精确归因**：CRS 异常评分汇总规则（949110/949111/949116）阻断时，事件主 `rule_id` 与拦截原因优先归因到首个实质性攻击规则（如 930130/932130/942100），完整命中列表仍保留在 `rule_ids`，便于快速定位误报来源。
 
+### v26.4.0 误报闭环、性能与生态扩张
+
+- **日志一键精准误报加白**：攻击日志操作列直接点「加白」，支持四种最小作用域——仅当前域名该规则 / 当前域名+路径前缀 / 当前域名+路径+指定参数 / 全局忽略该规则（默认最小作用域，绝不一刀切关闭全站规则）。
+- **历史误报回归预检门禁**：加白成功自动把脱敏样本（URL 参数值替换为占位符、敏感表单值打码）存入误报样本库（最多 800 条）；后续虚拟补丁保存、规则包导入、**面板 CRS 在线更新**都会回放这些历史误报样本，一旦候选规则会再次误拦即自动拒绝上线并回滚（可查看/清空样本库）。
+- **规则影子模式（Shadow Mode）**：CRS 规则 ID 或任意新建虚拟补丁都可放入「影子观察」——使用独立编译的影子规则盒运行，命中只累计命中次数、独立 IP 数、样本 URI 与观察时长，**绝不拦截线上流量**；支持手动一键转正，或设置自动转正窗口（默认 24h、0 为仅手动），满窗口且通过正常流量 + 历史误报样本 0 误报回放后才自动转正。
+- **大 Body 三策略与共享请求体缓存**：超限策略可选 `process_partial`（继续转发仅检前 N KB，默认）/ `reject`（直接返回 HTTP 413）/ `pass_log`（跳过正文检测、完整透传并记录 `body` 策略日志）；底层改为单一 `TeeReader` 请求体缓存流，规则检测、上传查杀、补丁工厂共享同一份前缀，任意次读取与回源重置零重复、零丢字节。
+- **SSE 流式与 WebSocket 原生适配**：`text/event-stream` 与 `Content-Length: -1` 响应由标准库立即 flush 实时下发；101 WebSocket 升级双向透传（`metricsResponseWriter` 透传 `http.Hijacker` 与 `Flusher`），并放开流式场景强制 `Accept-Encoding: identity` 限制。
+- **站点级回源超时与技术栈规则裁剪**：全局首字节超时默认 120s（10–3600s 可调），单站点可独立覆盖（AI 长推理接口友好）；自动根据 Cookie、URL 后缀、`X-Powered-By`/`Server` 头识别 PHP/Java/.NET/Python/Node.js 技术栈，开启裁剪后通过 `ctl:ruleRemoveByTag`（每条规则仅一个 `ctl` 且置于末级链节）按 Host 移除无关语言专属规则标签，5 分钟巡检识别到栈变化自动重编译。站点列表「调优」按钮可直接设置。
+- **无锁热路径与零锁指标曲线**：CC 令牌桶与爆破计数改为 FNV-1a 64 分片锁，封禁检查改 `RWMutex` 读锁快路径 + `atomic` 计数；新增 `127.0.0.1:19190/metrics` Prometheus 端点与 24 小时分钟级检测/回源 P95/P99 曲线面板。
+- **Nginx Mirror 旁路零风险接入**：不接管 80/443 也能评估 KWAF——面板选择站点一键注入 `mirror @kwaf_mirror_eval`（含自动备份、`nginx -t` 校验、失败自动回滚、reload 失败回滚与标记块幂等移除），镜像子请求仅回环可达、队列满即丢弃、立即回 204，报告给出预估拦截率、Top 规则与规则一键加白入口。
+- **多机主控聚合与策略下发**：在既有 HMAC-SHA256 集群通道上扩展 `/api/cluster/overview`（并发采集各启用节点在线状态、引擎健康、拦截统计、封禁数与 P95/P99，跨机汇总 `total_req/blocked/rate_429` 及 Top IP）和 `/api/cluster/push_policy`（一键下发白名单/黑名单/虚拟补丁/合并去重精准加白及未过期封禁 IP，接收端热加载走灰度保护）。
+- **分发与生态**：Release 直接产出内置对应架构 `kwafd` 的宝塔导入 zip（`kwaf-bt-plugin-amd64.zip` / `kwaf-bt-plugin-arm64.zip`）与源码插件包、`install.sh` 及全部 SHA-256；新增通用 Docker / Compose 独立反代镜像（详见 `docs/docker.md`）；新增 `community-rulepacks/` 社区规则包目录规范、Coraza 正反样本门禁与 Ed25519 自动签名滚动发布流水线（`community-packs-latest` Release）。
+
 ## 开源透明承诺：可复现构建与纯签名规则包
 
 KWAF 永久免费开源（Apache-2.0），代码、二进制与规则全部公开可审计。自 v0.6.1 起不再采用二进制混淆、规则加密、机器码绑定或许可证有效期限制。
@@ -68,10 +81,10 @@ KWAF 永久免费开源（Apache-2.0），代码、二进制与规则全部公�
 ```bash
 go version  # 确认与 BUILD_INFO.txt 中的 Go 工具链版本完全一致
 git clone https://github.com/cocode-kumastudio/KWAF.git && cd KWAF
-git checkout v26.0.0
+git checkout v26.4.0
 (cd kwafd && CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o ../kwafd-self .)
 sha256sum kwafd-self
-curl -sSLO https://github.com/cocode-kumastudio/KWAF/releases/download/v26.0.0/kwafd-linux-amd64.sha256
+curl -sSLO https://github.com/cocode-kumastudio/KWAF/releases/download/v26.4.0/kwafd-linux-amd64.sha256
 cat kwafd-linux-amd64.sha256   # 与上面自行编译得到的 SHA-256 完全一致
 ```
 
@@ -173,10 +186,32 @@ curl -sSO https://raw.githubusercontent.com/cocode-kumastudio/KWAF/main/install.
 **再次执行同一行命令即为安全升级**：自动备份旧二进制与插件目录、保留 `config.json` 和站点配置与业务数据。常用参数：
 
 ```bash
-bash install.sh --version v26.0.0       # 指定安装某个版本
+bash install.sh --version v26.4.0       # 指定安装某个版本
 bash install.sh --build                # 强制从源码编译
 bash install.sh --takeover example.com # 安装后直接接管指定站点（可多次指定）
 ```
+
+### 方式三：宝塔「导入插件」zip 包安装（内置 kwafd 预编译核心）
+
+Release 页面提供 `kwaf-bt-plugin-amd64.zip` 与 `kwaf-bt-plugin-arm64.zip`（内部顶层目录 `kwaf/`，已按 CPU 架构打入静态 `kwafd`）：
+
+1. 根据服务器架构下载对应 zip 和 `.sha256`，`sha256sum -c` 核对后，在宝塔面板「软件商店 → 第三方应用/导入插件」直接上传 zip。
+2. 安装时会自动把包内 `kwafd` 原子安装到 `/www/server/kwaf/kwafd`、首次拉取 OWASP CRS 4.18.0、注册并启动 `kwafd.service`、安装外部看门狗并注入左侧「KWAF」菜单。
+3. 导入后默认不抢占 80/443 端口；也可先在面板「误报与优化 → Mirror 旁路评估」中一键给指定站点挂 Nginx mirror 做零风险试跑，确认拦截率后再到「站点防护」正式接管。
+
+### 方式四：Docker / Docker Compose 通用反代部署（不限宝塔）
+
+仓库根目录已内置多阶段 `Dockerfile`、`docker-compose.yml` 与 `docker/entrypoint.py`。容器内 `kwafd` 直接监听 80/443 做独立反代（不改写外部 Nginx），默认先以 `observe` 观察模式保护 `UPSTREAM_HTTP` 上游：
+
+```bash
+UPSTREAM_HTTP=http://host.docker.internal:8080 SITE_DOMAINS=example.com MODE=observe docker compose up -d --build
+```
+
+完整环境变量、HTTPS 证书挂载与 SSH 隧道安全管理说明见 [`docs/docker.md`](docs/docker.md)。
+
+### 社区签名规则包自动流水线
+
+社区规则包统一放在 `community-rulepacks/<slug>/`（`pack.json` + `samples.json` 正/反样本，规则 ID 使用社区保留段 `[1000000, 2000000)`）。PR 自动在 Coraza 引擎中验证正样本全命中、反样本零误报，并用临时密钥演练签名验签；合入 `main` 后使用维护者密钥 Ed25519 签名并发布到滚动 Release `community-packs-latest`。规范详见 [`community-rulepacks/README.md`](community-rulepacks/README.md)。
 
 ### 方式二：手动从源码部署
 

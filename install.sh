@@ -242,7 +242,7 @@ if [ "$GOT_BIN" -eq 0 ]; then
         GO_BIN="$TMP_DIR/goroot/go/bin/go"
     fi
     say "使用 $($GO_BIN version) 编译静态二进制..."
-    (cd "$SRC_EXTRACTED/kwafd" && CGO_ENABLED=0 GOPROXY="https://goproxy.cn,https://proxy.golang.org,direct" "$GO_BIN" build -trimpath -ldflags="-s -w" -o "$BIN_TMP" .) || die "Go 编译失败"
+    (cd "$SRC_EXTRACTED/kwafd" && CGO_ENABLED=0 GOPROXY="https://goproxy.cn,https://proxy.golang.org,direct" "$GO_BIN" build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o "$BIN_TMP" .) || die "Go 编译失败"
     chmod 755 "$BIN_TMP"
     ok "源码编译完成（$("$BIN_TMP" --version)）"
 fi

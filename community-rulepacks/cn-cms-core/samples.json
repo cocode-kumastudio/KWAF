@@ -1,0 +1,116 @@
+{
+  "positive": [
+    {
+      "expect_rule": 1910001,
+      "method": "GET",
+      "uri": "/index.php?s=index/think%5Capp/invokefunction&function=call_user_func_array&vars[0]=system"
+    },
+    {
+      "expect_rule": 1910002,
+      "method": "GET",
+      "uri": "/index.php?s=index&_method=__construct&filter[]=system&method=get"
+    },
+    {
+      "expect_rule": 1910003,
+      "method": "GET",
+      "uri": "/index.php?s=think%5Crequest/input&filter=system"
+    },
+    {
+      "expect_rule": 1910004,
+      "method": "GET",
+      "uri": "/index.php?s=think%5Ctemplate%5Cdriver%5Cfile/write&content=hello"
+    },
+    {
+      "expect_rule": 1910005,
+      "method": "GET",
+      "uri": "/index.php?GLOBALS[cfg]=1"
+    },
+    {
+      "expect_rule": 1910006,
+      "method": "POST",
+      "uri": "/xmlrpc.php",
+      "content_type": "text/xml",
+      "body": "<?xml version=\"1.0\"?><methodCall><methodName>system.multicall</methodName><params></params></methodCall>"
+    },
+    {
+      "expect_rule": 1910007,
+      "method": "GET",
+      "uri": "/wp-config.php.bak"
+    },
+    {
+      "expect_rule": 1910008,
+      "method": "POST",
+      "uri": "/plus/plupload.php",
+      "content_type": "application/x-www-form-urlencoded",
+      "body": "filename=shell.php&name=shell.php"
+    },
+    {
+      "expect_rule": 1910009,
+      "method": "GET",
+      "uri": "/vendor/phpunit/phpunit/src/Util/PHP/eval-stdin.php"
+    },
+    {
+      "expect_rule": 1910010,
+      "method": "GET",
+      "uri": "/backup/db_backup202612.sql.gz"
+    }
+  ],
+  "negative": [
+    {
+      "method": "GET",
+      "uri": "/index.php?s=/index/article/detail&id=5"
+    },
+    {
+      "method": "GET",
+      "uri": "/index.php?function=systematic"
+    },
+    {
+      "method": "GET",
+      "uri": "/index.php?filter%5B0%5D=htmlspecialchars"
+    },
+    {
+      "method": "GET",
+      "uri": "/index.php?globals_count=2"
+    },
+    {
+      "method": "POST",
+      "uri": "/xmlrpc.php",
+      "content_type": "text/xml",
+      "body": "<methodCall><methodName>pingback.ping</methodName></methodCall>"
+    },
+    {
+      "method": "GET",
+      "uri": "/xmlrpc.php"
+    },
+    {
+      "method": "POST",
+      "uri": "/plus/plupload.php",
+      "content_type": "application/x-www-form-urlencoded",
+      "body": "filename=photo.jpg"
+    },
+    {
+      "method": "GET",
+      "uri": "/search?q=phpunit+usage"
+    },
+    {
+      "method": "GET",
+      "uri": "/wp-config.php"
+    },
+    {
+      "method": "POST",
+      "uri": "/wp-login.php",
+      "content_type": "application/x-www-form-urlencoded",
+      "body": "log=admin&pwd=MyNormalPass123"
+    },
+    {
+      "method": "GET",
+      "uri": "/news/2026/12/world-cup-db-backup-guide"
+    },
+    {
+      "method": "POST",
+      "uri": "/api/v1/orders",
+      "content_type": "application/x-www-form-urlencoded",
+      "body": "product_id=100&quantity=2&remark=hello+world"
+    }
+  ]
+}

@@ -331,6 +331,135 @@ def _write_crs_status(obj):
     os.replace(tmp, _CRS_STATUS_PATH)
 
 
+
+def _parse_rule_ids(raw):
+    if isinstance(raw, str):
+        tokens = [x for x in re.split(r"[,\s;]+", raw) if x]
+    elif isinstance(raw, (list, tuple)):
+        tokens = [str(x).strip() for x in raw]
+    else:
+        return None, "规则 ID 应为数组或逗号分隔文本"
+    ids = []
+    for t in tokens:
+        if not t:
+            continue
+        if not re.fullmatch(r"[0-9]{1,6}", t):
+            return None, "非法规则 ID：%s" % t[:20]
+        nid = int(t)
+        if nid <= 0 or nid >= 1000000:
+            return None, "规则 ID 超出有效范围（1-999999）：%d" % nid
+        if nid not in ids:
+            ids.append(nid)
+    return ids[:200], ""
+
+
+def _valid_host_port(addr):
+    m = re.fullmatch(r"(\[[0-9a-fA-F:]+\]|[a-zA-Z0-9._-]+):([0-9]{1,5})", addr or "")
+    if not m:
+        return False
+    port = int(m.group(2))
+    return 1 <= port <= 65535
+
+
+def _nginx_binary():
+    for p in ("/www/server/nginx/sbin/nginx", "/usr/sbin/nginx", "/usr/local/sbin/nginx"):
+        if os.path.isfile(p) and os.access(p, os.X_OK):
+            return p
+    return shutil.which("nginx") or ""
+
+
+def _strip_mirror_markers(text):
+    return re.sub(r"[ \t]*# BEGIN KWAF_MIRROR.*?# END KWAF_MIRROR[ \t]*\r?\n?", "", text, flags=re.S)
+
+
+def _server_block_closing_positions(text):
+    """扫描 Nginx 配置顶层 server {} 块的右花括号位置（忽略注释与引号内括号）。"""
+    positions = []
+    i, n = 0, len(text)
+    depth = 0
+    in_single = False
+    in_double = False
+    in_comment = False
+    server_depth = None
+    while i < n:
+        ch = text[i]
+        if in_comment:
+            if ch == "\n":
+                in_comment = False
+            i += 1
+            continue
+        if in_single:
+            if ch == "'":
+                in_single = False
+            i += 1
+            continue
+        if in_double:
+            if ch == "\\":
+                i += 2
+                continue
+            if ch == '"':
+                in_double = False
+            i += 1
+            continue
+        if ch == "#":
+            in_comment = True
+            i += 1
+            continue
+        if ch == "'":
+            in_single = True
+            i += 1
+            continue
+        if ch == '"':
+            in_double = True
+            i += 1
+            continue
+        if ch == "{":
+            if depth == 0:
+                # 检查该 { 前的 token 是否为 server
+                prefix = text[max(0, i - 40):i]
+                m = re.search(r"([a-zA-Z_]+)\s*$", prefix)
+                if m and m.group(1) == "server":
+                    server_depth = 1
+                else:
+                    server_depth = None
+            depth += 1
+            i += 1
+            continue
+        if ch == "}":
+            depth -= 1
+            if depth <= 0:
+                depth = 0
+                if server_depth is not None:
+                    positions.append(i)
+                    server_depth = None
+            i += 1
+            continue
+        i += 1
+    return positions
+
+
+def _render_mirror_block(listen_addr):
+    target = listen_addr or "127.0.0.1:18081"
+    lines = [
+        "    # BEGIN KWAF_MIRROR",
+        "    mirror @kwaf_mirror_eval;",
+        "    mirror_request_body on;",
+        "    location @kwaf_mirror_eval {",
+        "        internal;",
+        "        proxy_pass http://%s;" % target,
+        "        proxy_pass_request_body on;",
+        "        proxy_set_header Host $host;",
+        "        proxy_set_header X-Real-IP $remote_addr;",
+        "        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;",
+        "        proxy_set_header X-KWAF-Mirror 1;",
+        "        proxy_set_header X-KWAF-Original-URI $request_uri;",
+        "    }",
+        "    # END KWAF_MIRROR",
+        "",
+    ]
+    return "\n".join(lines)
+
+
 class kwaf_main(object):
     """宝塔官方插件规范类名：<plugin_name>_main"""
 
@@ -559,6 +688,9 @@ class kwaf_main(object):
             "server_label", "server_lat", "server_lon",
             "trusted_proxies", "upstream_tls_insecure", "upstream_ca_file",
             "crs_paranoia_level", "crs_disabled_rules",
+            "body_limit_action", "upstream_header_timeout_sec",
+            "shadow_enabled", "shadow_rule_ids", "shadow_auto_promote_hours",
+            "mirror_enabled", "mirror_listen", "metrics_listen",
         }
         clean = {k: v for k, v in patch.items() if k in allowed}
         if "trusted_proxies" in clean and isinstance(clean["trusted_proxies"], str):
@@ -589,6 +721,36 @@ class kwaf_main(object):
                 if nid not in ids:
                     ids.append(nid)
             clean["crs_disabled_rules"] = ids[:200]
+        if "body_limit_action" in clean:
+            clean["body_limit_action"] = str(clean["body_limit_action"]).strip()
+            if clean["body_limit_action"] not in ("process_partial", "reject", "pass_log"):
+                return {"status": False, "msg": "body_limit_action 仅支持 process_partial / reject / pass_log"}
+        if "upstream_header_timeout_sec" in clean:
+            v = _to_int(clean["upstream_header_timeout_sec"], 120)
+            if v < 10 or v > 3600:
+                return {"status": False, "msg": "全局回源首字节超时需在 10-3600 秒之间"}
+            clean["upstream_header_timeout_sec"] = v
+        for bk in ("shadow_enabled", "mirror_enabled"):
+            if bk in clean:
+                clean[bk] = _to_bool(clean[bk])
+        if "shadow_auto_promote_hours" in clean:
+            v = _to_int(clean["shadow_auto_promote_hours"], 24)
+            if v < 0 or v > 720:
+                return {"status": False, "msg": "影子自动转正小时数需在 0-720 之间（0 表示仅手动转正）"}
+            clean["shadow_auto_promote_hours"] = v
+        if "shadow_rule_ids" in clean:
+            ids, err = _parse_rule_ids(clean["shadow_rule_ids"])
+            if err:
+                return {"status": False, "msg": err}
+            clean["shadow_rule_ids"] = ids
+        for lk in ("mirror_listen", "metrics_listen"):
+            if lk in clean:
+                lv = str(clean[lk]).strip()
+                if not _valid_host_port(lv):
+                    return {"status": False, "msg": "监听地址格式错误（应为 127.0.0.1:端口）：" + lv}
+                if lk == "mirror_listen" and not lv.startswith("127.") and not lv.startswith("localhost:") and not lv.startswith("[::1]:"):
+                    return {"status": False, "msg": "Mirror 监听地址必须为本机回环地址（如 127.0.0.1:18081）"}
+                clean[lk] = lv
         if "block_countries" in clean and isinstance(clean["block_countries"], str):
             clean["block_countries"] = [s.strip().upper() for s in re.split(r"[\s,;]+", clean["block_countries"]) if s.strip()]
         if clean:
@@ -1345,3 +1507,244 @@ rm -f /tmp/kwaf_uninstall_clean.sh
         import urllib.parse
         qs = ("?ip=" + urllib.parse.quote(ip)) if ip else ""
         return _wrap(_call_daemon("/api/fingerprints" + qs, "GET", timeout=15))
+
+
+    # ------------------------------------------------------------------
+    # v26.4.0 误报闭环 / 影子模式 / 性能指标 / Mirror 旁路 / 多机主控
+    # ------------------------------------------------------------------
+
+    def list_exceptions(self, get=None):
+        return _wrap(_call_daemon("/api/exceptions", "GET", timeout=15), "查询成功")
+
+    def add_exception(self, get=None):
+        scope = str(_get(get, "scope", "site_rule")).strip() or "site_rule"
+        if scope not in ("site_rule", "uri_rule", "uri_param", "rule_only"):
+            return {"status": False, "msg": "加白作用域不合法"}
+        host = str(_get(get, "host", "")).strip().lower()
+        uri = str(_get(get, "uri", "")).strip()
+        param = str(_get(get, "param", "")).strip()
+        note = str(_get(get, "note", "")).strip()[:200]
+        event_id = _to_int(_get(get, "event_id", 0), 0)
+        rule_id = _to_int(_get(get, "rule_id", 0), 0)
+        if scope != "rule_only" and host and not re.fullmatch(r"[a-z0-9.*_-]{1,200}", host):
+            return {"status": False, "msg": "域名格式不合法：%s" % host[:60]}
+        if uri and (not uri.startswith("/") or re.search(r'[\r\n"\s]', uri)):
+            return {"status": False, "msg": "URI 路径必须以 / 开头且不含空格或引号"}
+        if param and not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", param):
+            return {"status": False, "msg": "参数名仅允许字母、数字、下划线与中划线（1-64 位）"}
+        payload = {
+            "event_id": event_id, "scope": scope, "rule_id": rule_id,
+            "host": host, "uri": uri, "param": param, "note": note,
+            "save_fp_sample": _to_bool(_get(get, "save_fp_sample", True)),
+        }
+        return _wrap(_call_daemon("/api/exceptions/add", "POST", payload, timeout=90), "精准加白已生效")
+
+    def delete_exception(self, get=None):
+        ex_id = _to_int(_get(get, "id", 0), 0)
+        rule_id = _to_int(_get(get, "rule_id", 0), 0)
+        if ex_id <= 0 and rule_id <= 0:
+            return {"status": False, "msg": "请提供要删除的加白条目 ID"}
+        return _wrap(_call_daemon("/api/exceptions/delete", "POST", {"id": ex_id, "rule_id": rule_id}, timeout=90), "加白规则已删除")
+
+    def toggle_exception(self, get=None):
+        ex_id = _to_int(_get(get, "id", 0), 0)
+        if ex_id <= 0:
+            return {"status": False, "msg": "加白条目 ID 无效"}
+        return _wrap(_call_daemon("/api/exceptions/toggle", "POST", {"id": ex_id, "enabled": _to_bool(_get(get, "enabled", True))}, timeout=90), "加白状态已更新")
+
+    def list_fp_samples(self, get=None):
+        return _wrap(_call_daemon("/api/fp_samples", "GET", timeout=15), "查询成功")
+
+    def clear_fp_samples(self, get=None):
+        return _wrap(_call_daemon("/api/fp_samples/clear", "POST", {}, timeout=15), "历史误报样本已清空")
+
+    def get_shadow_status(self, get=None):
+        return _wrap(_call_daemon("/api/shadow/status", "GET", timeout=15), "查询成功")
+
+    def promote_shadow_rule(self, get=None):
+        rid = _to_int(_get(get, "rule_id", 0), 0)
+        if rid <= 0 or rid >= 1000000:
+            return {"status": False, "msg": "规则 ID 无效"}
+        return _wrap(_call_daemon("/api/shadow/promote", "POST", {"rule_id": rid}, timeout=120), "影子规则已转正")
+
+    def reset_shadow(self, get=None):
+        rid = _to_int(_get(get, "rule_id", 0), 0)
+        return _wrap(_call_daemon("/api/shadow/reset", "POST", {"rule_id": rid}, timeout=20), "影子统计已清理")
+
+    def get_latency_metrics(self, get=None):
+        hours = _to_int(_get(get, "hours", 24), 24)
+        hours = max(1, min(24, hours))
+        return _wrap(_call_daemon("/api/metrics/latency?hours=%d" % hours, "GET", timeout=15), "查询成功")
+
+    def get_techstack_status(self, get=None):
+        return _wrap(_call_daemon("/api/techstack", "GET", timeout=15), "查询成功")
+
+    def save_site_tuning(self, get=None):
+        name = str(_get(get, "name", "")).strip()
+        if not name or os.path.basename(name) != name or not _SAFE_NAME.match(name):
+            return {"status": False, "msg": "站点名称不合法"}
+        timeout_sec = _to_int(_get(get, "upstream_timeout_sec", 0), 0)
+        if timeout_sec != 0 and (timeout_sec < 10 or timeout_sec > 3600):
+            return {"status": False, "msg": "站点回源超时需为 10-3600 秒，或填 0 跟随全局默认"}
+        tech_stack = str(_get(get, "tech_stack", "")).strip().lower()
+        if tech_stack not in ("", "php", "java", "dotnet", "python", "nodejs", "unknown"):
+            return {"status": False, "msg": "技术栈类型不合法"}
+        payload = {
+            "name": name,
+            "upstream_timeout_sec": timeout_sec,
+            "tech_stack": tech_stack,
+            "tech_stack_prune": _to_bool(_get(get, "tech_stack_prune", False)),
+        }
+        return _wrap(_call_daemon("/api/site/tuning", "POST", payload, timeout=90), "站点调优配置已保存并热生效")
+
+    def get_mirror_report(self, get=None):
+        res = _call_daemon("/api/mirror/report", "GET", timeout=15)
+        out = _wrap(res, "查询成功")
+        mirrored = []
+        try:
+            if os.path.isdir(VHOST_DIR):
+                for fn in sorted(os.listdir(VHOST_DIR)):
+                    if not fn.endswith(".conf"):
+                        continue
+                    fp = os.path.join(VHOST_DIR, fn)
+                    try:
+                        with open(fp, "r", encoding="utf-8", errors="ignore") as f:
+                            if "# BEGIN KWAF_MIRROR" in f.read():
+                                mirrored.append(fn[:-5])
+                    except Exception:
+                        continue
+        except Exception:
+            pass
+        out["nginx_mirror_sites"] = mirrored
+        return out
+
+    def reset_mirror(self, get=None):
+        return _wrap(_call_daemon("/api/mirror/reset", "POST", {}, timeout=15), "Mirror 观察统计已清零")
+
+    def set_mirror_nginx(self, get=None):
+        site = str(_get(get, "site", "")).strip()
+        enable = _to_bool(_get(get, "enable", True))
+        if not site or os.path.basename(site) != site or not _SAFE_NAME.match(site):
+            return {"status": False, "msg": "站点名称不合法"}
+        vhost_path = os.path.join(VHOST_DIR, site + ".conf")
+        if not os.path.isfile(vhost_path):
+            return {"status": False, "msg": "未找到站点 Nginx 配置文件：" + vhost_path}
+        nginx_bin = _nginx_binary()
+        if not nginx_bin:
+            return {"status": False, "msg": "未找到 Nginx 可执行文件，无法校验配置"}
+
+        cfg_now = _call_daemon("/api/config", "GET", timeout=15)
+        prev_mirror_enabled = bool(cfg_now.get("mirror_enabled"))
+        listen_addr = str(cfg_now.get("mirror_listen") or "127.0.0.1:18081").strip()
+
+        # 开启 mirror 前先启动核心 Mirror 监听器
+        if enable and not prev_mirror_enabled:
+            dr = _call_daemon("/api/config", "POST", {"mirror_enabled": True, "mirror_listen": listen_addr}, timeout=60)
+            if not dr.get("ok"):
+                return {"status": False, "msg": "启动 Mirror 监听器失败：" + str(dr.get("error") or dr.get("msg") or "")}
+
+        try:
+            with open(vhost_path, "r", encoding="utf-8") as f:
+                orig_text = f.read()
+        except Exception as e:
+            if enable and not prev_mirror_enabled:
+                _call_daemon("/api/config", "POST", {"mirror_enabled": False}, timeout=30)
+            return {"status": False, "msg": "读取站点配置失败：" + str(e)}
+
+        clean_text = _strip_mirror_markers(orig_text)
+        new_text = clean_text
+        inserted_count = 0
+        if enable:
+            positions = _server_block_closing_positions(clean_text)
+            if not positions:
+                return {"status": False, "msg": "未能在该站点配置中识别到 server {} 块，未做修改"}
+            block = _render_mirror_block(listen_addr)
+            for pos in reversed(positions):
+                new_text = new_text[:pos] + block + new_text[pos:]
+            inserted_count = len(positions)
+
+        if new_text != orig_text:
+            try:
+                shutil.copy2(vhost_path, vhost_path + ".kwaf_mirror.bak")
+                with open(vhost_path, "w", encoding="utf-8") as f:
+                    f.write(new_text)
+            except Exception as e:
+                return {"status": False, "msg": "写入站点配置失败：" + str(e)}
+
+        def _nginx_t():
+            try:
+                return subprocess.run([nginx_bin, "-t"], capture_output=True, text=True, timeout=25)
+            except Exception as e:
+                return None
+
+        t = _nginx_t()
+        if t is None or t.returncode != 0:
+            err_out = ((t.stderr or "") + (t.stdout or ""))[-600:] if t else "执行超时"
+            with open(vhost_path, "w", encoding="utf-8") as f:
+                f.write(orig_text)
+            _nginx_t()
+            if enable and not prev_mirror_enabled:
+                _call_daemon("/api/config", "POST", {"mirror_enabled": False}, timeout=30)
+            return {"status": False, "msg": "Nginx 配置校验未通过，已自动回滚原配置。详情：" + err_out}
+
+        try:
+            rl = subprocess.run([nginx_bin, "-s", "reload"], capture_output=True, text=True, timeout=25)
+        except Exception as e:
+            rl = None
+        if rl is None or rl.returncode != 0:
+            with open(vhost_path, "w", encoding="utf-8") as f:
+                f.write(orig_text)
+            subprocess.run([nginx_bin, "-s", "reload"], capture_output=True, text=True, timeout=25)
+            if enable and not prev_mirror_enabled:
+                _call_daemon("/api/config", "POST", {"mirror_enabled": False}, timeout=30)
+            return {"status": False, "msg": "Nginx reload 失败，已回滚配置并恢复 reload"}
+
+        # 关闭 mirror 时若没有任何其他站点使用 mirror，则同步关闭核心监听器
+        other_mirror = False
+        if not enable:
+            try:
+                for fn in os.listdir(VHOST_DIR):
+                    if fn.endswith(".conf") and os.path.join(VHOST_DIR, fn) != vhost_path:
+                        with open(os.path.join(VHOST_DIR, fn), "r", encoding="utf-8", errors="ignore") as f:
+                            if "# BEGIN KWAF_MIRROR" in f.read():
+                                other_mirror = True
+                                break
+            except Exception:
+                pass
+        if not enable and not other_mirror and prev_mirror_enabled:
+            _call_daemon("/api/config", "POST", {"mirror_enabled": False}, timeout=30)
+
+        if enable:
+            return {"status": True, "msg": "已为站点「%s」的 %d 个 server 块接入 Nginx mirror 旁路观察，业务流量零延迟影响，可到下方查看评估报告。" % (site, inserted_count)}
+        return {"status": True, "msg": "已移除站点「%s」的 mirror 旁路观察配置并重载 Nginx。" % site}
+
+    def get_master_overview(self, get=None):
+        return _wrap(_call_daemon("/api/cluster/overview", "GET", timeout=30), "查询成功")
+
+    def push_master_policy(self, get=None):
+        raw = str(_get(get, "payload", "")).strip()
+        try:
+            data = json.loads(raw) if raw else {}
+        except Exception as e:
+            return {"status": False, "msg": "参数 JSON 解析失败：%s" % e}
+        if not isinstance(data, dict):
+            return {"status": False, "msg": "参数格式错误"}
+        flags = {}
+        for k in ("push_whitelist", "push_blacklist", "push_patches", "push_exceptions"):
+            flags[k] = _to_bool(data.get(k, False))
+        if not any(flags.values()):
+            return {"status": False, "msg": "请至少勾选一项要下发的策略内容"}
+        peer_urls = data.get("peer_urls")
+        clean_peers = []
+        if isinstance(peer_urls, list):
+            for u in peer_urls:
+                s = str(u).strip()
+                if s.startswith("http://") or s.startswith("https://"):
+                    clean_peers.append(s[:200])
+        ban_sec = _to_int(data.get("ban_sec", 1800), 1800)
+        if ban_sec < 60 or ban_sec > 864000:
+            return {"status": False, "msg": "封禁同步时长需在 60-864000 秒之间"}
+        payload = dict(flags)
+        payload["peer_urls"] = clean_peers
+        payload["ban_sec"] = ban_sec
+        return _wrap(_call_daemon("/api/cluster/push_policy", "POST", payload, timeout=90), "策略已下发")

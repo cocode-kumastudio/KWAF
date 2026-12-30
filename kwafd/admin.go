@@ -105,6 +105,7 @@ func (a *App) applyConfigCore(next *Config) (map[string]interface{}, error) {
 	// 规则更新前正常流量回放预检：发现 VirtualPatches 规则集变化且新增误报率超阈值时拒绝切换（尚未改动端口与线上引擎）
 	if !skipPrecheck && oldCfg != nil && !reflect.DeepEqual(oldCfg.VirtualPatches, next.VirtualPatches) {
 		rep := runNormalTrafficPrecheck(a, box, next.Advanced.UpdatePrecheckMaxFP, false)
+		a.appendFPSampleRegression(rep, box, false)
 		if ok, _ := rep["passed"].(bool); !ok {
 			return nil, precheckErrorMessage(rep)
 		}
@@ -138,6 +139,10 @@ func (a *App) applyConfigCore(next *Config) (map[string]interface{}, error) {
 	}
 
 	a.engine.Swap(box)
+	if serr := a.engine.ApplyShadow(next); serr != nil {
+		log.Printf("[kwafd] 影子规则盒编译失败（不影响主防护规则）: %v", serr)
+	}
+	a.getMetrics().Apply(next)
 	a.prefixMu.Lock()
 	a.prefixes = prefixes
 	a.blockPrefixes = blockPrefixes
@@ -411,6 +416,13 @@ func (a *App) handleAdmin(w http.ResponseWriter, r *http.Request) {
 			if sc.UpstreamHTTPS == "" {
 				sc.UpstreamHTTPS = existing.UpstreamHTTPS
 			}
+			if sc.UpstreamTimeoutSec == 0 {
+				sc.UpstreamTimeoutSec = existing.UpstreamTimeoutSec
+			}
+			if sc.TechStack == "" {
+				sc.TechStack = existing.TechStack
+			}
+			sc.TechStackPrune = existing.TechStackPrune
 		}
 		next.Sites[req.Name] = sc
 		next.ProxyEnabled = true
@@ -857,6 +869,12 @@ func (a *App) handleAdmin(w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.HasPrefix(path, "/api/patch_factory/") {
 		a.handlePatchFactoryAdmin(w, r)
+		return
+	}
+	if a.handleV264Admin(w, r) {
+		return
+	}
+	if a.handleMasterAdmin(w, r) {
 		return
 	}
 	if strings.HasPrefix(path, "/api/cluster/") {

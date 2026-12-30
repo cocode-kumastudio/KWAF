@@ -49,7 +49,7 @@
   <div class="wrap hero-grid">
     <div>
       <div class="badges">
-        <span class="badge g">v26.0.0</span>
+        <span class="badge g">v26.4.0</span>
         <span class="badge">Apache-2.0 开源</span>
         <span class="badge">Go 1.23 + Coraza</span>
         <span class="badge o">OWASP CRS 4.18</span>
@@ -435,7 +435,7 @@
               <table>
                 <thead><tr><th>参数</th><th>作用</th><th>示例</th></tr></thead>
                 <tbody>
-                  <tr><td><code>--version</code></td><td>指定安装某个版本标签</td><td><code>bash install.sh --version v26.0.0</code></td></tr>
+                  <tr><td><code>--version</code></td><td>指定安装某个版本标签</td><td><code>bash install.sh --version v26.4.0</code></td></tr>
                   <tr><td><code>--build</code></td><td>强制从源码编译，跳过预编译二进制下载</td><td><code>bash install.sh --build</code></td></tr>
                   <tr><td><code>--takeover</code></td><td>安装完成后立即接管指定宝塔站点，可多次指定</td><td><code>bash install.sh --takeover example.com</code></td></tr>
                   <tr><td><code>--no-panel</code></td><td>只安装核心服务与 kwaf 终端命令，不装宝塔插件与菜单</td><td><code>bash install.sh --no-panel</code></td></tr>
@@ -604,7 +604,7 @@
       </details>
       <details>
         <summary>怎么升级？会不会丢配置？</summary>
-        <div class="faq-body">再次执行同一行安装命令即为安全升级。脚本会自动备份旧二进制与插件目录，并保留 <code>config.json</code>、站点配置与业务数据。也可以用 <code>bash install.sh --version v26.0.0</code> 指定版本，或 <code>--update-crs</code> 顺带刷新 CRS 规则库。</div>
+        <div class="faq-body">再次执行同一行安装命令即为安全升级。脚本会自动备份旧二进制与插件目录，并保留 <code>config.json</code>、站点配置与业务数据。也可以用 <code>bash install.sh --version v26.4.0</code> 指定版本，或 <code>--update-crs</code> 顺带刷新 CRS 规则库。</div>
       </details>
       <details>
         <summary>担心误伤正常业务怎么办？</summary>

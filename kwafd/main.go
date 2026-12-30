@@ -39,6 +39,9 @@ type App struct {
 	advOnce sync.Once
 	adv     *AdvancedModules
 
+	metricsOnce sync.Once
+	metrics     *kwafMetrics
+
 	startTime time.Time
 }
 
@@ -99,6 +102,7 @@ func main() {
 		startTime: time.Now(),
 	}
 	a.proxy = NewProxyManager(a)
+	metricsBansProvider = func() []*BanEntry { return a.bans.List() }
 	setClusterOwnerApp(a)
 	adv := a.getAdv()
 	adv.cluster.ApplyConfig(cfg)
@@ -141,6 +145,7 @@ func main() {
 	if err := a.startAdminServer(); err != nil {
 		log.Fatalf("[kwafd] 启动管理接口失败: %v", err)
 	}
+	a.getMetrics().Apply(cfg)
 
 	go a.clusterSyncLoop()
 	go func() {
@@ -148,6 +153,11 @@ func main() {
 		defer ticker.Stop()
 		certTicker := time.NewTicker(60 * time.Second)
 		defer certTicker.Stop()
+		promoteTicker := time.NewTicker(30 * time.Minute)
+		defer promoteTicker.Stop()
+		stackTicker := time.NewTicker(5 * time.Minute)
+		defer stackTicker.Stop()
+		lastStackFPInit := false
 		rolloutFastTicker := time.NewTicker(3 * time.Second)
 		defer rolloutFastTicker.Stop()
 		lastCFSync := time.Now()
@@ -169,6 +179,13 @@ func main() {
 				a.events.SaveStats()
 				adv.prof.SaveIfDirty()
 				adv.fps.Cleanup()
+				a.getMetrics().tickTimeSeries(len(a.bans.List()), 0)
+				if !lastStackFPInit {
+					lastStackFPInit = true
+					globalTechStacks.mu.Lock()
+					globalTechStacks.lastPruneFP = techStackPruneFingerprint(cfgNow)
+					globalTechStacks.mu.Unlock()
+				}
 				if cfgNow.Advanced.CFAutoSync && time.Since(lastCFSync) >= 24*time.Hour {
 					lastCFSync = time.Now()
 					go func() { _ = adv.cfip.Sync() }()
@@ -180,6 +197,8 @@ func main() {
 					a.proxy.rebuildCerts(cfgNow)
 					a.proxy.mu.Unlock()
 				}
+			case <-promoteTicker.C:
+				a.tickShadowAutoPromote()
 			}
 		}
 	}()
@@ -205,6 +224,7 @@ func main() {
 		}
 	}
 	adv.prof.SaveIfDirty()
+	a.getMetrics().Apply(&Config{MetricsListen: ""})
 	adv.cluster.ApplyConfig(&Config{Advanced: AdvancedConfig{ClusterEnabled: false}})
 	a.events.Close()
 	a.proxy.ShutdownAll()

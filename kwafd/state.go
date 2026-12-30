@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -25,7 +26,7 @@ type BanEntry struct {
 }
 
 type BanManager struct {
-	mu    sync.Mutex
+	mu    sync.RWMutex
 	items map[string]*BanEntry
 	path  string
 }
@@ -48,7 +49,16 @@ func (bm *BanManager) load() {
 }
 
 func (bm *BanManager) saveLocked() {
-	_ = saveJSONAtomic(bm.path, bm.items, 0600)
+	snapshot := make(map[string]*BanEntry, len(bm.items))
+	for k, e := range bm.items {
+		if e == nil {
+			continue
+		}
+		cp := *e
+		cp.Hits = atomic.LoadInt64(&e.Hits)
+		snapshot[k] = &cp
+	}
+	_ = saveJSONAtomic(bm.path, snapshot, 0600)
 }
 
 func (bm *BanManager) Add(ip string, durSec int, reason, typ string) *BanEntry {
@@ -82,20 +92,28 @@ func (bm *BanManager) Add(ip string, durSec int, reason, typ string) *BanEntry {
 }
 
 func (bm *BanManager) CheckAndHit(ip string) (*BanEntry, bool) {
-	bm.mu.Lock()
-	defer bm.mu.Unlock()
+	bm.mu.RLock()
 	e, ok := bm.items[ip]
 	if !ok {
+		bm.mu.RUnlock()
 		return nil, false
 	}
 	now := time.Now().Unix()
 	if e.ExpiresAt != 0 && now >= e.ExpiresAt {
-		delete(bm.items, ip)
-		bm.saveLocked()
+		bm.mu.RUnlock()
+		bm.mu.Lock()
+		if cur, still := bm.items[ip]; still && cur == e {
+			delete(bm.items, ip)
+			bm.saveLocked()
+		}
+		bm.mu.Unlock()
 		return nil, false
 	}
-	e.Hits++
-	return e, true
+	hits := atomic.AddInt64(&e.Hits, 1)
+	cp := *e
+	cp.Hits = hits
+	bm.mu.RUnlock()
+	return &cp, true
 }
 
 func (bm *BanManager) Remove(ip string) bool {
@@ -155,6 +173,7 @@ func (bm *BanManager) List() []*BanEntry {
 			continue
 		}
 		cp := *e
+		cp.Hits = atomic.LoadInt64(&e.Hits)
 		out = append(out, &cp)
 	}
 	if changed {
@@ -178,13 +197,32 @@ type tokenBucket struct {
 	lastHit int64
 }
 
-type RateLimiter struct {
+const lockShardCount = 64
+
+type rateShard struct {
 	mu      sync.Mutex
 	buckets map[string]*tokenBucket
 }
 
+type RateLimiter struct {
+	shards [lockShardCount]rateShard
+}
+
+func fnvShard(key string) uint32 {
+	h := uint32(2166136261)
+	for i := 0; i < len(key); i++ {
+		h ^= uint32(key[i])
+		h *= 16777619
+	}
+	return h & (lockShardCount - 1)
+}
+
 func NewRateLimiter() *RateLimiter {
-	return &RateLimiter{buckets: map[string]*tokenBucket{}}
+	rl := &RateLimiter{}
+	for i := range rl.shards {
+		rl.shards[i].buckets = map[string]*tokenBucket{}
+	}
+	return rl
 }
 
 func (rl *RateLimiter) Allow(key string, maxPerWindow, windowSec int) (bool, int) {
@@ -194,12 +232,13 @@ func (rl *RateLimiter) Allow(key string, maxPerWindow, windowSec int) (bool, int
 	if burst < 1 {
 		burst = 1
 	}
-	rl.mu.Lock()
-	defer rl.mu.Unlock()
-	b, ok := rl.buckets[key]
+	sh := &rl.shards[fnvShard(key)]
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+	b, ok := sh.buckets[key]
 	if !ok {
 		b = &tokenBucket{tokens: burst, last: now, lastHit: int64(now)}
-		rl.buckets[key] = b
+		sh.buckets[key] = b
 	}
 	elapsed := now - b.last
 	if elapsed > 0 {
@@ -221,36 +260,49 @@ func (rl *RateLimiter) Allow(key string, maxPerWindow, windowSec int) (bool, int
 
 func (rl *RateLimiter) Cleanup() {
 	now := time.Now().Unix()
-	rl.mu.Lock()
-	defer rl.mu.Unlock()
-	for k, b := range rl.buckets {
-		if now-b.lastHit > 900 {
-			delete(rl.buckets, k)
+	for i := range rl.shards {
+		sh := &rl.shards[i]
+		sh.mu.Lock()
+		for k, b := range sh.buckets {
+			if now-b.lastHit > 900 {
+				delete(sh.buckets, k)
+			}
 		}
+		sh.mu.Unlock()
 	}
 }
 
-type BruteTracker struct {
+type bruteShard struct {
 	mu      sync.Mutex
 	attempt map[string][]int64
 }
 
+type BruteTracker struct {
+	shards [lockShardCount]bruteShard
+}
+
 func NewBruteTracker() *BruteTracker {
-	return &BruteTracker{attempt: map[string][]int64{}}
+	bt := &BruteTracker{}
+	for i := range bt.shards {
+		bt.shards[i].attempt = map[string][]int64{}
+	}
+	return bt
 }
 
 func (bt *BruteTracker) Reset(key string) {
-	bt.mu.Lock()
-	defer bt.mu.Unlock()
-	delete(bt.attempt, key)
+	sh := &bt.shards[fnvShard(key)]
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+	delete(sh.attempt, key)
 }
 
 func (bt *BruteTracker) Record(key string, windowSec int) int {
 	now := time.Now().Unix()
 	cutoff := now - int64(windowSec)
-	bt.mu.Lock()
-	defer bt.mu.Unlock()
-	arr := bt.attempt[key]
+	sh := &bt.shards[fnvShard(key)]
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+	arr := sh.attempt[key]
 	keep := arr[:0]
 	for _, t := range arr {
 		if t >= cutoff {
@@ -258,26 +310,29 @@ func (bt *BruteTracker) Record(key string, windowSec int) int {
 		}
 	}
 	keep = append(keep, now)
-	bt.attempt[key] = keep
+	sh.attempt[key] = keep
 	return len(keep)
 }
 
 func (bt *BruteTracker) Cleanup() {
 	cutoff := time.Now().Unix() - 3600
-	bt.mu.Lock()
-	defer bt.mu.Unlock()
-	for k, arr := range bt.attempt {
-		keep := arr[:0]
-		for _, t := range arr {
-			if t >= cutoff {
-				keep = append(keep, t)
+	for i := range bt.shards {
+		sh := &bt.shards[i]
+		sh.mu.Lock()
+		for k, arr := range sh.attempt {
+			keep := arr[:0]
+			for _, t := range arr {
+				if t >= cutoff {
+					keep = append(keep, t)
+				}
+			}
+			if len(keep) == 0 {
+				delete(sh.attempt, k)
+			} else {
+				sh.attempt[k] = keep
 			}
 		}
-		if len(keep) == 0 {
-			delete(bt.attempt, k)
-		} else {
-			bt.attempt[k] = keep
-		}
+		sh.mu.Unlock()
 	}
 }
 

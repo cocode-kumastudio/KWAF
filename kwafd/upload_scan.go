@@ -165,12 +165,18 @@ func ScanUploadRequest(r *http.Request, bodyLimit int64) *UploadVerdict {
 	if limit < 16*1024*1024 {
 		limit = 16 * 1024 * 1024
 	}
-	origBody := r.Body
-	if origBody == nil {
+	if r.Body == nil {
 		return nil
 	}
-	buf, readErr := io.ReadAll(io.LimitReader(origBody, limit))
-	r.Body = io.NopCloser(io.MultiReader(bytes.NewReader(buf), origBody))
+	var buf []byte
+	var readErr error
+	if getRequestBodyCache(r) != nil {
+		buf, _, readErr = ensureBodyPrefix(r, limit)
+	} else {
+		origBody := r.Body
+		buf, readErr = io.ReadAll(io.LimitReader(origBody, limit))
+		r.Body = io.NopCloser(io.MultiReader(bytes.NewReader(buf), origBody))
+	}
 	if readErr != nil || len(buf) == 0 {
 		return nil
 	}

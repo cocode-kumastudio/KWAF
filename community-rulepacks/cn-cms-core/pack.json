@@ -1,0 +1,108 @@
+{
+  "name": "KWAF 国内 CMS 高危专杀社区包",
+  "description": "Apache-2.0 开源：覆盖 ThinkPHP、WordPress、织梦 DedeCMS、PHPUnit 等国内高发漏洞的 10 条高精度虚拟补丁，经正样本全命中与反样本零误报门禁验证。",
+  "pack_id": "cn-cms-core",
+  "version": "1.0.0",
+  "patches": [
+    {
+      "id": 1910001,
+      "name": "ThinkPHP 5 invokefunction 远程代码执行",
+      "cve": "",
+      "cms": "ThinkPHP 5.x",
+      "severity": "critical",
+      "enabled": true,
+      "action": "block",
+      "rule": "SecRule REQUEST_URI \"@rx (?i)(?:invokefunction[^#\\s]{0,200}(?:call_user_func|system|exec|shell_exec|passthru|phpinfo|assert)|[?&]function=(?:call_user_func(?:_array)?|system|exec|shell_exec|passthru|phpinfo|assert)(?:%5b|\\[|&|$))\" \"id:1910001,phase:1,deny,status:403,log,msg:'ThinkPHP invokefunction remote code execution attempt',tag:'KWAF-CN-TP5'\""
+    },
+    {
+      "id": 1910002,
+      "name": "ThinkPHP 5 _method=__construct 参数注入 RCE",
+      "cve": "",
+      "cms": "ThinkPHP 5.x",
+      "severity": "critical",
+      "enabled": true,
+      "action": "block",
+      "rule": "SecRule REQUEST_URI \"@rx (?i)(?:_method(?:=|%3d)+__construct|filter(?:%5b|\\[)[^\\]&]{0,10}(?:%5d|\\])=(?:system|exec|shell_exec|passthru|assert|phpinfo))\" \"id:1910002,phase:1,deny,status:403,log,msg:'ThinkPHP _method __construct filter RCE attempt',tag:'KWAF-CN-TP5'\""
+    },
+    {
+      "id": 1910003,
+      "name": "ThinkPHP Request/input 控制器 RCE 探测",
+      "cve": "",
+      "cms": "ThinkPHP 5.x",
+      "severity": "high",
+      "enabled": true,
+      "action": "block",
+      "rule": "SecRule REQUEST_URI \"@rx (?i)think(?:%5c|\\\\)request(?:%2f|/)(?:input|invokefunction)\" \"id:1910003,phase:1,deny,status:403,log,msg:'ThinkPHP internal controller RCE probe',tag:'KWAF-CN-TP5'\""
+    },
+    {
+      "id": 1910004,
+      "name": "ThinkPHP 模板文件写入 RCE",
+      "cve": "",
+      "cms": "ThinkPHP 5.x",
+      "severity": "critical",
+      "enabled": true,
+      "action": "block",
+      "rule": "SecRule REQUEST_URI \"@rx (?i)think(?:%5c|\\\\)template(?:%5c|\\\\)(?:driver(?:%5c|\\\\)file|file)(?:%5c|\\\\|/)write\" \"id:1910004,phase:1,deny,status:403,log,msg:'ThinkPHP template file write RCE attempt',tag:'KWAF-CN-TP5'\""
+    },
+    {
+      "id": 1910005,
+      "name": "PHP GLOBALS 变量覆盖（织梦/PHPCMS）",
+      "cve": "",
+      "cms": "PHP / DedeCMS",
+      "severity": "high",
+      "enabled": true,
+      "action": "block",
+      "rule": "SecRule REQUEST_URI \"@rx (?i)(?:\\?|&|%3f)GLOBALS(?:\\[|%5b|\\.|%2e)\" \"id:1910005,phase:1,deny,status:403,log,msg:'PHP GLOBALS parameter overwrite exploit',tag:'KWAF-CN-PHP'\""
+    },
+    {
+      "id": 1910006,
+      "name": "WordPress xmlrpc system.multicall 暴力破解放大",
+      "cve": "",
+      "cms": "WordPress",
+      "severity": "high",
+      "enabled": true,
+      "action": "block",
+      "rule": "SecRule REQUEST_URI \"@rx (?i)/xmlrpc\\.php(?:\\?|$)\" \"id:1910011,phase:1,pass,nolog,ctl:forceRequestBodyVariable=On\"\nSecRule REQUEST_URI \"@rx (?i)/xmlrpc\\.php(?:\\?|$)\" \"id:1910006,phase:2,deny,status:403,log,msg:'WordPress xmlrpc system.multicall brute-force amplification',tag:'KWAF-CN-WP',chain\"\nSecRule REQUEST_BODY \"@rx (?i)<methodName>\\s*system\\.multicall\\s*</methodName>\" \"t:none\""
+    },
+    {
+      "id": 1910007,
+      "name": "WordPress wp-config.php 备份泄露探测",
+      "cve": "",
+      "cms": "WordPress",
+      "severity": "medium",
+      "enabled": true,
+      "action": "block",
+      "rule": "SecRule REQUEST_URI \"@rx (?i)(?:wp-config\\.php\\.(?:bak|old|save|swp|orig|txt|inc|1)|wp-config\\.php~|\\.wp-config\\.php\\.swp)\" \"id:1910007,phase:1,deny,status:403,log,msg:'WordPress wp-config backup source code leak probe',tag:'KWAF-CN-WP'\""
+    },
+    {
+      "id": 1910008,
+      "name": "织梦 DedeCMS plupload 任意 PHP 上传",
+      "cve": "",
+      "cms": "DedeCMS",
+      "severity": "high",
+      "enabled": true,
+      "action": "block",
+      "rule": "SecRule REQUEST_URI \"@rx (?i)/plus/plupload(?:/|\\.php|$)\" \"id:1910008,phase:2,deny,status:403,log,msg:'DedeCMS plupload arbitrary PHP file upload attempt',tag:'KWAF-CN-DEDECMS',chain\"\nSecRule ARGS|REQUEST_BODY \"@rx (?i)\\.(?:php[0-9]?|phtml|phar)(?:[\\s\\\"'&;?#]|$)\" \"t:none\""
+    },
+    {
+      "id": 1910009,
+      "name": "PHPUnit eval-stdin.php RCE（CVE-2017-9841）",
+      "cve": "CVE-2017-9841",
+      "cms": "通用 PHP 组件",
+      "severity": "critical",
+      "enabled": true,
+      "action": "block",
+      "rule": "SecRule REQUEST_URI \"@rx (?i)/vendor/phpunit/phpunit/src/util/php/eval-stdin\\.php(?:\\?|$)\" \"id:1910009,phase:1,deny,status:403,log,msg:'PHPUnit eval-stdin remote code execution probe (CVE-2017-9841)',tag:'KWAF-CN-COMPONENT'\""
+    },
+    {
+      "id": 1910010,
+      "name": "数据库 SQL 备份导出文件泄露探测",
+      "cve": "",
+      "cms": "通用数据防护",
+      "severity": "medium",
+      "enabled": true,
+      "action": "block",
+      "rule": "SecRule REQUEST_URI \"@rx (?i)(?:^|/)(?:dump|database|db_backup|mysql_backup)\\d*\\.sql(?:\\.(?:gz|zip|bz2|7z))?(?:\\?|$)\" \"id:1910010,phase:1,deny,status:403,log,msg:'Database SQL dump archive exposure attempt',tag:'KWAF-CN-DATA'\""
+    }
+  ]
+}

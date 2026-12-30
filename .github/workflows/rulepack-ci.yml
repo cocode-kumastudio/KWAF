@@ -1,0 +1,84 @@
+name: Community Rulepacks CI
+
+on:
+  pull_request:
+    paths:
+      - 'community-rulepacks/**'
+      - 'build/build_community_packs.py'
+      - 'kwafd/**'
+      - '.github/workflows/rulepack-ci.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'community-rulepacks/**'
+      - 'build/build_community_packs.py'
+      - '.github/workflows/rulepack-ci.yml'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: '强制签名并发布到 community-packs-latest Release（需要已配置 KWAF_PACK_ED25519_PRIVATE_KEY）'
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.10'
+
+      - name: Run Coraza positive/negative sample gate
+        run: |
+          python build/build_community_packs.py --verify-only
+
+      - name: Build kwafd and rehearse Ed25519 sign/verify with ephemeral key
+        run: |
+          mkdir -p build
+          (cd kwafd && CGO_ENABLED=0 go build -trimpath -buildvcs=false -o "$PWD/build/kwafd-ci" .)
+          TMPK="$(mktemp -d)"
+          ./build/kwafd-ci pack-keygen --dir "$TMPK"
+          python build/build_community_packs.py --skip-go-test --kwafd build/kwafd-ci \
+            --priv-file "$TMPK/vendor_private.key" --out "$TMPK/dist"
+          python - "$TMPK" <<'PY'
+          import json, sys
+          from pathlib import Path
+          t = Path(sys.argv[1])
+          derived = (t / "dist/vendor_public.key").read_text().strip()
+          generated = (t / "vendor_public.key").read_text().strip()
+          assert derived == generated, "derived public key mismatch with pack-keygen"
+          idx = json.loads((t / "dist/index.json").read_text())
+          assert len(idx["packs"]) >= 1
+          print("ephemeral sign/verify rehearsal OK:", len(idx["packs"]), "packs")
+          PY
+          rm -rf "$TMPK"
+
+      - name: Sign official KWPK2 packs and publish rolling release
+        if: github.event_name != 'pull_request' && (github.event_name == 'push' || inputs.publish)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PACK_PRIV: ${{ secrets.KWAF_PACK_ED25519_PRIVATE_KEY }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ -z "$PACK_PRIV" ]; then
+            if [ "${{ inputs.publish }}" = "true" ] && [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+              echo "错误：手动指定发布但未配置 GitHub Secret KWAF_PACK_ED25519_PRIVATE_KEY" >&2
+              exit 1
+            fi
+            echo "::notice::未配置 KWAF_PACK_ED25519_PRIVATE_KEY Secret，跳过官方签名发布（PR/门禁验证已全部通过）"
+            exit 0
+          fi
+          export KWAF_PACK_ED25519_PRIVATE_KEY="$PACK_PRIV"
+          python build/build_community_packs.py --skip-go-test --kwafd build/kwafd-ci \
+            --priv-env KWAF_PACK_ED25519_PRIVATE_KEY --out dist-rulepacks
+
+          TAG="community-packs-latest"
+          gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 || \
+            gh release create "$TAG" --repo "$REPO" --title "KWAF Community Signed Rule Packs (Latest)" \
+              --notes "由社区规则包 CI 自动验证正/反样本并用官方 Ed25519 私钥签名生成。下载 index.json 查看版本与 SHA-256，下载 vendor_public.key 填入面板验签公钥。" --latest=false
+          gh release upload "$TAG" dist-rulepacks/* --repo "$REPO" --clobber

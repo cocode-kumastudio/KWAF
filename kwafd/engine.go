@@ -2,9 +2,9 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"os"
@@ -44,11 +44,12 @@ func (r *InspectResult) Close() {
 }
 
 type EngineManager struct {
-	box     atomic.Pointer[wafBox]
-	mu      sync.Mutex
-	lastMu  sync.RWMutex
-	lastOK  bool
-	lastErr string
+	box       atomic.Pointer[wafBox]
+	shadowBox atomic.Pointer[wafBox]
+	mu        sync.Mutex
+	lastMu    sync.RWMutex
+	lastOK    bool
+	lastErr   string
 }
 
 func NewEngineManager() *EngineManager {
@@ -90,11 +91,34 @@ func (em *EngineManager) Apply(cfg *Config) error {
 		return err
 	}
 	em.box.Store(box)
+	em.ApplyShadow(cfg)
 	em.setStatus(true, "")
 	return nil
 }
 
+// ApplyShadow 编译并热替换影子规则盒；未启用或无影子规则时清空影子盒（返回 nil 表示当前无影子规则）。
+func (em *EngineManager) ApplyShadow(cfg *Config) error {
+	if !cfgNeedsShadowBox(cfg) {
+		em.shadowBox.Store(nil)
+		return nil
+	}
+	sbox, err := buildShadowWAFBox(cfg)
+	if err != nil {
+		return err
+	}
+	em.shadowBox.Store(sbox)
+	return nil
+}
+
 func buildWAFBox(cfg *Config, candidatePatch *VirtualPatch) (*wafBox, error) {
+	return buildWAFBoxMode(cfg, candidatePatch, false)
+}
+
+func buildShadowWAFBox(cfg *Config) (*wafBox, error) {
+	return buildWAFBoxMode(cfg, nil, true)
+}
+
+func buildWAFBoxMode(cfg *Config, candidatePatch *VirtualPatch, shadowBox bool) (*wafBox, error) {
 	crsSetup := filepath.Join(CRSDir, "crs-setup.conf")
 	if _, err := os.Stat(crsSetup); err != nil {
 		crsSetup = filepath.Join(CRSDir, "crs-setup.conf.example")
@@ -119,7 +143,11 @@ func buildWAFBox(cfg *Config, candidatePatch *VirtualPatch) (*wafBox, error) {
 	sb.WriteString("SecDataDir /tmp/\n")
 	sb.WriteString(fmt.Sprintf("SecRequestBodyInMemoryLimit 131072\n"))
 	sb.WriteString(fmt.Sprintf("SecRequestBodyLimit %d\n", bodyLimit))
-	sb.WriteString("SecRequestBodyLimitAction ProcessPartial\n")
+	if cfg.BodyLimitAction == "reject" && !shadowBox {
+		sb.WriteString("SecRequestBodyLimitAction Reject\n")
+	} else {
+		sb.WriteString("SecRequestBodyLimitAction ProcessPartial\n")
+	}
 	sb.WriteString("Include " + strconv.Quote(crsSetup) + "\n")
 	sb.WriteString("SecRuleEngine On\n")
 	pl := cfg.CRSParanoiaLevel
@@ -128,6 +156,11 @@ func buildWAFBox(cfg *Config, candidatePatch *VirtualPatch) (*wafBox, error) {
 	}
 	// 在 CRS 规则文件（901-initialization 会检测变量是否已定义）之前显式设定阻断/检测严格度
 	sb.WriteString(fmt.Sprintf("SecAction \"id:900995,phase:1,pass,nolog,setvar:'tx.blocking_paranoia_level=%d',setvar:'tx.detection_paranoia_level=%d'\"\n", pl, pl))
+	if !shadowBox {
+		sb.WriteString(buildExceptionSecLang(cfg))
+		sb.WriteString(buildShadowDisableSecLang(cfg))
+		sb.WriteString(buildTechStackPruneSecLang(cfg))
+	}
 	for _, f := range crsRules {
 		sb.WriteString("Include " + strconv.Quote(f) + "\n")
 	}
@@ -137,15 +170,31 @@ func buildWAFBox(cfg *Config, candidatePatch *VirtualPatch) (*wafBox, error) {
 			sb.WriteString(fmt.Sprintf("SecRuleRemoveById %d\n", rid))
 		}
 	}
-	for _, f := range listConfFiles(CustomRulesDir) {
-		sb.WriteString("Include " + strconv.Quote(f) + "\n")
+	if !shadowBox {
+		for _, f := range listConfFiles(CustomRulesDir) {
+			sb.WriteString("Include " + strconv.Quote(f) + "\n")
+		}
 	}
 	for _, p := range cfg.VirtualPatches {
 		if !p.Enabled || strings.TrimSpace(p.Rule) == "" {
 			continue
 		}
+		if !shadowBox && p.Shadow {
+			continue
+		}
+		if shadowBox && !p.Shadow {
+			continue
+		}
+		act := p.Action
+		if shadowBox {
+			act = "block"
+		}
 		sb.WriteString("\n# KWAF virtual patch: " + sanitizeComment(p.Name+" "+p.CVE) + "\n")
-		sb.WriteString(normalizeRuleForAction(p.Rule, p.Action) + "\n")
+		sb.WriteString(normalizeRuleForAction(p.Rule, act) + "\n")
+	}
+	if shadowBox {
+		// 影子盒只关心被单独挑出的影子 CRS 规则与影子补丁，包级补丁不重复评估
+		goto AFTER_RULE_INCLUDES
 	}
 	if pv := packPatchStore.Load(); pv != nil {
 		if packRules, ok := pv.([]VirtualPatch); ok {
@@ -158,6 +207,7 @@ func buildWAFBox(cfg *Config, candidatePatch *VirtualPatch) (*wafBox, error) {
 			}
 		}
 	}
+AFTER_RULE_INCLUDES:
 	if candidatePatch != nil {
 		if strings.TrimSpace(candidatePatch.Rule) == "" {
 			return nil, errors.New("规则内容不能为空")
@@ -238,7 +288,11 @@ func hostPortToIPPort(r *http.Request) (string, int, string, int) {
 	return host, port, localHost, localPort
 }
 
-type onlyReader struct{ io.Reader }
+type bodySkipCtxKey struct{}
+
+func withBodyInspectionSkip(r *http.Request) *http.Request {
+	return r.WithContext(context.WithValue(r.Context(), bodySkipCtxKey{}, true))
+}
 
 func (em *EngineManager) InspectRequest(r *http.Request, bodyLimit int64) (*InspectResult, error) {
 	box := em.box.Load()
@@ -255,9 +309,12 @@ func inspectWithBox(box *wafBox, r *http.Request, bodyLimit int64) (*InspectResu
 
 	client, cport, server, sport := hostPortToIPPort(r)
 	tx.ProcessConnection(client, cport, server, sport)
-	uri := r.RequestURI
-	if uri == "" {
+	uri := ""
+	if r.URL != nil {
 		uri = r.URL.RequestURI()
+	}
+	if uri == "" {
+		uri = r.RequestURI
 	}
 	if r.Method == http.MethodConnect {
 		uri = strings.TrimPrefix(uri, "//")
@@ -287,28 +344,33 @@ func inspectWithBox(box *wafBox, r *http.Request, bodyLimit int64) (*InspectResu
 		return res, nil
 	}
 
-	if tx.IsRequestBodyAccessible() && r.Body != nil && r.Body != http.NoBody {
+	skipBody := false
+	if v, ok := r.Context().Value(bodySkipCtxKey{}).(bool); ok {
+		skipBody = v
+	}
+	if tx.IsRequestBodyAccessible() && r.Body != nil && r.Body != http.NoBody && !skipBody {
 		if bodyLimit <= 0 {
 			bodyLimit = 1048576
 		}
-		origBody := r.Body
-		buf, readErr := io.ReadAll(io.LimitReader(origBody, bodyLimit))
+		buf, _, readErr := ensureBodyPrefix(r, bodyLimit)
 		if readErr != nil {
 			tx.Close()
 			return nil, fmt.Errorf("读取请求体失败: %v", readErr)
 		}
-		r.Body = io.NopCloser(onlyReader{io.MultiReader(bytes.NewReader(buf), origBody)})
 		it, _, err := tx.ReadRequestBodyFrom(bytes.NewReader(buf))
 		if err != nil {
 			tx.Close()
+			resetBodyFromCache(r)
 			return nil, fmt.Errorf("写入规则缓冲失败: %v", err)
 		}
 		if it != nil {
 			res.interrupted = it
 			res.matches = collectMatches(tx, it)
+			resetBodyFromCache(r)
 			return res, nil
 		}
 	}
+	defer resetBodyFromCache(r)
 
 	it, err := tx.ProcessRequestBody()
 	if err != nil {

@@ -341,6 +341,7 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
     <button data-tab="overview" class="active" onclick="switchTab('overview')"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M7.5 13v5"/><path d="M12 9v9"/><path d="M16.5 5v13"/></svg></span>概览</button>
     <button data-tab="sites" onclick="switchTab('sites')"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><ellipse cx="12" cy="12" rx="4" ry="9"/></svg></span>站点防护</button>
     <button data-tab="rules" onclick="switchTab('rules')"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.6 4.2 5.6v5.9c0 4.9 3.3 9 7.8 10.6 4.5-1.6 7.8-5.7 7.8-10.6V5.6L12 2.6Z"/><path d="m8.4 12.1 2.4 2.4 4.8-4.9"/></svg></span>规则与补丁</button>
+    <button data-tab="fp" onclick="switchTab('fp')"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg></span>误报与优化</button>
     <button data-tab="bans" onclick="switchTab('bans')"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></svg></span>封禁与白名单</button>
     <button data-tab="acl" onclick="switchTab('acl')"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6a15 15 0 0 0 0 12.8M18.4 5.6a15 15 0 0 1 0 12.8M3 12h18"/><path d="m16.5 4.5 4 4m0-4-4 4" stroke="#dc2626"/></svg></span>访问控制</button>
     <button data-tab="logs" onclick="switchTab('logs')"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2.5H6.5A1.5 1.5 0 0 0 5 4v16a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 20V7.5L14 2.5Z"/><path d="M14 2.5V7.5h5"/><path d="M8.5 12.5h7"/><path d="M8.5 16.5h4.5"/></svg></span>攻击日志</button>
@@ -591,6 +592,122 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
             <thead><tr><th>时间</th><th>来源 IP</th><th>归属地</th><th>域名</th><th>URI</th><th>分类</th><th>动作</th><th>规则 ID</th><th>命中说明</th><th>操作</th></tr></thead>
             <tbody id="logsBody"><tr><td colspan="10" class="empty">加载中...</td></tr></tbody>
           </table>
+        </div>
+      </div>
+    </div>
+
+
+    <div class="tab-pane" id="pane-fp">
+      <div class="page-head">
+        <div><h2>误报治理与性能优化</h2><p>精准加白（不误伤全站）· 历史误报回归门禁 · 新规则影子观察 · 自检延迟曲线 · Mirror 零风险接入评估 · 多机主控下发</p></div>
+        <div class="page-actions"><button class="btn" onclick="loadFpTab(currentFpSub)">刷新当前面板</button></div>
+      </div>
+      <div class="subnav">
+        <button class="active" data-fp-sub="fpExcPane" onclick="switchFpSub('fpExcPane')">精准加白与样本库</button>
+        <button data-fp-sub="fpShadowPane" onclick="switchFpSub('fpShadowPane')">影子模式管理</button>
+        <button data-fp-sub="fpPerfPane" onclick="switchFpSub('fpPerfPane')">性能与延迟指标</button>
+        <button data-fp-sub="fpMirrorPane" onclick="switchFpSub('fpMirrorPane')">Mirror 旁路评估</button>
+        <button data-fp-sub="fpMasterPane" onclick="switchFpSub('fpMasterPane')">多机主控</button>
+      </div>
+
+      <div class="subpane active" id="fpExcPane">
+        <div class="alert alert-info" style="margin-bottom:14px">精准加白只在「指定域名 / 路径前缀 / 单个参数」内豁免特定规则 ID，其余站点、路径和参数仍受完整保护。每次加白自动留存脱敏样本到误报样本库，后续 <strong>CRS 在线更新、虚拟补丁保存都会自动回放这些样本</strong>，一旦发现会再次误拦即自动阻止上线。</div>
+        <div class="card">
+          <div class="card-h"><h3>精准加白规则列表</h3><span class="small" id="excFpCount">历史误报样本：-</span></div>
+          <div class="actions" style="margin-bottom:12px">
+            <button class="btn btn-primary" onclick="openExceptionModalManual()">+ 手动新增加白</button>
+            <button class="btn" onclick="loadExceptions()">刷新列表</button>
+            <button class="btn btn-danger-o" onclick="clearFPSamples()">清空误报样本库</button>
+          </div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>ID</th><th>规则 ID</th><th>作用域名</th><th>路径前缀</th><th>豁免参数</th><th>备注</th><th>状态</th><th>操作</th></tr></thead>
+            <tbody id="excBody"><tr><td colspan="8" class="empty">加载中...</td></tr></tbody>
+          </table></div>
+        </div>
+      </div>
+
+      <div class="subpane" id="fpShadowPane">
+        <div class="card">
+          <div class="card-h"><h3>影子模式（Shadow Mode）</h3><span class="small">放入影子的 CRS 规则与影子虚拟补丁命中只计数，绝不拦截线上请求</span></div>
+          <div id="shadowSummary" style="margin-bottom:12px"></div>
+          <div class="form-row" style="align-items:flex-end">
+            <div class="form-item" style="flex:2;margin-bottom:0"><label>添加 CRS 规则 ID 到影子观察（逗号分隔）</label><input type="text" id="shadowAddIds" class="mono" placeholder="例如 941100, 941160"></div>
+            <div class="form-item" style="margin-bottom:0"><label>自动转正小时数（0=仅手动）</label><input type="number" id="shadowPaneHours" min="0" max="720" value="24"></div>
+            <div class="form-item" style="margin-bottom:0"><div class="switch-line"><input type="checkbox" id="shadowPaneEnabled" checked> 启用影子引擎</div></div>
+          </div>
+          <div class="actions" style="margin-top:10px">
+            <button class="btn btn-primary" onclick="addShadowRules()">加入影子观察并开启</button>
+            <button class="btn" onclick="saveShadowPaneCfg()">保存影子开关与窗口</button>
+            <button class="btn" onclick="loadShadowStatus()">刷新统计</button>
+          </div>
+          <div class="form-help" style="margin-top:10px">已在影子中的 CRS 规则（点击 × 移出恢复拦截）：<span id="shadowIDChips">-</span></div>
+          <div class="form-help" style="margin-top:4px">影子中的虚拟补丁 ID：<span id="shadowPatchChips">-</span>（去「规则与补丁」编辑对应补丁可关闭其影子开关实现转正）</div>
+          <div class="table-wrap" style="margin-top:12px"><table>
+            <thead><tr><th>规则 ID</th><th>标签 / 说明</th><th>影子命中</th><th>独立 IP</th><th>已观察(小时)</th><th>最近样本 URI</th><th>操作</th></tr></thead>
+            <tbody id="shadowBody"><tr><td colspan="7" class="empty">暂无影子命中记录</td></tr></tbody>
+          </table></div>
+        </div>
+      </div>
+
+      <div class="subpane" id="fpPerfPane">
+        <div class="card">
+          <div class="card-h"><h3>检测延迟与回源耗时（分钟级曲线）</h3><span class="small">原子直方图无锁统计，24 小时滑动窗口</span></div>
+          <div class="actions" style="margin-bottom:12px">
+            <select id="latHours" onchange="loadLatencyMetrics()" style="width:auto"><option value="1">最近 1 小时</option><option value="6">最近 6 小时</option><option value="24" selected>最近 24 小时</option></select>
+            <button class="btn" onclick="loadLatencyMetrics()">刷新曲线</button>
+          </div>
+          <div id="latSummary" style="margin-bottom:10px">加载中...</div>
+          <div id="latencyChart" style="width:100%;overflow-x:auto"></div>
+          <div class="form-help" style="margin-top:10px">Prometheus 抓取端点：<code>http://127.0.0.1:19190/metrics</code>（仅监听本机回环；也可通过本机 UDS <code>GET /api/metrics/prometheus</code> 拉取）。指标含 kwaf_requests_total、kwaf_blocked_total、kwaf_inspect_duration_seconds_bucket 等。</div>
+        </div>
+      </div>
+
+      <div class="subpane" id="fpMirrorPane">
+        <div class="card">
+          <div class="card-h"><h3>Nginx Mirror 旁路观察（零风险试跑）</h3><span class="small">不接管 80/443、不改动回源链路，把真实流量镜像副本交给 KWAF 评估「若开启拦截会怎样」</span></div>
+          <div class="form-help" style="margin-top:0">工作原理：在站点 Nginx server 块中插入带标记的 mirror 配置，Nginx 异步发送子请求到 KWAF 回环监听口（默认 127.0.0.1:18081）后立即返回 204，<strong>完全不占用用户请求耗时</strong>。操作前自动备份 vhost 并执行 nginx -t，失败自动回滚。适合在正式接管某站点前评估拦截率与误报规则。</div>
+          <div class="form-row" style="align-items:flex-end;margin-top:12px">
+            <div class="form-item" style="flex:2;margin-bottom:0"><label>选择要配置 Mirror 的宝塔站点（vhost）</label><select id="mirrorSiteSelect"><option value="">加载站点列表中...</option></select></div>
+            <div class="form-item" style="margin-bottom:0"><label>Mirror 回环监听</label><input type="text" id="mirrorListenInput" class="mono" value="127.0.0.1:18081" placeholder="127.0.0.1:18081"></div>
+          </div>
+          <div class="actions" style="margin-top:10px">
+            <button class="btn btn-primary" onclick="setMirrorForSelected(true)">开启该站点 Mirror</button>
+            <button class="btn btn-danger-o" onclick="setMirrorForSelected(false)">关闭该站点 Mirror</button>
+            <button class="btn" onclick="loadMirrorPane()">刷新评估报告</button>
+            <button class="btn" onclick="resetMirrorStats()">清零统计重新计时</button>
+          </div>
+          <div id="mirrorSummary" style="margin-top:14px"></div>
+          <div class="form-help" id="mirrorRecommendation" style="margin-top:8px"></div>
+          <div class="grid-4" style="grid-template-columns:1fr 1fr;gap:16px;margin-top:14px">
+            <div><h4 style="margin:0 0 8px">高频命中规则 Top</h4><div class="table-wrap"><table><thead><tr><th>规则 ID</th><th>预估拦截次数</th><th>说明</th><th>处理</th></tr></thead><tbody id="mirrorRulesBody"></tbody></table></div></div>
+            <div><h4 style="margin:0 0 8px">高频命中路径 Top</h4><div class="table-wrap"><table><thead><tr><th>URI</th><th>命中次数</th></tr></thead><tbody id="mirrorUrisBody"></tbody></table></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="subpane" id="fpMasterPane">
+        <div class="card">
+          <div class="card-h"><h3>多机主控聚合看板</h3><span class="small">并发采集所有已启用集群节点的状态（节点在「高级防护 → 集群同步」中配置，需各机 cluster_token 一致）</span></div>
+          <div class="actions" style="margin-bottom:10px"><button class="btn" onclick="loadMasterOverview()">刷新各节点状态</button></div>
+          <div id="masterSummary" style="margin-bottom:10px"></div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>节点</th><th>版本</th><th>状态</th><th>总请求</th><th>拦截</th><th>429</th><th>封禁中</th><th>自检 P95 / P99</th></tr></thead>
+            <tbody id="masterNodesBody"><tr><td colspan="8" class="empty">点击刷新拉取各节点状态</td></tr></tbody>
+          </table></div>
+          <div id="masterTopIPs" style="margin-top:10px"></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><h3>一键下发策略到所有启用节点</h3><span class="small">通过 HMAC-SHA256 签名通道下发，节点收到后热加载并走灰度监控</span></div>
+          <div class="grid-4" style="margin-bottom:0">
+            <div class="form-item"><div class="switch-line"><input type="checkbox" id="mpPushWhitelist" checked> 同步 IP 白名单</div></div>
+            <div class="form-item"><div class="switch-line"><input type="checkbox" id="mpPushBlacklist"> 同步黑名单（IP/URL/UA）</div></div>
+            <div class="form-item"><div class="switch-line"><input type="checkbox" id="mpPushPatches"> 同步虚拟补丁</div></div>
+            <div class="form-item"><div class="switch-line"><input type="checkbox" id="mpPushExceptions" checked> 合并精准误报加白</div></div>
+          </div>
+          <div class="actions" style="margin-top:10px">
+            <button class="btn btn-primary" onclick="pushMasterPolicy()">立即下发到全部启用节点</button>
+            <span class="small">同时也会同步当前未过期的临时封禁 IP（共 <span id="mpBanCount">-</span> 个由核心自动附带）</span>
+          </div>
         </div>
       </div>
     </div>
@@ -1068,6 +1185,19 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
           <div class="form-help" style="margin-top:8px">请求体超出上限部分仍会完整转发给网站，仅检测前 N KB，保护大文件上传。</div>
         </div>
         <div class="card">
+          <div class="card-h"><h3>请求体超限策略、回源超时与规则影子</h3><span class="small">v26.4 新增 · 保存后热生效</span></div>
+          <div class="grid-4">
+            <div class="form-item"><label>请求体超出检测上限时</label><select id="cfgBodyLimitAction"><option value="process_partial">继续转发，仅检测前 N KB（默认）</option><option value="reject">拒绝上传，返回 HTTP 413</option><option value="pass_log">完整放行并记录 body 策略日志</option></select></div>
+            <div class="form-item"><label>全局回源首字节超时（秒）</label><input type="number" id="cfgUpstreamHeaderTimeoutSec" min="10" max="3600" placeholder="120"></div>
+            <div class="form-item"><label>启用规则影子模式</label><div class="switch-line"><input type="checkbox" id="cfgShadowEnabled"> 新规则先观察不拦截</div></div>
+            <div class="form-item"><label>影子自动转正窗口（小时）</label><input type="number" id="cfgShadowAutoPromoteHours" min="0" max="720" placeholder="24"><div class="form-help" style="margin-top:2px">满窗口且回放预检 0 误报才自动转正；填 0 表示仅手动转正。</div></div>
+          </div>
+          <div class="form-row" style="margin-bottom:0">
+            <div class="form-item" style="flex:2"><label>放入影子观察的 CRS 规则 ID（逗号分隔）</label><input type="text" id="cfgShadowRuleIDs" class="mono" placeholder="例如：941100, 920170 — 这些规则命中只记录到影子统计，不拦截线上请求"></div>
+            <div class="form-item"><label>Prometheus 指标监听地址（仅回环）</label><input type="text" id="cfgMetricsListen" class="mono" placeholder="127.0.0.1:19190"></div>
+          </div>
+        </div>
+        <div class="card">
           <div class="card-h"><h3>CC 频率限制（防刷）</h3><span class="small">按「来源 IP + 站点域名」令牌桶限速</span></div>
           <div class="grid-4">
             <div class="form-item"><label>CC 防护开关</label><div class="switch-line"><input type="checkbox" id="cfgCCEnabled"> 启用 CC 频率限制</div></div>
@@ -1329,6 +1459,9 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
         <div class="switch-line"><input type="checkbox" id="vpEnabled" checked> 启用该虚拟补丁</div>
       </div>
     </div>
+    <div class="form-item" style="margin-bottom:8px">
+      <div class="switch-line"><input type="checkbox" id="vpShadow"> 影子模式运行（命中只记录影子统计，不拦截线上流量，观察稳定后可一键转正）</div>
+    </div>
     <div class="form-item">
       <label>SecLang 规则内容 *（规则 ID 请使用 1000001 以上自定义段，避免与 CRS 冲突）</label>
       <textarea id="vpRule" rows="7" class="mono" style="width:100%" placeholder='SecRule REQUEST_URI "@beginsWith /wp-content/plugins/example/vuln.php" "id:1000101,phase:1,deny,status:403,log,msg:\x27Virtual Patch: CVE-XXXX-XXXX\x27"'></textarea>
@@ -1343,6 +1476,58 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
         <button class="btn" onclick="closeModal('patchModal')">取消</button>
         <button class="btn btn-primary" onclick="savePatch()">保存并热生效</button>
       </div>
+    </div>
+  </div>
+</div>
+
+
+<div class="modal-mask" id="exceptionModal">
+  <div class="modal" style="width:600px">
+    <div class="modal-h"><h3 id="excModalTitle">精准误报加白</h3><button type="button" class="modal-x" onclick="closeModal('exceptionModal')" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+    <input type="hidden" id="excEventId" value="0">
+    <div class="form-row">
+      <div class="form-item"><label>规则 ID *</label><input type="number" id="excRuleId" class="mono" placeholder="如 941100"></div>
+      <div class="form-item"><label>豁免作用域 *</label><select id="excScope" onchange="syncExcScopeInputs()" style="width:100%">
+        <option value="site_rule">仅当前域名豁免该规则（推荐）</option>
+        <option value="uri_rule">仅当前域名 + 该路径前缀豁免</option>
+        <option value="uri_param">仅当前域名 + 路径 + 指定参数豁免</option>
+        <option value="rule_only">全局所有站点豁免该规则（慎用）</option>
+      </select></div>
+    </div>
+    <div class="form-row">
+      <div class="form-item"><label>作用域名 Host</label><input id="excHost" class="mono" placeholder="如 example.com（支持 *.example.com）"></div>
+      <div class="form-item"><label>URI 路径前缀</label><input id="excUri" class="mono" placeholder="如 /api/search"></div>
+      <div class="form-item"><label>参数名 param</label><input id="excParam" class="mono" placeholder="如 keyword"></div>
+    </div>
+    <div class="form-item"><label>备注说明</label><input id="excNote" maxlength="200" placeholder="如：后台富文本编辑器误报 XSS"></div>
+    <div class="switch-line" style="margin-bottom:12px"><input type="checkbox" id="excSaveSample" checked> 将该次请求留存为脱敏误报样本（用于后续规则升级自动回放防误报）</div>
+    <div class="modal-f">
+      <button class="btn" onclick="closeModal('exceptionModal')">取消</button>
+      <button class="btn btn-primary" onclick="submitException()">确认精准加白</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-mask" id="siteTuningModal">
+  <div class="modal" style="width:540px">
+    <div class="modal-h"><h3 id="stTuneTitle">站点调优</h3><button type="button" class="modal-x" onclick="closeModal('siteTuningModal')" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+    <input type="hidden" id="stTuneName">
+    <div class="form-item"><label>站点回源首字节超时（秒，填 0 跟随全局默认）</label><input type="number" id="stTuneTimeout" min="0" max="3600" value="0"></div>
+    <div class="form-item"><label>站点技术栈（手动指定后优先于自动识别）</label>
+      <select id="stTuneStack" style="width:100%">
+        <option value="">自动识别（观察 Cookie / X-Powered-By / 后缀）</option>
+        <option value="php">PHP（如 WordPress / ThinkPHP / Laravel）</option>
+        <option value="java">Java（如 Spring / Tomcat / JSP）</option>
+        <option value="dotnet">.NET（如 ASP.NET / IIS）</option>
+        <option value="python">Python（如 Django / Flask）</option>
+        <option value="nodejs">Node.js（如 Express / Next.js）</option>
+      </select>
+    </div>
+    <div class="switch-line" style="margin-bottom:8px"><input type="checkbox" id="stTunePrune"> 按技术栈裁剪无关语言规则（如纯 Java 站点移除 PHP 专属规则标签，降低误报）</div>
+    <div class="form-help" id="stTuneHint" style="margin-bottom:12px"></div>
+    <div class="modal-f">
+      <button class="btn" onclick="closeModal('siteTuningModal')">取消</button>
+      <button class="btn btn-primary" onclick="saveSiteTuning()">保存并热生效</button>
     </div>
   </div>
 </div>
@@ -1676,6 +1861,7 @@ function switchTab(tab){
   if (tab === 'overview') loadOverview();
   else if (tab === 'sites') loadSites();
   else if (tab === 'rules') { loadRules(); loadSettingsQuiet(); }
+  else if (tab === 'fp') loadFpTab('fpExcPane');
   else if (tab === 'bans') { loadBans(); loadWhitelistQuiet(); loadBlockCidrsQuiet(); }
   else if (tab === 'acl') loadAclTab();
   else if (tab === 'logs') loadEvents();
@@ -1714,14 +1900,14 @@ function actionBadge(a){
   return '<span class="badge ' + m[0] + '">' + m[1] + '</span>';
 }
 function catText(c){
-  var m = {web:'Web攻击', acl:'访问控制', cc:'CC限流', brute:'登录爆破', scanner:'恶意扫描', ban:'封禁拦截', geo:'地域拦截', autoban:'自动封禁'};
+  var m = {web:'Web攻击', acl:'访问控制', cc:'CC限流', brute:'登录爆破', scanner:'恶意扫描', ban:'封禁拦截', geo:'地域拦截', autoban:'自动封禁', body:'请求体策略'};
   return m[c] || (c || '-');
 }
 
 function renderEventsRows(events, compact){
   if (!events || !events.length) return '<tr><td colspan="' + (compact ? 5 : 10) + '" class="empty">暂无安全事件记录，系统运行正常</td></tr>';
   var html = '';
-  events.forEach(function(ev){
+  events.forEach(function(ev, evIdx){
     var t = (ev.time || '').split(' ')[1] || ev.time || '';
     var msgCn = ev.rule_msg_cn || ev.rule_msg || (ev.rule_id ? ('规则 ' + ev.rule_id) : '安全策略命中');
     var tipMsg = (ev.rule_id ? ('[' + ev.rule_id + '] ') : '') + (ev.rule_msg || msgCn);
@@ -1737,7 +1923,7 @@ function renderEventsRows(events, compact){
         '<td style="white-space:nowrap">' + actionBadge(ev.action) + '</td>' +
         '<td class="mono" style="white-space:nowrap">' + (ev.rule_id || '-') + (ev.rule_ids && ev.rule_ids.length > 1 ? ' <span class="small" title="' + esc(ev.rule_ids.join(', ')) + '">+' + (ev.rule_ids.length - 1) + '</span>' : '') + '</td>' +
         '<td style="max-width:260px" title="' + esc(tipMsg + (ev.detail ? '\n' + ev.detail : '')) + '"><div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(msgCn) + '</div><div class="small" style="color:var(--subtle);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(ev.detail || ev.rule_msg || '') + '</div></td>' +
-        '<td><button class="btn btn-sm btn-danger-o" data-ban-ip="' + esc(ev.ip) + '">封禁IP</button></td></tr>';
+        '<td style="white-space:nowrap"><div class="ops-row">' + (ev.rule_id ? '<button class="btn btn-sm" data-exc-idx="' + evIdx + '" title="精准加白该规则，限定作用域不影响其它站点">加白</button>' : '') + '<button class="btn btn-sm btn-danger-o" data-ban-ip="' + esc(ev.ip) + '">封禁IP</button></div></td></tr>';
     }
   });
   return html;
@@ -1808,7 +1994,9 @@ async function loadOverview(silent){
   }).join('') : '<li class="rank-empty">暂无攻击来源统计</li>';
   topIpEl.onclick = function(e){
     var btn = e.target && e.target.closest ? e.target.closest('[data-ban-ip]') : null;
-    if (btn) quickBan(btn.getAttribute('data-ban-ip'));
+    if (btn) { quickBan(btn.getAttribute('data-ban-ip')); return; }
+    var eb = e.target && e.target.closest ? e.target.closest('[data-exc-idx]') : null;
+    if (eb) openExceptionFromEvent(parseInt(eb.getAttribute('data-exc-idx'), 10));
   };
 
   document.getElementById('topRules').innerHTML = (s.top_rules && s.top_rules.length) ? s.top_rules.map(function(x, i){
@@ -1882,6 +2070,7 @@ async function loadSites(){
       ops = '<div class="ops-row">' +
         '<button class="btn btn-sm ' + (s.kwaf_mode === 'observe' ? 'btn-primary' : '') + '" data-site-act="observe" data-name="' + dn + '">观察</button>' +
         '<button class="btn btn-sm ' + (s.kwaf_mode === 'block' ? 'btn-primary' : '') + '" data-site-act="block" data-name="' + dn + '">拦截</button>' +
+        '<button class="btn btn-sm" data-site-act="tune" data-name="' + dn + '">调优</button>' +
         '<button class="btn btn-sm btn-danger-o" data-site-act="disable" data-name="' + dn + '">关闭防护</button></div>';
     } else {
       ops = '<button class="btn btn-sm btn-primary" data-site-act="enable" data-name="' + dn + '">开启防护</button>';
@@ -1904,6 +2093,7 @@ async function loadSites(){
       if (act === 'enable') openEnableSite(name);
       else if (act === 'observe' || act === 'block') setMode(name, act);
       else if (act === 'disable') disableSite(name);
+      else if (act === 'tune') openSiteTuning(name);
     });
   }
 }
@@ -1965,7 +2155,7 @@ async function loadRules(){
     html += '<tr><td><b>' + esc(p.name) + '</b><div class="small mono">' + esc(p.cve || '无 CVE 编号') + '</div></td>' +
       '<td>' + esc(p.cms || '通用') + '</td>' +
       '<td><span class="badge ' + (p.severity === 'critical' || p.severity === 'high' ? 'b-red' : 'b-blue') + '">' + esc(p.severity) + '</span></td>' +
-      '<td>' + (p.action === 'log' ? '<span class="badge b-blue">仅记录</span>' : '<span class="badge b-red">拦截</span>') + '</td>' +
+      '<td>' + (p.shadow ? '<span class="badge b-blue">影子观察</span>' : (p.action === 'log' ? '<span class="badge b-blue">仅记录</span>' : '<span class="badge b-red">拦截</span>')) + '</td>' +
       '<td>' + (p.enabled ? '<span class="badge b-green">已启用</span>' : '<span class="badge b-gray">已停用</span>') + '</td>' +
       '<td><div class="ops-row"><button class="btn btn-sm" onclick="editPatch(' + idJ + ')">编辑</button>' +
       '<button class="btn btn-sm" onclick="togglePatch(' + idJ + ')">' + (p.enabled ? '停用' : '启用') + '</button>' +
@@ -2010,6 +2200,7 @@ function openPatchModal(){
   document.getElementById('vpSeverity').value = 'high';
   document.getElementById('vpAction').value = 'block';
   document.getElementById('vpEnabled').checked = true;
+  document.getElementById('vpShadow').checked = false;
   document.getElementById('vpRule').value = '';
   document.getElementById('patchModalTitle').textContent = '新增虚拟补丁';
   document.getElementById('vpTestResult').textContent = '';
@@ -2025,6 +2216,7 @@ function editPatch(id){
   document.getElementById('vpSeverity').value = p.severity || 'high';
   document.getElementById('vpAction').value = p.action || 'block';
   document.getElementById('vpEnabled').checked = !!p.enabled;
+  document.getElementById('vpShadow').checked = !!p.shadow;
   document.getElementById('vpRule').value = p.rule || '';
   document.getElementById('patchModalTitle').textContent = '编辑虚拟补丁 #' + p.id;
   document.getElementById('vpTestResult').textContent = '';
@@ -2054,6 +2246,7 @@ async function savePatch(){
     severity: document.getElementById('vpSeverity').value,
     action: document.getElementById('vpAction').value,
     enabled: document.getElementById('vpEnabled').checked,
+    shadow: document.getElementById('vpShadow').checked,
     rule: document.getElementById('vpRule').value
   };
   var r = await api('save_virtual_patch', {patch: JSON.stringify(patch)}, 90000);
@@ -2247,6 +2440,12 @@ async function loadSettings(){
   document.getElementById('cfgTrustedProxies').value = (c.trusted_proxies || []).join('\n');
   document.getElementById('cfgUpstreamCAFile').value = c.upstream_ca_file || '';
   document.getElementById('cfgUpstreamTLSInsecure').checked = !!c.upstream_tls_insecure;
+  document.getElementById('cfgBodyLimitAction').value = c.body_limit_action || 'process_partial';
+  document.getElementById('cfgUpstreamHeaderTimeoutSec').value = c.upstream_header_timeout_sec || 120;
+  document.getElementById('cfgShadowEnabled').checked = !!c.shadow_enabled;
+  document.getElementById('cfgShadowRuleIDs').value = (c.shadow_rule_ids || []).join(', ');
+  document.getElementById('cfgShadowAutoPromoteHours').value = (c.shadow_auto_promote_hours === undefined || c.shadow_auto_promote_hours === null) ? 24 : c.shadow_auto_promote_hours;
+  document.getElementById('cfgMetricsListen').value = c.metrics_listen || '127.0.0.1:19190';
   toggleCCBanSec();
   loadUninstallConflictHint();
   loadMenuIntegration(false);
@@ -2292,7 +2491,13 @@ async function saveSettings(){
     crs_disabled_rules: document.getElementById('cfgCRSDisabledRules').value,
     trusted_proxies: document.getElementById('cfgTrustedProxies').value,
     upstream_tls_insecure: document.getElementById('cfgUpstreamTLSInsecure').checked,
-    upstream_ca_file: document.getElementById('cfgUpstreamCAFile').value.trim()
+    upstream_ca_file: document.getElementById('cfgUpstreamCAFile').value.trim(),
+    body_limit_action: document.getElementById('cfgBodyLimitAction').value,
+    upstream_header_timeout_sec: parseInt(document.getElementById('cfgUpstreamHeaderTimeoutSec').value, 10) || 120,
+    shadow_enabled: document.getElementById('cfgShadowEnabled').checked,
+    shadow_rule_ids: document.getElementById('cfgShadowRuleIDs').value,
+    shadow_auto_promote_hours: parseInt(document.getElementById('cfgShadowAutoPromoteHours').value, 10) || 0,
+    metrics_listen: document.getElementById('cfgMetricsListen').value.trim() || '127.0.0.1:19190'
   };
   var r = await api('update_settings', {payload: JSON.stringify(patch)}, 60000);
   toast(r.msg, r.status ? 'ok' : 'err');
@@ -3575,6 +3780,395 @@ function openAgreementView(){
 }
 
 document.getElementById('agreementGateDoc').innerHTML = agreementBodyHtml();
+
+/* ================= v26.4 误报治理 / 影子 / 指标 / Mirror / 多机主控 ================= */
+var currentFpSub = 'fpExcPane';
+var lastShadowStatus = null;
+var cachedTechStacks = null;
+
+function loadFpTab(subId){ switchFpSub(subId || currentFpSub); }
+function switchFpSub(subId){
+  currentFpSub = subId;
+  var btn = document.querySelector('#pane-fp [data-fp-sub="' + subId + '"]');
+  if (btn) switchSub(btn, subId);
+  else {
+    document.querySelectorAll('#pane-fp .subpane').forEach(function(p){ p.classList.toggle('active', p.id === subId); });
+  }
+  if (subId === 'fpExcPane') loadExceptions();
+  else if (subId === 'fpShadowPane') loadShadowStatus();
+  else if (subId === 'fpPerfPane') loadLatencyMetrics();
+  else if (subId === 'fpMirrorPane') loadMirrorPane();
+  else if (subId === 'fpMasterPane') loadMasterOverview();
+}
+
+/* ---- 精准加白 ---- */
+function syncExcScopeInputs(){
+  var s = document.getElementById('excScope').value;
+  var h = document.getElementById('excHost'), u = document.getElementById('excUri'), p = document.getElementById('excParam');
+  h.disabled = (s === 'rule_only');
+  u.disabled = (s === 'site_rule' || s === 'rule_only');
+  p.disabled = (s !== 'uri_param');
+}
+function openExceptionModal(prefill){
+  prefill = prefill || {};
+  document.getElementById('excEventId').value = prefill.event_id || 0;
+  document.getElementById('excRuleId').value = prefill.rule_id || '';
+  document.getElementById('excScope').value = prefill.scope || (prefill.host ? 'site_rule' : 'rule_only');
+  document.getElementById('excHost').value = prefill.host || '';
+  document.getElementById('excUri').value = prefill.uri || '';
+  document.getElementById('excParam').value = prefill.param || '';
+  document.getElementById('excNote').value = prefill.note || '';
+  document.getElementById('excSaveSample').checked = true;
+  syncExcScopeInputs();
+  openModal('exceptionModal');
+}
+function openExceptionFromEvent(idx){
+  var ev = (cachedEvents || [])[idx];
+  if (!ev) { toast('未找到该条日志，可能已被刷新', 'err'); return; }
+  var pathOnly = String(ev.uri || '').split('?')[0];
+  openExceptionModal({
+    event_id: ev.id || 0, rule_id: ev.rule_id, host: ev.host || '',
+    uri: pathOnly, scope: ev.host ? 'site_rule' : 'rule_only',
+    note: '日志误报豁免：' + (ev.rule_msg_cn || ev.rule_msg || '')
+  });
+}
+function openExceptionModalManual(){ openExceptionModal({scope: 'rule_only'}); }
+
+async function submitException(){
+  var rid = parseInt(document.getElementById('excRuleId').value, 10) || 0;
+  if (rid <= 0 || rid >= 1000000) { toast('请填写有效的规则 ID（1-999999）', 'err'); return; }
+  var scope = document.getElementById('excScope').value;
+  var host = document.getElementById('excHost').value.trim();
+  var uri = document.getElementById('excUri').value.trim();
+  var param = document.getElementById('excParam').value.trim();
+  if (scope !== 'rule_only' && !host) { toast('非全局作用域必须填写作用域名 Host', 'err'); return; }
+  if ((scope === 'uri_rule' || scope === 'uri_param') && (!uri || uri.charAt(0) !== '/')) { toast('按路径加白需填写以 / 开头的 URI 路径前缀', 'err'); return; }
+  if (scope === 'uri_param' && !param) { toast('按参数加白必须填写参数名 param', 'err'); return; }
+  var r = await api('add_exception', {
+    event_id: document.getElementById('excEventId').value,
+    scope: scope, rule_id: rid, host: host, uri: uri, param: param,
+    note: document.getElementById('excNote').value.trim(),
+    save_fp_sample: document.getElementById('excSaveSample').checked ? '1' : '0'
+  }, 95000);
+  toast(r.msg || (r.status ? '精准加白已生效' : '加白失败'), r.status ? 'ok' : 'err');
+  if (r.status) {
+    closeModal('exceptionModal');
+    if (document.getElementById('pane-fp').classList.contains('active')) loadExceptions();
+  }
+}
+
+async function loadExceptions(){
+  var r = await api('list_exceptions', {}, 20000);
+  if (!r.status) { toast(r.msg || '读取加白列表失败', 'err'); return; }
+  document.getElementById('excFpCount').textContent = '历史误报样本：' + (r.fp_samples_count || 0) + ' 条（自动参与规则更新回放预检）';
+  var items = r.items || [];
+  var body = document.getElementById('excBody');
+  if (!items.length) { body.innerHTML = '<tr><td colspan="8" class="empty">暂无精准加白条目。可在「攻击日志」操作列点击「加白」快速创建。</td></tr>'; return; }
+  var html = '';
+  items.forEach(function(it){
+    html += '<tr><td class="mono">#' + it.id + '</td>' +
+      '<td class="mono"><b>' + it.rule_id + '</b></td>' +
+      '<td class="mono">' + esc(it.host || '全部站点（全局）') + '</td>' +
+      '<td class="mono">' + esc(it.uri || '全部路径') + '</td>' +
+      '<td class="mono">' + esc(it.param || '全部参数') + '</td>' +
+      '<td class="small">' + esc(it.note || '-') + '</td>' +
+      '<td>' + (it.enabled ? '<span class="badge b-green">生效中</span>' : '<span class="badge b-gray">已停用</span>') + '</td>' +
+      '<td><div class="ops-row"><button class="btn btn-sm" onclick="toggleExceptionItem(' + it.id + ',' + (it.enabled ? 'false' : 'true') + ')">' + (it.enabled ? '停用' : '启用') + '</button>' +
+      '<button class="btn btn-sm btn-danger-o" onclick="deleteExceptionItem(' + it.id + ')">删除</button></div></td></tr>';
+  });
+  body.innerHTML = html;
+}
+async function toggleExceptionItem(id, en){
+  var r = await api('toggle_exception', {id: id, enabled: en ? '1' : '0'}, 90000);
+  toast(r.msg, r.status ? 'ok' : 'err');
+  loadExceptions();
+}
+async function deleteExceptionItem(id){
+  if (!confirm('确定删除该条精准加白规则？删除后对应规则在指定作用域立即恢复拦截。')) return;
+  var r = await api('delete_exception', {id: id}, 90000);
+  toast(r.msg, r.status ? 'ok' : 'err');
+  loadExceptions();
+}
+async function clearFPSamples(){
+  if (!confirm('确定清空历史误报样本库？清空后将不再对这些历史误报做升级回归拦截门禁（已生效的加白规则不受影响）。')) return;
+  var r = await api('clear_fp_samples', {}, 20000);
+  toast(r.msg, r.status ? 'ok' : 'err');
+  loadExceptions();
+}
+
+/* ---- 影子模式 ---- */
+async function loadShadowStatus(){
+  var r = await api('get_shadow_status', {}, 20000);
+  if (!r.status) { toast(r.msg || '读取影子状态失败', 'err'); return; }
+  lastShadowStatus = r;
+  document.getElementById('shadowPaneEnabled').checked = !!r.enabled;
+  document.getElementById('shadowPaneHours').value = (r.auto_promote_hours === undefined || r.auto_promote_hours === null) ? 24 : r.auto_promote_hours;
+  document.getElementById('shadowSummary').innerHTML =
+    '<span class="badge ' + (r.enabled ? 'b-green' : 'b-gray') + '">' + (r.enabled ? '影子引擎已启用' : '影子引擎未启用') + '</span> ' +
+    '<span class="badge ' + (r.shadow_engine_ready ? 'b-blue' : 'b-amber') + '">' + (r.shadow_engine_ready ? '影子规则盒已编译' : '当前无独立影子规则（使用主规则盒旁路评估）') + '</span> ' +
+    '<span class="small">自动转正：' + (r.auto_promote_hours > 0 ? ('满 ' + r.auto_promote_hours + ' 小时且回放 0 误报自动转正') : '仅手动转正') + '</span>';
+  var sids = r.shadow_rule_ids || [];
+  document.getElementById('shadowIDChips').innerHTML = sids.length ? sids.map(function(id){
+    return '<span class="badge b-blue" style="margin:2px">' + id + ' <a href="javascript:void(0)" style="color:inherit;text-decoration:none" onclick="removeShadowCRSRule(' + id + ')" title="移出影子恢复拦截">×</a></span>';
+  }).join('') : '<span class="small">无</span>';
+  var pids = r.shadow_patch_ids || [];
+  document.getElementById('shadowPatchChips').innerHTML = pids.length ? pids.map(function(id){ return '<span class="badge b-amber" style="margin:2px">#' + id + '</span>'; }).join('') : '<span class="small">无（可在「新增/编辑虚拟补丁」勾选影子模式添加）</span>';
+
+  var items = r.items || [];
+  var body = document.getElementById('shadowBody');
+  if (!items.length) { body.innerHTML = '<tr><td colspan="7" class="empty">暂无影子命中记录。添加规则 ID 或创建影子虚拟补丁后，线上命中会在此累计统计。</td></tr>'; return; }
+  body.innerHTML = items.map(function(it){
+    var sample = (it.sample_uris && it.sample_uris.length) ? it.sample_uris.slice(0, 2).join(' ; ') : '-';
+    return '<tr><td class="mono"><b>' + it.rule_id + '</b></td>' +
+      '<td class="small">' + esc(it.label || '-') + '</td>' +
+      '<td class="mono"><b>' + (it.hits || 0) + '</b></td>' +
+      '<td class="mono">' + (it.distinct_ips || 0) + '</td>' +
+      '<td class="mono">' + esc(it.age_hours) + '</td>' +
+      '<td class="mono small" style="max-width:280px;word-break:break-all" title="' + esc((it.sample_uris || []).join('\n')) + '">' + esc(sample) + '</td>' +
+      '<td><div class="ops-row"><button class="btn btn-sm btn-primary" onclick="promoteShadowRule(' + it.rule_id + ')">立即转正</button>' +
+      '<button class="btn btn-sm" onclick="resetShadowStats(' + it.rule_id + ')">清统计</button></div></td></tr>';
+  }).join('');
+}
+async function saveShadowPaneCfg(){
+  var hours = parseInt(document.getElementById('shadowPaneHours').value, 10) || 0;
+  var patch = {shadow_enabled: document.getElementById('shadowPaneEnabled').checked, shadow_auto_promote_hours: hours};
+  var r = await api('update_settings', {payload: JSON.stringify(patch)}, 60000);
+  toast(r.msg, r.status ? 'ok' : 'err');
+  if (r.status) loadShadowStatus();
+}
+async function addShadowRules(){
+  var raw = document.getElementById('shadowAddIds').value.trim();
+  var cur = (lastShadowStatus && lastShadowStatus.shadow_rule_ids) ? lastShadowStatus.shadow_rule_ids.slice() : [];
+  if (raw) {
+    raw.split(/[,\s;]+/).forEach(function(t){
+      var n = parseInt(t, 10);
+      if (!isNaN(n) && n > 0 && n < 1000000 && cur.indexOf(n) < 0) cur.push(n);
+    });
+  }
+  if (!cur.length) { toast('请先输入要加入影子观察的 CRS 规则 ID', 'err'); return; }
+  var hours = parseInt(document.getElementById('shadowPaneHours').value, 10) || 24;
+  var r = await api('update_settings', {payload: JSON.stringify({shadow_enabled: true, shadow_rule_ids: cur, shadow_auto_promote_hours: hours})}, 90000);
+  toast(r.status ? '已加入影子观察，这些规则现在只计数不拦截' : (r.msg || '保存失败'), r.status ? 'ok' : 'err');
+  if (r.status) { document.getElementById('shadowAddIds').value = ''; loadShadowStatus(); }
+}
+async function removeShadowCRSRule(rid){
+  if (!confirm('将规则 ' + rid + ' 移出影子观察？移出后该规则立即恢复正式拦截。')) return;
+  var cur = (lastShadowStatus && lastShadowStatus.shadow_rule_ids) ? lastShadowStatus.shadow_rule_ids.filter(function(x){ return x !== rid; }) : [];
+  var r = await api('update_settings', {payload: JSON.stringify({shadow_rule_ids: cur})}, 90000);
+  toast(r.msg, r.status ? 'ok' : 'err');
+  loadShadowStatus();
+}
+async function promoteShadowRule(rid){
+  if (!confirm('确认将规则 ' + rid + ' 转正为正式拦截规则？\n\n转正会立即重新编译规则并走灰度监控，命中将真实拦截请求。')) return;
+  var r = await api('promote_shadow_rule', {rule_id: rid}, 120000);
+  toast(r.msg, r.status ? 'ok' : 'err');
+  loadShadowStatus();
+}
+async function resetShadowStats(rid){
+  var r = await api('reset_shadow', {rule_id: rid || 0}, 20000);
+  toast(r.msg, r.status ? 'ok' : 'err');
+  loadShadowStatus();
+}
+
+/* ---- 性能与延迟 ---- */
+async function loadLatencyMetrics(){
+  var hours = document.getElementById('latHours').value || '24';
+  var r = await api('get_latency_metrics', {hours: hours}, 20000);
+  if (!r.status) { toast(r.msg || '读取指标失败', 'err'); return; }
+  var s = r.summary || {};
+  document.getElementById('latSummary').innerHTML =
+    '<span class="badge b-blue">检测 P50：' + (s.inspect_p50_ms || 0) + ' ms</span> ' +
+    '<span class="badge b-green">检测 P95：' + (s.inspect_p95_ms || 0) + ' ms</span> ' +
+    '<span class="badge b-amber">检测 P99：' + (s.inspect_p99_ms || 0) + ' ms</span> ' +
+    '<span class="badge b-gray">检测均值：' + (s.inspect_avg_ms || 0) + ' ms</span> ' +
+    '<span class="badge b-gray">回源 P95：' + (s.upstream_p95_ms || 0) + ' ms</span> ' +
+    '<span class="small">累计检测样本：' + (s.inspect_count || 0) + '</span>';
+  renderLatencySVG(r.points || []);
+}
+document.addEventListener('click', function(e){
+  var b = e.target && e.target.closest ? e.target.closest('[data-mrule]') : null;
+  if (b) openExceptionForRule(parseInt(b.getAttribute('data-mrule'), 10) || 0);
+});
+function openExceptionForRule(rid){ openExceptionModal({rule_id: rid, scope: 'rule_only'}); }
+function renderLatencySVG(pts){
+  var box = document.getElementById('latencyChart');
+  if (!pts.length) { box.innerHTML = '<div class="empty" style="padding:36px 0;text-align:center;color:var(--subtle)">指标序列正在按 10 秒间隔积累，请稍等片刻后刷新查看曲线</div>'; return; }
+  var W = 880, H = 240, PL = 46, PR = 16, PT = 20, PB = 30;
+  var maxV = 10;
+  pts.forEach(function(p){ maxV = Math.max(maxV, Number(p.inspect_p99_ms) || 0, Number(p.inspect_p95_ms) || 0, Number(p.upstream_p95_ms) || 0); });
+  maxV = maxV * 1.15;
+  function x(i){ return PL + (pts.length <= 1 ? 0 : (W - PL - PR) * i / (pts.length - 1)); }
+  function y(v){ return PT + (H - PT - PB) * (1 - Math.min(1, Number(v || 0) / maxV)); }
+  function line(key){ return pts.map(function(p, i){ return x(i).toFixed(1) + ',' + y(p[key]).toFixed(1); }).join(' '); }
+  var grid = '';
+  for (var g = 0; g <= 4; g++) {
+    var gv = maxV * (1 - g / 4) / 1.15;
+    var gy = PT + (H - PT - PB) * g / 4;
+    grid += '<line x1="' + PL + '" y1="' + gy + '" x2="' + (W - PR) + '" y2="' + gy + '" stroke="currentColor" stroke-opacity="0.12"/>' +
+            '<text x="' + (PL - 6) + '" y="' + (gy + 4) + '" text-anchor="end" font-size="10" fill="currentColor" opacity="0.6">' + gv.toFixed(1) + 'ms</text>';
+  }
+  box.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;min-width:600px;height:240px">' +
+    grid +
+    '<polyline fill="none" stroke="#16a34a" stroke-width="2" points="' + line('inspect_p95_ms') + '"/>' +
+    '<polyline fill="none" stroke="#f59e0b" stroke-width="2" points="' + line('inspect_p99_ms') + '"/>' +
+    '<polyline fill="none" stroke="#3b82f6" stroke-width="1.6" stroke-dasharray="4 3" points="' + line('upstream_p95_ms') + '"/>' +
+    '<text x="' + PL + '" y="' + (H - 8) + '" font-size="11" fill="currentColor" opacity="0.7">首点 TS ' + new Date((pts[0].ts || 0) * 1000).toLocaleTimeString() + ' → 末点 ' + new Date((pts[pts.length - 1].ts || 0) * 1000).toLocaleTimeString() + '　（共 ' + pts.length + ' 个采样窗口）</text>' +
+    '<text x="' + (W - 260) + '" y="14" font-size="11" fill="#16a34a">━ 自检 P95</text>' +
+    '<text x="' + (W - 180) + '" y="14" font-size="11" fill="#f59e0b">━ 自检 P99</text>' +
+    '<text x="' + (W - 100) + '" y="14" font-size="11" fill="#3b82f6">╌ 回源 P95</text>' +
+    '</svg>';
+}
+
+/* ---- 技术栈与站点调优 ---- */
+async function openSiteTuning(name){
+  if (!currentSites || !currentSites.length) {
+    var r0 = await api('get_sites', {}, 20000);
+    if (r0.status) currentSites = r0.sites || [];
+  }
+  var s = null;
+  (currentSites || []).forEach(function(x){ if (x.name === name) s = x; });
+  var cfgS = (s && s.kwaf_cfg) ? s.kwaf_cfg : {};
+  document.getElementById('stTuneName').value = name;
+  document.getElementById('stTuneTitle').textContent = '站点调优：' + name;
+  document.getElementById('stTuneTimeout').value = cfgS.upstream_timeout_sec || 0;
+  document.getElementById('stTuneStack').value = cfgS.tech_stack || '';
+  document.getElementById('stTunePrune').checked = !!cfgS.tech_stack_prune;
+  document.getElementById('stTuneHint').textContent = '正在查询自动识别结果...';
+  openModal('siteTuningModal');
+  var tr = await api('get_techstack_status', {}, 20000);
+  cachedTechStacks = tr.status ? tr : null;
+  var info = [];
+  if (tr.status && tr.sites) {
+    (tr.sites || []).forEach(function(ts){ if (ts.site === name) info.push('当前生效技术栈：' + (ts.detected || '尚未识别') + '，预计裁剪规则约 ' + (ts.est_removed || 0) + ' 条'); });
+  }
+  if (tr.status && tr.hosts && s && s.domains) {
+    var hs = [];
+    s.domains.forEach(function(d){ var h = tr.hosts[d]; if (h) hs.push(d + ' → ' + h.stack + '（置信度 ' + Math.round((h.confidence || 0) * 100) + '%）'); });
+    if (hs.length) info.push('域名识别信号：' + hs.join('；'));
+  }
+  document.getElementById('stTuneHint').textContent = info.join('；') || '暂未采集到足够技术栈信号，可手动指定技术栈或先开启自动识别观察一段时间。';
+}
+async function saveSiteTuning(){
+  var r = await api('save_site_tuning', {
+    name: document.getElementById('stTuneName').value,
+    upstream_timeout_sec: parseInt(document.getElementById('stTuneTimeout').value, 10) || 0,
+    tech_stack: document.getElementById('stTuneStack').value,
+    tech_stack_prune: document.getElementById('stTunePrune').checked ? '1' : '0'
+  }, 95000);
+  toast(r.msg, r.status ? 'ok' : 'err');
+  if (r.status) { closeModal('siteTuningModal'); loadSites(); }
+}
+
+/* ---- Mirror 旁路评估 ---- */
+async function loadMirrorPane(){
+  var sr = await api('get_sites', {}, 20000);
+  var sel = document.getElementById('mirrorSiteSelect');
+  var prev = sel.value;
+  if (sr.status) {
+    var opts = '<option value="">请选择站点...</option>';
+    (sr.sites || []).forEach(function(s){
+      if (!s.has_vhost) return;
+      opts += '<option value="' + esc(s.name) + '">' + esc(s.name) + (s.kwaf_mode === 'block' ? '（已由 KWAF 反代，无需 mirror）' : '') + '</option>';
+    });
+    sel.innerHTML = opts;
+    if (prev) sel.value = prev;
+  }
+  var r = await api('get_mirror_report', {}, 20000);
+  if (!r.status) { toast(r.msg || '读取 Mirror 报告失败', 'err'); return; }
+  if (r.listen) document.getElementById('mirrorListenInput').value = r.listen;
+  document.getElementById('mirrorSummary').innerHTML =
+    '<span class="badge ' + (r.enabled ? 'b-green' : 'b-gray') + '">核心 Mirror 监听：' + (r.enabled ? '已开启' : '未开启') + '</span> ' +
+    '<span class="badge b-blue">监听地址：' + esc(r.listen || '-') + '</span> ' +
+    '<span class="badge b-gray">统计窗口：' + Math.round((r.window_sec || 0) / 60) + ' 分钟</span> ' +
+    '<span class="badge b-blue">镜像样本：' + (r.total || 0) + ' 条</span> ' +
+    '<span class="badge b-red">若开启拦截将拦：' + (r.would_block || 0) + ' 条（' + (r.would_block_pct || 0).toFixed(2) + '%）</span> ' +
+    '<span class="badge b-gray">镜像 QPS：' + (r.qps || 0).toFixed(2) + '</span>' +
+    '<div class="small" style="margin-top:8px">已注入 Nginx mirror 的站点：' + ((r.nginx_mirror_sites || []).length ? r.nginx_mirror_sites.join('、') : '暂无') + '</div>';
+  document.getElementById('mirrorRecommendation').textContent = '评估建议：' + (r.recommendation || '');
+  var rbody = document.getElementById('mirrorRulesBody');
+  rbody.innerHTML = (r.top_rules && r.top_rules.length) ? r.top_rules.map(function(t){
+    return '<tr><td class="mono">' + t.rule_id + '</td><td class="mono">' + t.count + '</td><td class="small">' + esc(t.msg || '') + '</td><td><button class="btn btn-sm" data-mrule="' + t.rule_id + '">加白</button></td></tr>';
+  }).join('') : '<tr><td colspan="4" class="empty">暂无命中规则</td></tr>';
+  document.getElementById('mirrorUrisBody').innerHTML = (r.top_uris && r.top_uris.length) ? r.top_uris.map(function(u){
+    return '<tr><td class="mono small">' + esc(u.uri) + '</td><td class="mono">' + u.count + '</td></tr>';
+  }).join('') : '<tr><td colspan="2" class="empty">暂无命中路径</td></tr>';
+}
+async function setMirrorForSelected(enable){
+  var site = document.getElementById('mirrorSiteSelect').value;
+  if (!site) { toast('请先选择要配置的站点', 'err'); return; }
+  var ml = document.getElementById('mirrorListenInput').value.trim() || '127.0.0.1:18081';
+  if (enable) {
+    var sr = await api('update_settings', {payload: JSON.stringify({mirror_listen: ml})}, 60000);
+    if (!sr.status) { toast(sr.msg || 'Mirror 监听地址保存失败', 'err'); return; }
+  }
+  var actionTxt = enable ? '开启后 Nginx 会把该站点真实请求的副本镜像给 KWAF 分析（不拦截、不增加用户延迟），自动执行 nginx -t 并 reload。确认开启？' : '确认移除该站点的 Nginx mirror 配置并重载 Nginx？';
+  if (!confirm(actionTxt)) return;
+  toast('正在修改 Nginx 配置并校验...', 'ok');
+  var r = await api('set_mirror_nginx', {site: site, enable: enable ? '1' : '0'}, 60000);
+  toast(r.msg, r.status ? 'ok' : 'err');
+  loadMirrorPane();
+}
+async function resetMirrorStats(){
+  var r = await api('reset_mirror', {}, 20000);
+  toast(r.msg, r.status ? 'ok' : 'err');
+  loadMirrorPane();
+}
+
+/* ---- 多机主控 ---- */
+async function loadMasterOverview(){
+  var r = await api('get_master_overview', {}, 35000);
+  if (!r.status) { toast(r.msg || '读取集群概览失败（请确认已开启集群同步并配置节点）', 'err'); return; }
+  var a = r.aggregate || {};
+  document.getElementById('masterSummary').innerHTML =
+    '<span class="badge b-green">在线节点：' + (r.node_online || 0) + ' / ' + (r.node_total || 1) + '</span> ' +
+    '<span class="badge b-blue">聚合总请求：' + (a.total || 0) + '</span> ' +
+    '<span class="badge b-red">聚合拦截：' + (a.blocked || 0) + '</span> ' +
+    '<span class="badge b-amber">聚合 429：' + (a.rate_429 || 0) + '</span> ' +
+    '<span class="badge b-gray">当前封禁 IP 总数：' + (r.active_bans_total || 0) + '</span>';
+  document.getElementById('mpBanCount').textContent = r.active_bans_total || 0;
+  var body = document.getElementById('masterNodesBody');
+  var nodes = r.nodes || [];
+  body.innerHTML = nodes.map(function(n){
+    var st = n.stats || {}, lat = n.latency || {};
+    var badges = n.ok ? '<span class="badge b-green">在线</span>' : '<span class="badge b-red" title="' + esc(n.error || '') + '">离线</span>';
+    if (n.engine_ok === false) badges += ' <span class="badge b-red">引擎异常</span>';
+    if (n.manual_bypass) badges += ' <span class="badge b-amber">手动旁路</span>';
+    return '<tr><td><b>' + esc(n.name || '-') + '</b><div class="small mono">' + esc(n.url || '') + '</div></td>' +
+      '<td class="mono">' + esc(n.version || '-') + '</td><td>' + badges + '</td>' +
+      '<td class="mono">' + (st.total_req || 0) + '</td><td class="mono">' + (st.blocked || 0) + '</td><td class="mono">' + (st.rate_429 || 0) + '</td>' +
+      '<td class="mono">' + (n.active_bans || 0) + '</td><td class="mono">' + (lat.inspect_p95_ms || 0) + ' / ' + (lat.inspect_p99_ms || 0) + ' ms</td></tr>';
+  }).join('') || '<tr><td colspan="8" class="empty">暂无节点数据</td></tr>';
+  var tips = r.top_ips || [];
+  document.getElementById('masterTopIPs').innerHTML = tips.length ? '<span class="small">集群攻击/活跃 IP Top：</span>' + tips.map(function(t){
+    return '<span class="badge b-gray" style="margin:2px">' + esc(t.ip) + '（' + t.count + '）</span>';
+  }).join('') : '';
+}
+async function pushMasterPolicy(){
+  var data = {
+    push_whitelist: document.getElementById('mpPushWhitelist').checked,
+    push_blacklist: document.getElementById('mpPushBlacklist').checked,
+    push_patches: document.getElementById('mpPushPatches').checked,
+    push_exceptions: document.getElementById('mpPushExceptions').checked,
+    peer_urls: []
+  };
+  if (!data.push_whitelist && !data.push_blacklist && !data.push_patches && !data.push_exceptions) {
+    toast('请至少勾选一项下发内容', 'err'); return;
+  }
+  if (!confirm('确认把勾选的策略从本机下发到「高级防护 → 集群同步」中所有已启用的节点？\n\n黑白名单与虚拟补丁为覆盖同步，精准加白为合并去重；各节点接收后走配置热加载与灰度保护。')) return;
+  var r = await api('push_master_policy', {payload: JSON.stringify(data)}, 95000);
+  var extra = '';
+  if (r.results && typeof r.results === 'object') {
+    var parts = [];
+    Object.keys(r.results).forEach(function(k){
+      var it = r.results[k];
+      parts.push(k + ': ' + (it && (it.ok || (it.status !== false)) ? '成功' : ('失败 ' + (it && (it.error || it.msg) || ''))));
+    });
+    if (parts.length) extra = '\n' + parts.join('；');
+  }
+  toast((r.msg || '') + extra, r.status ? 'ok' : 'err');
+  setTimeout(loadMasterOverview, 800);
+}
+
 window.__kwafBootDone = true;
 initAgreementGate();
 </script>

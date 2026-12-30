@@ -126,6 +126,7 @@ func (a *App) runRulesReplayPrecheck(patch []VirtualPatch, hasPatch bool) map[st
 		return rep
 	}
 	rep := runNormalTrafficPrecheck(a, box, a.getConfig().Advanced.UpdatePrecheckMaxFP, false)
+	a.appendFPSampleRegression(rep, box, false)
 	rep["ok"] = true
 	rep["compile_ok"] = true
 	return rep

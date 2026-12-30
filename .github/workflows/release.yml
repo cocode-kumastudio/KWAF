@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v26.0.0), must already exist'
+        description: 'Release tag (e.g. v26.4.0), must already exist'
         required: true
 
 permissions:
@@ -40,8 +40,8 @@ jobs:
             echo "Source Commit: ${GITHUB_SHA}"
             echo "Go Toolchain: $(go version)"
             echo "Build Flags: CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags=\"-s -w -buildid=\""
-            echo
-            cat dist/*.sha256
+            echo "Binary SHA-256:"
+            cat dist/kwafd-linux-amd64.sha256 dist/kwafd-linux-arm64.sha256
           } > dist/BUILD_INFO.txt
           cat dist/BUILD_INFO.txt
 
@@ -50,6 +50,36 @@ jobs:
           ./dist/kwafd-linux-amd64 --version
           GOOS=linux GOARCH=amd64 OUTPUT="$PWD/rebuild-check" bash build/build_secure.sh
           cmp -s dist/kwafd-linux-amd64 rebuild-check && echo "REPRODUCIBLE_BUILD_VERIFIED: identical SHA-256 on rebuild"
+
+      - name: Package BT plugin zips (bundled kwafd) and online installer
+        run: |
+          python build/package_bt_plugin.py --kwafd dist/kwafd-linux-amd64 --arch amd64 --out dist/kwaf-bt-plugin-amd64.zip
+          python build/package_bt_plugin.py --kwafd dist/kwafd-linux-arm64 --arch arm64 --out dist/kwaf-bt-plugin-arm64.zip
+          python build/package_bt_plugin.py --arch none --out dist/kwaf-plugin-source-only.zip
+          python - <<'PY'
+          import zipfile
+          for p, arch in [('dist/kwaf-bt-plugin-amd64.zip', 'amd64'), ('dist/kwaf-bt-plugin-arm64.zip', 'arm64')]:
+              with zipfile.ZipFile(p) as z:
+                  assert 'kwaf/info.json' in z.namelist()
+                  assert 'kwaf/install.sh' in z.namelist()
+                  assert 'kwaf/kwafd' in z.namelist()
+                  assert (z.getinfo('kwaf/kwafd').external_attr >> 16) & 0o111, 'kwafd missing exec bit'
+              print('BT plugin zip verified:', p)
+          PY
+          cp install.sh dist/install.sh
+          chmod 0755 dist/install.sh
+          cd dist
+          sha256sum kwaf-bt-plugin-amd64.zip > kwaf-bt-plugin-amd64.zip.sha256
+          sha256sum kwaf-bt-plugin-arm64.zip > kwaf-bt-plugin-arm64.zip.sha256
+          sha256sum kwaf-plugin-source-only.zip > kwaf-plugin-source-only.zip.sha256
+          sha256sum install.sh > install.sh.sha256
+
+      - name: Append plugin and installer hashes to BUILD_INFO.txt
+        run: |
+          {
+            echo "Plugin zip / installer SHA-256:"
+            cat dist/kwaf-*.zip.sha256 dist/install.sh.sha256
+          } >> dist/BUILD_INFO.txt
 
       - name: Create GitHub Release
         env:

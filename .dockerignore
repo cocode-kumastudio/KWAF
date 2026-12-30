@@ -1,0 +1,14 @@
+.git
+.github
+.workbuddy
+.workbuddy-ai
+**/__pycache__
+**/*.pyc
+build/dist
+build/kwaf-*.zip
+UPGRADE_RUNBOOK.md
+site
+assets_build
+
+promo
+kwaf-data

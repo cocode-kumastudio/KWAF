@@ -1,0 +1,35 @@
+services:
+  kwaf:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: kwaf:26.4.0
+    container_name: kwaf
+    restart: unless-stopped
+    ports:
+      # 公网业务流量入口（若宿主机 80 已被占用，可改成 "8080:80" 先旁路试跑）
+      - "80:80"
+      # HTTPS 需挂载 SSL_CERT / SSL_KEY 后自动监听 443（未挂证书时只监听 80）
+      - "443:443"
+      # 管理 REST API 桥接：强制只绑定宿主机回环，通过 curl http://127.0.0.1:19443/api/... 调用
+      - "127.0.0.1:19443:19443"
+      # Prometheus 指标（容器内 socat 19191 转发 kwafd 回环 19190；只绑定宿主机回环）
+      # - "127.0.0.1:19191:19191"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      # 上游后端地址：可以是宿主机端口（http://host.docker.internal:8080）或 compose 内其它服务名（http://web:80）
+      UPSTREAM_HTTP: "${UPSTREAM_HTTP:-http://host.docker.internal:8080}"
+      # 受保护的域名（逗号分隔多个，支持单层 *.example.com 通配）
+      SITE_DOMAINS: "${SITE_DOMAINS:-localhost}"
+      # 首次生成配置时的模式：observe（只记录不拦截）或 block（直接拦截）
+      MODE: "${MODE:-observe}"
+      # 挂载 HTTPS 证书后自动开启 443 监听（可选）
+      # SSL_CERT: /data/certs/server.pem
+      # SSL_KEY: /data/certs/server.key
+      TECH_STACK_PRUNE: "false"
+      TZ: Asia/Shanghai
+    volumes:
+      - ./kwaf-data:/data
+    # 若上游在本机 Linux 宿主机防火墙限制非回环来源，可将 network_mode 设为 host（同时 ports 段需移除）
+    # network_mode: host

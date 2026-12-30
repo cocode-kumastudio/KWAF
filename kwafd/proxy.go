@@ -71,14 +71,20 @@ type ProxyManager struct {
 	upstreamTx   *sniTransport
 	tlsInsecure  bool
 	caFile       string
+
+	headerTimeoutSec int
+	mirrorSrv        *http.Server
+	mirrorLn         net.Listener
+	runningMirror    string
 }
 
 // sniContextKey 用于在同一次回源请求中传递上游 SNI 主机名与是否跳过证书校验。
 type sniContextKey struct{}
 
 type upstreamTLSMeta struct {
-	serverName string
-	insecure   bool
+	serverName    string
+	insecure      bool
+	headerTimeout time.Duration
 }
 
 // sniTransport 按 (上游地址, SNI 域名, TLS校验策略) 隔离 http.Transport 连接池，
@@ -110,7 +116,11 @@ func (t *sniTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 func (t *sniTransport) getTransportLocked(meta upstreamTLSMeta, targetHost string) *http.Transport {
-	key := targetHost + "|" + strings.ToLower(meta.serverName) + "|" + strconv.FormatBool(meta.insecure)
+	ht := meta.headerTimeout
+	if ht <= 0 {
+		ht = 120 * time.Second
+	}
+	key := targetHost + "|" + strings.ToLower(meta.serverName) + "|" + strconv.FormatBool(meta.insecure) + "|" + strconv.Itoa(int(ht/time.Second))
 	if tr, ok := t.cache[key]; ok {
 		return tr
 	}
@@ -131,7 +141,7 @@ func (t *sniTransport) getTransportLocked(meta upstreamTLSMeta, targetHost strin
 		IdleConnTimeout:       90 * time.Second,
 		TLSHandshakeTimeout:   10 * time.Second,
 		ExpectContinueTimeout: 2 * time.Second,
-		ResponseHeaderTimeout: 120 * time.Second,
+		ResponseHeaderTimeout: ht,
 		TLSClientConfig:       tlsCfg,
 	}
 	t.cache[key] = tr
@@ -166,7 +176,11 @@ func NewProxyManager(app *App) *ProxyManager {
 }
 
 func (pm *ProxyManager) configureUpstream(cfg *Config) {
-	if pm.upstreamTx != nil && pm.tlsInsecure == cfg.UpstreamTLSInsecure && pm.caFile == cfg.UpstreamCAFile {
+	htSec := cfg.UpstreamHeaderTimeoutSec
+	if htSec < 10 || htSec > 3600 {
+		htSec = 120
+	}
+	if pm.upstreamTx != nil && pm.tlsInsecure == cfg.UpstreamTLSInsecure && pm.caFile == cfg.UpstreamCAFile && pm.headerTimeoutSec == htSec {
 		return
 	}
 	tlsCfg := &tls.Config{
@@ -190,6 +204,7 @@ func (pm *ProxyManager) configureUpstream(cfg *Config) {
 	pm.upstreamTx = newSNIClientTransport(tlsCfg, cfg.UpstreamCAFile)
 	pm.tlsInsecure = cfg.UpstreamTLSInsecure
 	pm.caFile = cfg.UpstreamCAFile
+	pm.headerTimeoutSec = htSec
 	if oldTx != nil {
 		oldTx.CloseIdleConnections()
 	}
@@ -535,6 +550,41 @@ func (pm *ProxyManager) Apply(cfg *Config) error {
 			}()
 		}
 	}
+
+	// Mirror 旁路观察监听（仅回环地址，独立于 80/443 接管状态）
+	wantMirror := ""
+	if cfg.MirrorEnabled {
+		wantMirror = cfg.MirrorListen
+	}
+	if pm.runningMirror != wantMirror {
+		if pm.mirrorSrv != nil {
+			shutdownServer(pm.mirrorSrv)
+			pm.mirrorSrv = nil
+			pm.mirrorLn = nil
+			pm.runningMirror = ""
+		}
+		if wantMirror != "" {
+			ln, err := net.Listen("tcp", wantMirror)
+			if err != nil {
+				return fmt.Errorf("Mirror 观察监听 %s 失败: %v", wantMirror, err)
+			}
+			srv := &http.Server{
+				Handler:           http.HandlerFunc(pm.app.serveMirror),
+				ReadHeaderTimeout: 5 * time.Second,
+				ReadTimeout:       15 * time.Second,
+				IdleTimeout:       30 * time.Second,
+				MaxHeaderBytes:    1 << 20,
+			}
+			pm.mirrorSrv = srv
+			pm.mirrorLn = ln
+			pm.runningMirror = wantMirror
+			go func() {
+				if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
+					log.Printf("[kwafd] Mirror 观察监听退出: %v", err)
+				}
+			}()
+		}
+	}
 	return nil
 }
 
@@ -556,8 +606,13 @@ func (pm *ProxyManager) ShutdownAll() {
 		shutdownServer(pm.https)
 		pm.https = nil
 	}
+	if pm.mirrorSrv != nil {
+		shutdownServer(pm.mirrorSrv)
+		pm.mirrorSrv = nil
+	}
 	pm.runningHTTP = ""
 	pm.runningHTTPS = ""
+	pm.runningMirror = ""
 }
 
 func (pm *ProxyManager) proxyToUpstream(w http.ResponseWriter, r *http.Request, cfg *Config, site *SiteConfig, bruteInfo *bruteRequestInfo) {
@@ -595,7 +650,16 @@ func (pm *ProxyManager) proxyToUpstream(w http.ResponseWriter, r *http.Request, 
 	// 本机回环回源不校验对端证书链/有效期（流量不离开内核回环，且部分站点使用自签或 IP 证书）；
 	// 显式指定了 UpstreamCAFile 或非回环远程上游时按配置严格校验。
 	insecureUpstream := cfg.UpstreamTLSInsecure || (isLoopbackUpstreamHost(target) && cfg.UpstreamCAFile == "")
-	r = r.WithContext(context.WithValue(r.Context(), sniContextKey{}, upstreamTLSMeta{serverName: sniHost, insecure: insecureUpstream}))
+	hdrTimeoutSec := cfg.UpstreamHeaderTimeoutSec
+	if hdrTimeoutSec < 10 || hdrTimeoutSec > 3600 {
+		hdrTimeoutSec = 120
+	}
+	if site != nil && site.UpstreamTimeoutSec >= 10 && site.UpstreamTimeoutSec <= 3600 {
+		hdrTimeoutSec = site.UpstreamTimeoutSec
+	}
+	r = r.WithContext(context.WithValue(r.Context(), sniContextKey{}, upstreamTLSMeta{
+		serverName: sniHost, insecure: insecureUpstream, headerTimeout: time.Duration(hdrTimeoutSec) * time.Second,
+	}))
 
 	pm.mu.Lock()
 	tx := pm.upstreamTx
@@ -624,6 +688,8 @@ func (pm *ProxyManager) proxyToUpstream(w http.ResponseWriter, r *http.Request, 
 
 	proxy := &httputil.ReverseProxy{
 		Transport: tx,
+		// FlushInterval 保持零值：标准库自动对 text/event-stream 与 Content-Length=-1 的流式响应立即刷新（-1），
+		// WebSocket 101 升级由标准库 handleUpgradeResponse 双向透传处理。
 		Director: func(req *http.Request) {
 			origHost := req.Host
 			req.URL.Scheme = target.Scheme
@@ -640,12 +706,26 @@ func (pm *ProxyManager) proxyToUpstream(w http.ResponseWriter, r *http.Request, 
 			req.Header.Set("X-Forwarded-Proto", incomingScheme)
 			req.Header.Set("X-Forwarded-Ssl", map[bool]string{true: "on", false: "off"}[r.TLS != nil])
 			req.Header.Set("X-Forwarded-For", clientIP)
-			if needBodyForExtras {
+			if needBodyForExtras && req.Header.Get("Upgrade") == "" {
 				req.Header.Set("Accept-Encoding", "identity")
 			}
 		},
 		ModifyResponse: func(resp *http.Response) error {
-			adv.rollout.RecordUpstream(resp.StatusCode, time.Since(startTime))
+			upstreamDur := time.Since(startTime)
+			adv.rollout.RecordUpstream(resp.StatusCode, upstreamDur)
+			if m := pm.app.getMetrics(); m != nil {
+				m.recordUpstream(upstreamDur)
+			}
+			if site != nil && site.Mode != "off" {
+				globalTechStacks.observeResponse(hostOnly(r.Host), resp.Header)
+			}
+			// WebSocket 101 与 SSE 流式响应禁止按普通响应体读取缓存，必须直接透传
+			if resp.StatusCode == http.StatusSwitchingProtocols || resp.Header.Get("Upgrade") != "" {
+				return nil
+			}
+			if strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "text/event-stream") {
+				return nil
+			}
 			loc := resp.Header.Get("Location")
 			if loc != "" {
 				loc = strings.ReplaceAll(loc, fmt.Sprintf(":%d", cfg.UpstreamHTTPPort), "")
@@ -851,6 +931,23 @@ func (a *App) autoBanAttackIP(ip string, cfg *Config, ua, host, uri string) {
 
 func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	a.events.IncTotal()
+	m := a.getMetrics()
+	m.requestsTotal.Add(1)
+	mw := &metricsResponseWriter{ResponseWriter: w, status: http.StatusOK}
+	defer func() {
+		code := mw.status
+		switch {
+		case code == http.StatusTooManyRequests || code == 403:
+			m.blockedTotal.Add(1)
+		case code == http.StatusRequestEntityTooLarge:
+			m.bodyRejected.Add(1)
+			m.blockedTotal.Add(1)
+		case code >= 200 && code < 400:
+			m.allowedTotal.Add(1)
+		}
+	}()
+	w = mw
+	r = withRequestBodyCache(r)
 	cfg := a.getConfig()
 	site := cfg.FindSite(r.Host)
 	ip := a.clientIP(r)
@@ -879,12 +976,14 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	if site == nil || site.Mode == "off" {
 		a.events.IncAllowed()
+		resetBodyFromCache(r)
 		a.proxy.proxyToUpstream(w, r, cfg, site, nil)
 		return
 	}
 
 	if a.isWhitelisted(ip) {
 		a.events.IncAllowed()
+		resetBodyFromCache(r)
 		a.proxy.proxyToUpstream(w, r, cfg, site, nil)
 		return
 	}
@@ -1064,6 +1163,52 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// 请求体超限策略：process_partial（默认部分检测）/ reject（直接 413）/ pass_log（放行记日志且跳过 body 检测）
+	if cfg.BodyLimitBytes <= 0 {
+		cfg.BodyLimitBytes = 1048576
+	}
+	switch cfg.BodyLimitAction {
+	case "reject":
+		oversize := r.ContentLength > cfg.BodyLimitBytes
+		if !oversize && r.Body != nil && r.Body != http.NoBody {
+			_, complete, _ := ensureBodyPrefix(r, cfg.BodyLimitBytes)
+			if !complete {
+				oversize = true
+			}
+		}
+		if oversize {
+			a.events.Add(SecurityEvent{
+				IP: ip, Host: hostOnly(r.Host), Method: r.Method, URI: maskURI(r.RequestURI),
+				Category: "body", Action: "403", Mode: site.Mode, UserAgent: ua,
+				RuleMsg: "请求体超过大小限制拦截（413）",
+				Detail:  fmt.Sprintf("请求体上限 %d 字节，策略 reject", cfg.BodyLimitBytes),
+			})
+			resetBodyFromCache(r)
+			writeWAFBlock(w, http.StatusRequestEntityTooLarge, ip, r.Host, r.RequestURI, 0, "请求体大小超过安全策略上限", 0)
+			return
+		}
+	case "pass_log":
+		oversize := r.ContentLength > cfg.BodyLimitBytes
+		if r.ContentLength < 0 && r.Body != nil && r.Body != http.NoBody {
+			_, complete, _ := ensureBodyPrefix(r, cfg.BodyLimitBytes)
+			if !complete {
+				oversize = true
+			}
+		}
+		if oversize {
+			a.events.Add(SecurityEvent{
+				IP: ip, Host: hostOnly(r.Host), Method: r.Method, URI: maskURI(r.RequestURI),
+				Category: "body", Action: "log", Mode: site.Mode, UserAgent: ua,
+				RuleMsg: "请求体超出大小限制（pass_log 放行）",
+				Detail:  "已放行完整请求体并跳过请求体规则检测，请确认后端业务确有超大上传需求",
+			})
+			r = withBodyInspectionSkip(r)
+		}
+		resetBodyFromCache(r)
+	}
+
+	globalTechStacks.observeRequest(hostOnly(r.Host), r)
+
 	// 文件上传深度检测（魔数、双扩展、图片马、压缩炸弹）
 	if cfg.Advanced.UploadScanEnabled && (r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch) {
 		if uv := ScanUploadRequest(r, cfg.BodyLimitBytes); uv != nil {
@@ -1086,8 +1231,13 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	inspectStart := time.Now()
 	if allowHit := matchAllowPath(r.URL.Path, cfg.AllowURIs); allowHit != "" {
-	} else if res, err := a.engine.InspectRequest(r, cfg.BodyLimitBytes); err != nil {
+	} else if res, err := func() (*InspectResult, error) {
+		rst, ierr := a.engine.InspectRequest(r, cfg.BodyLimitBytes)
+		m.recordInspect(time.Since(inspectStart))
+		return rst, ierr
+	}(); err != nil {
 		log.Printf("[kwafd] 规则检测异常（放行保护业务）: %v", err)
 	} else {
 		if res.interrupted != nil {
@@ -1105,6 +1255,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				})
 				res.Close()
 				a.events.IncAllowed()
+				resetBodyFromCache(r)
 				a.proxy.proxyToUpstream(w, r, cfg, site, nil)
 				return
 			}
@@ -1191,7 +1342,15 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if r.Context().Value(bodySkipCtxKey{}) == nil {
+		// 主规则盒放行后，执行影子规则评估（只记录“若开启拦截会怎样”，绝不影响线上流量）
+		if cfg.ShadowEnabled || cfgNeedsShadowBox(cfg) {
+			a.runShadowEvaluation(r, cfg)
+		}
+	}
+
 	a.getAdv().ring.AddAllowed(r, ip, true)
+	resetBodyFromCache(r)
 	a.proxy.proxyToUpstream(w, r, cfg, site, bInfo)
 }
 

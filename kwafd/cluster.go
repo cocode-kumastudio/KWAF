@@ -63,6 +63,8 @@ func (cm *ClusterManager) ApplyConfig(cfg *Config) {
 	mux.HandleFunc("/fed/ping", cm.handleFedPing)
 	mux.HandleFunc("/fed/bans", cm.handleFedBans)
 	mux.HandleFunc("/fed/receive", cm.handleFedReceive)
+	mux.HandleFunc("/fed/policy", cm.handleFedPolicy)
+	mux.HandleFunc("/fed/overview", cm.handleFedOverview)
 	srv := &http.Server{
 		Handler:           mux,
 		ReadHeaderTimeout: 10 * time.Second,

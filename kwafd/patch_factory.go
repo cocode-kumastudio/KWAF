@@ -41,6 +41,10 @@ func readBodyPreview(r *http.Request, max int) string {
 	if r.Body == nil || r.Body == http.NoBody {
 		return ""
 	}
+	if getRequestBodyCache(r) != nil {
+		b, _, _ := ensureBodyPrefix(r, int64(max))
+		return string(b)
+	}
 	orig := r.Body
 	b, _ := io.ReadAll(io.LimitReader(orig, int64(max)))
 	// 不关闭 orig：MultiReader 读完已缓存前缀后仍需从原流继续读取未读字节
