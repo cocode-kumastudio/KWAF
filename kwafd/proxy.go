@@ -1091,17 +1091,10 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		log.Printf("[kwafd] 规则检测异常（放行保护业务）: %v", err)
 	} else {
 		if res.interrupted != nil {
-			rid := res.interrupted.RuleID
-			msg := "WAF 规则命中"
+			rid, msg := selectPrimaryBlockRule(res.interrupted.RuleID, res.matches)
 			ids := []int{}
 			for _, m := range res.matches {
 				ids = append(ids, m.RuleID)
-				if m.RuleID == rid || (rid == 0 && m.RuleID > 0) {
-					msg = m.Msg
-					if rid == 0 {
-						rid = m.RuleID
-					}
-				}
 			}
 			if site.Mode == "observe" {
 				a.events.Add(SecurityEvent{
@@ -1200,6 +1193,45 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	a.getAdv().ring.AddAllowed(r, ip, true)
 	a.proxy.proxyToUpstream(w, r, cfg, site, bInfo)
+}
+
+// selectPrimaryBlockRule 当阻断由 CRS 异常评分汇总规则（949110 等）触发时，优先归因到首个实质性攻击规则，
+// 避免日志与误报统计里所有阻断都只显示 949110（异常评分超限）而看不出具体攻击类型。
+func selectPrimaryBlockRule(interruptID int, matches []RuleMatch) (int, string) {
+	rid := interruptID
+	msg := "WAF 规则命中"
+	foundMsg := false
+	for _, m := range matches {
+		if m.RuleID == rid && m.Msg != "" {
+			msg = m.Msg
+			foundMsg = true
+			break
+		}
+	}
+	if !foundMsg && msg == "" {
+		msg = "WAF 规则命中"
+	}
+	isEvalRule := rid == 949110 || rid == 949111 || rid == 949116 || isNoiseRuleID(rid)
+	if isEvalRule {
+		for _, m := range matches {
+			if m.RuleID <= 0 || m.RuleID == rid || m.RuleID == 949110 || m.RuleID == 949111 || m.RuleID == 949116 || isNoiseRuleID(m.RuleID) {
+				continue
+			}
+			mmsg := m.Msg
+			if mmsg == "" {
+				mmsg = msg
+			}
+			return m.RuleID, mmsg
+		}
+	}
+	if rid == 0 {
+		for _, m := range matches {
+			if m.RuleID > 0 && !isNoiseRuleID(m.RuleID) {
+				return m.RuleID, m.Msg
+			}
+		}
+	}
+	return rid, msg
 }
 
 func (a *App) clientIP(r *http.Request) string {

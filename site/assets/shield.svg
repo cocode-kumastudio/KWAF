@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="KWAF 盾牌图标">
+  <defs>
+    <linearGradient id="g-shield" x1="30" y1="18" x2="90" y2="102" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#34d399"/>
+      <stop offset="1" stop-color="#15803d"/>
+    </linearGradient>
+    <linearGradient id="g-core" x1="30" y1="34" x2="90" y2="86" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#7dd3fc"/>
+      <stop offset="1" stop-color="#2563eb"/>
+    </linearGradient>
+  </defs>
+  <path d="M60 8 24 20v26c0 22 15 40.5 36 48 21-7.5 36-26 36-48V20L60 8Z" fill="url(#g-shield)" opacity=".14" stroke="url(#g-shield)" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M60 26 38 33v14c0 12 8.6 22.3 22 27 13.4-4.7 22-15 22-27V33L60 26Z" fill="url(#g-core)" opacity=".2"/>
+  <path d="M46 56.5 55.5 66 76 44" fill="none" stroke="#e2e8f0" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="60" cy="60" r="52" fill="none" stroke="#38bdf8" stroke-width="1.5" opacity=".28"/>
+  <circle cx="60" cy="60" r="44" fill="none" stroke="#38bdf8" stroke-width="1" opacity=".18" stroke-dasharray="3 6"/>
+</svg>

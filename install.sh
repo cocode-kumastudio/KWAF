@@ -10,7 +10,7 @@
 #   GH_PROXY=https://ghfast.top bash install.sh
 #
 # 可选参数：
-#   --version <tag>     指定版本标签（如 v0.4.1；默认自动读取最新 GitHub Release，无 Release 则用 main 分支源码）
+#   --version <tag>     指定版本标签（如 v26.0.0；默认自动读取最新 GitHub Release，无 Release 则用 main 分支源码）
 #   --build             强制从源码编译（默认优先下载官方预编译静态二进制，下不到自动回退源码编译）
 #   --no-panel          只安装核心服务与 kwaf 终端命令，不安装宝塔插件/左侧菜单
 #   --update-crs        升级安装时同时重新下载覆盖 CRS 规则库（默认保留已有规则与自定义配置）
@@ -367,7 +367,15 @@ say "[6/7] 安装宝塔插件与 kwaf 终端命令..."
 mkdir -p "$KWAF_HOME/scripts"
 cp -f "$SRC_EXTRACTED/plugin/kwaf/kwaf.sh" "$KWAF_HOME/kwaf.sh"
 cp -f "$SRC_EXTRACTED"/plugin/kwaf/scripts/*.sh "$KWAF_HOME/scripts/"
+for sf in "$SRC_EXTRACTED"/plugin/kwaf/scripts/*.py; do
+    if [ -f "$sf" ]; then cp -f "$sf" "$KWAF_HOME/scripts/"; fi
+done
+if [ -f "$SRC_EXTRACTED/plugin/kwaf/kwaf_menu.py" ]; then
+    cp -f "$SRC_EXTRACTED/plugin/kwaf/kwaf_menu.py" "$KWAF_HOME/kwaf_menu.py"
+    chmod 755 "$KWAF_HOME/kwaf_menu.py"
+fi
 chmod 700 "$KWAF_HOME/kwaf.sh" "$KWAF_HOME/scripts" "$KWAF_HOME"/scripts/*.sh
+chmod 700 "$KWAF_HOME"/scripts/*.py 2>/dev/null || true
 mkdir -p "${PREFIX}/usr/bin"
 ln -sf "$KWAF_HOME/kwaf.sh" "${PREFIX}/usr/bin/kwaf"
 ok "终端命令已就绪：输入 kwaf 即可打开管理菜单"

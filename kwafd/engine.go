@@ -122,8 +122,20 @@ func buildWAFBox(cfg *Config, candidatePatch *VirtualPatch) (*wafBox, error) {
 	sb.WriteString("SecRequestBodyLimitAction ProcessPartial\n")
 	sb.WriteString("Include " + strconv.Quote(crsSetup) + "\n")
 	sb.WriteString("SecRuleEngine On\n")
+	pl := cfg.CRSParanoiaLevel
+	if pl < 1 || pl > 4 {
+		pl = 1
+	}
+	// 在 CRS 规则文件（901-initialization 会检测变量是否已定义）之前显式设定阻断/检测严格度
+	sb.WriteString(fmt.Sprintf("SecAction \"id:900995,phase:1,pass,nolog,setvar:'tx.blocking_paranoia_level=%d',setvar:'tx.detection_paranoia_level=%d'\"\n", pl, pl))
 	for _, f := range crsRules {
 		sb.WriteString("Include " + strconv.Quote(f) + "\n")
+	}
+	// 误报治理：仅移除指定 CRS 规则，后加载的自定义规则与虚拟补丁不受影响
+	for _, rid := range cfg.CRSDisabledRules {
+		if rid > 0 && rid < 1000000 {
+			sb.WriteString(fmt.Sprintf("SecRuleRemoveById %d\n", rid))
+		}
 	}
 	for _, f := range listConfFiles(CustomRulesDir) {
 		sb.WriteString("Include " + strconv.Quote(f) + "\n")

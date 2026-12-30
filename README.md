@@ -1,7 +1,7 @@
 # KWAF
 
 ![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)
-![Version](https://img.shields.io/badge/version-0.6.1-brightgreen.svg)
+![Version](https://img.shields.io/badge/version-26.0.0-brightgreen.svg)
 ![Go](https://img.shields.io/badge/Go-1.23-00ADD8.svg)
 ![OWASP CRS](https://img.shields.io/badge/OWASP%20CRS-4.18.0-orange.svg)
 
@@ -44,6 +44,15 @@ KWAF 采用「Go 反向代理核心（`kwafd`）+ 宝塔原生 Python 插件」�
 - **搜索引擎蜘蛛双向 DNS 白名单**：对 UA 含百度、Google、Bing、搜狗、360、字节蜘蛛关键字的请求做 PTR 反查官方域名后缀（如 `googlebot.com`、`baidu.com` 等）+ 正向 A/AAAA 解析一致性核验，双向一致才认（正结果缓存 24h、负结果缓存 5min、总超时 3s）；验证通过的蜘蛛自动跳过 PoW 挑战与蜜饵拦截封禁，防止误伤 SEO 收录；非蜘蛛 UA 零 DNS 开销直接跳过，伪造 UA 照样受防护约束。
 - **国内常见 CMS 开源专杀规则**：内置 ThinkPHP RCE（`invokefunction` / `_method=__construct` / 模板文件写入等）、`$GLOBALS` 参数覆盖、WordPress `system.multicall` 放大攻击与 `wp-config.php` 备份泄露、DedeCMS `plupload` 上传、PHPUnit `eval-stdin.php`、SQL 备份文件下载等 10 条明文 SecLang 规则（ID `1910001–1910010`），位于 `plugin/kwaf/rules/community/KWAF-CN-CMS.conf`，安装时复制到 `/www/server/kwaf/rules/custom/` 加载，全部规则明文可读、可自行修改。
 
+### v26.0.0 稳定性与运维增强
+
+- **版本号体系**：自 `v26.0.0` 起采用年份主版本号 `26.x.x`（2026 年发布），替代原 `0.6.x` 编号。
+- **左侧一级菜单自愈**：安装/修复后开启自愈标记，外部看门狗每 3 分钟检查菜单、路由、SVG 图标与后端 Flask 路由标记；被宝塔升级覆盖丢失时自动重注入并重启面板（不影响网站流量）。用户主动执行 `restore` 或卸载会撤销自愈标记，绝不强行恢复。也可在「全局设置 → 大屏定位与系统维护 → 宝塔左侧菜单集成与自愈」一键修复。
+- **面板在线更新 OWASP CRS**：「规则与补丁 → 规则引擎运行状态」直接发起最新版或指定版本 CRS 更新，后台异步下载、执行正常业务流量回放预检并热加载，失败自动回滚原规则目录；面板实时轮询进度与日志尾部。
+- **CRS 误报治理面板化**：「全局设置 → 防护与 CC 限速」支持设置 CRS Paranoia Level（1–4，默认仍为 1）与按规则 ID 移除误报 CRS 规则（`SecRuleRemoveById` 仅作用于已加载的 CRS 规则，后加载的自定义规则与虚拟补丁不受影响）。建议先在「观察模式」或「攻击日志」确认具体规则 ID 再排除，不轻易上调 Paranoia Level。
+- **可信代理与回源 TLS 面板化**：支持在面板配置 `trusted_proxies`（XFF 真实 IP 信任网段，防伪造 XFF 绕过封禁）、`upstream_ca_file`（自定义回源 CA 证书路径，保存前校验文件存在）与 `upstream_tls_insecure`。
+- **阻断日志精确归因**：CRS 异常评分汇总规则（949110/949111/949116）阻断时，事件主 `rule_id` 与拦截原因优先归因到首个实质性攻击规则（如 930130/932130/942100），完整命中列表仍保留在 `rule_ids`，便于快速定位误报来源。
+
 ## 开源透明承诺：可复现构建与纯签名规则包
 
 KWAF 永久免费开源（Apache-2.0），代码、二进制与规则全部公开可审计。自 v0.6.1 起不再采用二进制混淆、规则加密、机器码绑定或许可证有效期限制。
@@ -59,10 +68,10 @@ KWAF 永久免费开源（Apache-2.0），代码、二进制与规则全部公�
 ```bash
 go version  # 确认与 BUILD_INFO.txt 中的 Go 工具链版本完全一致
 git clone https://github.com/cocode-kumastudio/KWAF.git && cd KWAF
-git checkout v0.6.1
+git checkout v26.0.0
 (cd kwafd && CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o ../kwafd-self .)
 sha256sum kwafd-self
-curl -sSLO https://github.com/cocode-kumastudio/KWAF/releases/download/v0.6.1/kwafd-linux-amd64.sha256
+curl -sSLO https://github.com/cocode-kumastudio/KWAF/releases/download/v26.0.0/kwafd-linux-amd64.sha256
 cat kwafd-linux-amd64.sha256   # 与上面自行编译得到的 SHA-256 完全一致
 ```
 
@@ -107,7 +116,7 @@ cat kwafd-linux-amd64.sha256   # 与上面自行编译得到的 SHA-256 完全�
 kwafd/                 # Go 核心守护进程（反向代理、Coraza 引擎、ACL、CC/爆破/自动封禁、GeoIP、管理 API）
 plugin/kwaf/           # 宝塔面板原生插件
   ├── kwaf_main.py     # 后端接口（封装 Unix Socket 管理 API、站点开关、配置保存、导出与卸载）
-  ├── kwaf_menu.py     # 宝塔菜单/路由注入与还原脚本
+  ├── kwaf_menu.py     # 宝塔菜单/路由注入、升级自愈与还原脚本
   ├── kwaf_ui.html     # 管理后台单页界面
   ├── templates/       # 宝塔路由渲染模板入口
   ├── static/          # 大屏与前端静态资源（Three.js、地球数据、asset_loader）
@@ -164,7 +173,7 @@ curl -sSO https://raw.githubusercontent.com/cocode-kumastudio/KWAF/main/install.
 **再次执行同一行命令即为安全升级**：自动备份旧二进制与插件目录、保留 `config.json` 和站点配置与业务数据。常用参数：
 
 ```bash
-bash install.sh --version v0.4.1       # 指定安装某个版本
+bash install.sh --version v26.0.0       # 指定安装某个版本
 bash install.sh --build                # 强制从源码编译
 bash install.sh --takeover example.com # 安装后直接接管指定站点（可多次指定）
 ```

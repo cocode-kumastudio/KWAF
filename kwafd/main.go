@@ -124,7 +124,7 @@ func main() {
 		}
 		cfg.VirtualPatches = fallback
 	}
-	if np, nr, perr := a.reloadLicensedPacks(); perr != nil {
+	if np, nr, perr := a.reloadRulePacks(); perr != nil {
 		log.Printf("[kwafd] 启动加载规则包告警: %v", perr)
 	} else if np > 0 {
 		log.Printf("[kwafd] 已验签加载 %d 个开源签名规则包（共 %d 条公开规则）", np, nr)

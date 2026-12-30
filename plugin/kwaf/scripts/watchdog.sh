@@ -115,6 +115,29 @@ def proc_age_sec(pid):
     except Exception:
         return -1
 
+# 0. 菜单自愈巡检（节流每 180 秒最多一次；异常只记日志，绝不影响端口守护与自动旁路主流程）
+MENU_STAMP = "/run/kwaf_menu_guard_last"
+try:
+    due = True
+    if os.path.exists(MENU_STAMP) and time.time() - os.path.getmtime(MENU_STAMP) < 180:
+        due = False
+    if due:
+        with open(MENU_STAMP, "w") as mf:
+            mf.write(str(int(time.time())))
+        menu_script = HOME + "/kwaf_menu.py"
+        if os.path.isfile(HOME + "/menu_enabled.flag") and os.path.isfile(menu_script):
+            mr = subprocess.run(["python3", menu_script, "ensure"], capture_output=True, text=True, timeout=110)
+            try:
+                mres = json.loads((mr.stdout or "").strip().splitlines()[-1])
+            except Exception:
+                mres = {}
+            if mres.get("healed"):
+                log_wd("MENU-HEAL 检测到宝塔菜单/路由注入被覆盖（常见于面板升级），已自动重注入，complete=%s" % mres.get("complete"))
+            elif mr.returncode != 0:
+                log_wd("WARN 菜单自愈检查异常退出: %s" % (mr.stderr or mr.stdout).strip()[:200])
+except Exception as e:
+    log_wd("WARN 菜单自愈巡检异常（不影响端口守护）: %s" % str(e)[:200])
+
 # 1. 读取配置：关闭接管或手动/自动直连模式下绝不抢端口
 try:
     cfg = json.load(open(CFG_PATH, encoding="utf-8"))

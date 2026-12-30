@@ -26,7 +26,7 @@ const (
 	BackupDir    = "/www/server/kwaf/backups"
 	VhostDir     = "/www/server/panel/vhost/nginx"
 	SocketPath   = "/run/kwaf/kwafd.sock"
-	KWAFDVersion = "0.6.1"
+	KWAFDVersion = "26.0.0"
 )
 
 type SiteConfig struct {
@@ -68,6 +68,8 @@ type Config struct {
 	UpstreamCAFile      string                 `json:"upstream_ca_file"`
 	TrustedProxies      []string               `json:"trusted_proxies"`
 	BodyLimitBytes      int64                  `json:"body_limit_bytes"`
+	CRSParanoiaLevel    int                    `json:"crs_paranoia_level"`
+	CRSDisabledRules    []int                  `json:"crs_disabled_rules"`
 	WebBlockStatus      int                    `json:"web_block_status"`
 	CCEnabled           bool                   `json:"cc_enabled"`
 	CCMaxRequests       int                    `json:"cc_max_requests"`
@@ -120,6 +122,8 @@ func DefaultConfig() *Config {
 		UpstreamCAFile:      "",
 		TrustedProxies:      []string{"127.0.0.0/8", "::1/128"},
 		BodyLimitBytes:      1048576,
+		CRSParanoiaLevel:    1,
+		CRSDisabledRules:    []int{},
 		WebBlockStatus:      403,
 		CCEnabled:           true,
 		CCMaxRequests:       120,
@@ -189,6 +193,32 @@ func (c *Config) Normalize() error {
 	}
 	if c.BodyLimitBytes > 64*1024*1024 {
 		c.BodyLimitBytes = 64 * 1024 * 1024
+	}
+	if c.CRSParanoiaLevel < 1 || c.CRSParanoiaLevel > 4 {
+		c.CRSParanoiaLevel = 1
+	}
+	seenRuleID := map[int]bool{}
+	cleanDisabled := make([]int, 0, len(c.CRSDisabledRules))
+	for _, id := range c.CRSDisabledRules {
+		if id <= 0 || id >= 1000000 || seenRuleID[id] {
+			continue
+		}
+		seenRuleID[id] = true
+		cleanDisabled = append(cleanDisabled, id)
+	}
+	sort.Ints(cleanDisabled)
+	if len(cleanDisabled) > 200 {
+		cleanDisabled = cleanDisabled[:200]
+	}
+	c.CRSDisabledRules = cleanDisabled
+	c.UpstreamCAFile = strings.TrimSpace(c.UpstreamCAFile)
+	if c.UpstreamCAFile != "" {
+		if strings.ContainsAny(c.UpstreamCAFile, "\r\n\x00") {
+			return fmt.Errorf("上游 CA 证书路径包含非法字符")
+		}
+		if st, err := os.Stat(c.UpstreamCAFile); err != nil || st.IsDir() {
+			return fmt.Errorf("上游 CA 证书文件不存在或不可读: %s", c.UpstreamCAFile)
+		}
 	}
 	if c.WebBlockStatus != 403 && c.WebBlockStatus != 406 && c.WebBlockStatus != 429 {
 		c.WebBlockStatus = 403

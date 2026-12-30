@@ -326,9 +326,6 @@ func (a *App) reloadRulePacks() (int, int, error) {
 	return len(infos), len(allRules), nil
 }
 
-// reloadLicensedPacks 保留原函数名作为兼容入口
-func (a *App) reloadLicensedPacks() (int, int, error) { return a.reloadRulePacks() }
-
 func (a *App) handleLicensePackAdmin(w http.ResponseWriter, r *http.Request) {
 	adv := a.getAdv()
 	switch {

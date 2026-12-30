@@ -1,9 +1,9 @@
 {
   "name": "kwaf",
   "title": "KWAF",
-  "versions": "0.6.1",
+  "versions": "26.0.0",
   "type": "security",
-  "ps": "KWAF 网站防火墙（100% 开源免费）：Web 攻击拦截、CC 限流、GeoIP、虚拟补丁工厂、TLS 指纹 PoW、动态蜜饵、参数画像、灰度熔断回滚、可复现构建、看门狗自动直连兜底、规则更新误报预检与搜索引擎蜘蛛白名单。",
+  "ps": "KWAF 网站防火墙（Apache-2.0 永久免费开源）：Web 攻击拦截、CC 限流、虚拟补丁工厂、左侧菜单自愈重注入、面板在线更新 OWASP CRS 与误报治理、可信代理与回源 TLS 配置、看门狗自动直连兜底、规则更新回放预检与可复现构建。",
   "author": "KWAF Studio",
   "home": "https://www.bt.cn",
   "icon": "icon.svg",

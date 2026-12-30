@@ -12,6 +12,8 @@ import shutil
 import socket
 import sqlite3
 import subprocess
+import sys
+import time
 
 PLUGIN_DIR = os.path.dirname(os.path.abspath(__file__))
 SOCKET_PATH = "/run/kwaf/kwafd.sock"
@@ -277,6 +279,58 @@ def _list_bt_sites():
     return out
 
 
+_KWAF_HOME = "/www/server/kwaf"
+_MENU_FLAG_PATH = os.path.join(_KWAF_HOME, "menu_enabled.flag")
+_CRS_STATUS_PATH = os.path.join(_KWAF_HOME, "data", "crs_update_status.json")
+_CRS_LOG_PATH = os.path.join(_KWAF_HOME, "data", "crs_update.log")
+
+
+def _menu_script_path():
+    """返回当前最新可用的 kwaf_menu.py 路径（优先插件目录副本，并同步到 KWAF_HOME 供看门狗调用）。"""
+    plugin_copy = os.path.join(PLUGIN_DIR, "kwaf_menu.py")
+    home_copy = os.path.join(_KWAF_HOME, "kwaf_menu.py")
+    src = plugin_copy if os.path.isfile(plugin_copy) else (home_copy if os.path.isfile(home_copy) else "")
+    if src and os.path.abspath(plugin_copy) != os.path.abspath(home_copy) and os.path.isfile(plugin_copy):
+        try:
+            os.makedirs(_KWAF_HOME, exist_ok=True)
+            if not os.path.isfile(home_copy) or open(plugin_copy, "rb").read() != open(home_copy, "rb").read():
+                shutil.copy2(plugin_copy, home_copy)
+                os.chmod(home_copy, 0o755)
+        except Exception:
+            pass
+    return src
+
+
+def _pid_alive(pid):
+    if pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except Exception:
+        return False
+
+
+def _read_crs_status():
+    try:
+        with open(_CRS_STATUS_PATH, "r", encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def _write_crs_status(obj):
+    tmp = _CRS_STATUS_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False)
+    os.replace(tmp, _CRS_STATUS_PATH)
+
+
 class kwaf_main(object):
     """宝塔官方插件规范类名：<plugin_name>_main"""
 
@@ -503,8 +557,38 @@ class kwaf_main(object):
             "china_only", "block_countries", "block_empty_ua",
             "block_cidrs", "block_uris", "allow_uris", "block_uas", "block_methods",
             "server_label", "server_lat", "server_lon",
+            "trusted_proxies", "upstream_tls_insecure", "upstream_ca_file",
+            "crs_paranoia_level", "crs_disabled_rules",
         }
         clean = {k: v for k, v in patch.items() if k in allowed}
+        if "trusted_proxies" in clean and isinstance(clean["trusted_proxies"], str):
+            clean["trusted_proxies"] = [x for x in re.split(r"[,\s;]+", clean["trusted_proxies"]) if x]
+        if "upstream_tls_insecure" in clean:
+            clean["upstream_tls_insecure"] = _to_bool(clean["upstream_tls_insecure"])
+        if "upstream_ca_file" in clean:
+            clean["upstream_ca_file"] = str(clean["upstream_ca_file"]).strip()
+        if "crs_paranoia_level" in clean:
+            clean["crs_paranoia_level"] = _to_int(clean["crs_paranoia_level"], 1)
+            if clean["crs_paranoia_level"] not in (1, 2, 3, 4):
+                return {"status": False, "msg": "CRS Paranoia Level 仅支持 1-4"}
+        if "crs_disabled_rules" in clean:
+            raw_rules = clean["crs_disabled_rules"]
+            if isinstance(raw_rules, str):
+                tokens = [x for x in re.split(r"[,\s;]+", raw_rules) if x]
+            elif isinstance(raw_rules, list):
+                tokens = [str(x).strip() for x in raw_rules]
+            else:
+                return {"status": False, "msg": "crs_disabled_rules 应为规则 ID 数组或逗号分隔文本"}
+            ids = []
+            for t in tokens:
+                if not re.fullmatch(r"[0-9]{1,6}", t):
+                    return {"status": False, "msg": "非法 CRS 规则 ID：%s" % t[:20]}
+                nid = int(t)
+                if nid <= 0 or nid >= 1000000:
+                    return {"status": False, "msg": "CRS 规则 ID 超出有效范围：%d" % nid}
+                if nid not in ids:
+                    ids.append(nid)
+            clean["crs_disabled_rules"] = ids[:200]
         if "block_countries" in clean and isinstance(clean["block_countries"], str):
             clean["block_countries"] = [s.strip().upper() for s in re.split(r"[\s,;]+", clean["block_countries"]) if s.strip()]
         if clean:
@@ -837,7 +921,111 @@ rm -f /tmp/kwaf_uninstall_clean.sh
                 return {"status": False, "msg": "服务已重启，但健康检查尚未就绪：%s" % h.get("error", "")}
         return {"status": True, "msg": "KWAF 服务 %s 成功" % {"start": "启动", "stop": "停止", "restart": "重启"}[action]}
 
-    # ==================== v0.6.0 高级安全与商业模块接口 ====================
+    # ==================== 菜单集成自愈与 CRS 在线更新接口（26.0.0） ====================
+
+    def get_menu_integration(self, get=None):
+        script = _menu_script_path()
+        if not script:
+            return {"status": False, "msg": "未找到 kwaf_menu.py 菜单集成脚本"}
+        try:
+            p = subprocess.run([sys.executable, script, "status"], capture_output=True, text=True, timeout=15)
+            st = json.loads((p.stdout or "").strip() or "{}")
+        except Exception as e:
+            return {"status": False, "msg": "读取菜单集成状态失败：%s" % str(e)[:160]}
+        selfheal = os.path.isfile(_MENU_FLAG_PATH)
+        return {"status": True, "msg": "查询成功", "menu_status": st, "selfheal_enabled": selfheal}
+
+    def repair_menu(self, get=None):
+        script = _menu_script_path()
+        if not script:
+            return {"status": False, "msg": "未找到 kwaf_menu.py 菜单集成脚本，请重新执行插件安装脚本"}
+        dst = os.path.join(_KWAF_HOME, "kwaf_menu.py")
+        try:
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            if os.path.abspath(script) != os.path.abspath(dst):
+                shutil.copy2(script, dst)
+            script = dst
+        except Exception:
+            pass
+        log_path = "/tmp/kwaf_menu_repair.log"
+        try:
+            logf = open(log_path, "ab")
+            try:
+                subprocess.Popen([sys.executable, script, "apply"], stdin=subprocess.DEVNULL, stdout=logf, stderr=subprocess.STDOUT, start_new_session=True, close_fds=True)
+            finally:
+                logf.close()
+        except Exception as e:
+            return {"status": False, "msg": "启动菜单修复任务失败：%s" % str(e)[:160]}
+        return {"status": True, "msg": "已在后台执行菜单重注入并开启自愈保护，宝塔面板将自动重启，请约 15 秒后刷新浏览器"}
+
+    def update_crs_rules(self, get=None):
+        raw_ver = str(_get(get, "version", "")).strip()
+        if raw_ver in ("", "latest", "auto"):
+            version_arg = "auto"
+            target_label = "latest"
+        elif re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", raw_ver):
+            version_arg = raw_ver
+            target_label = raw_ver
+        else:
+            return {"status": False, "msg": "CRS 版本号格式不正确（应为 x.y.z，如 4.18.0；或留空 / latest 表示最新正式版）"}
+
+        st = _read_crs_status()
+        if st.get("running"):
+            pid = int(st.get("pid") or 0)
+            if pid > 0 and _pid_alive(pid):
+                return {"status": False, "msg": "已有 CRS 更新任务正在后台执行，请勿重复提交", "update": st}
+            if pid <= 0 and time.time() - float(st.get("started_at") or 0) < 20:
+                return {"status": False, "msg": "CRS 更新任务刚启动，请勿重复提交", "update": st}
+
+        script_dir = os.path.join(_KWAF_HOME, "scripts")
+        crs_script = os.path.join(script_dir, "crs_update.sh")
+        if not os.path.isfile(crs_script):
+            crs_script = os.path.join(PLUGIN_DIR, "scripts", "crs_update.sh")
+        runner_py = os.path.join(os.path.dirname(crs_script), "crs_update_runner.py")
+        if not os.path.isfile(runner_py):
+            runner_py = os.path.join(PLUGIN_DIR, "scripts", "crs_update_runner.py")
+        if not os.path.isfile(crs_script) or not os.path.isfile(runner_py):
+            return {"status": False, "msg": "CRS 更新脚本或后台执行器缺失，请重新安装/升级 KWAF 插件"}
+
+        os.makedirs(os.path.dirname(_CRS_STATUS_PATH), exist_ok=True)
+        initial = {"running": True, "pid": 0, "target": target_label, "started_at": time.time()}
+        _write_crs_status(initial)
+        try:
+            logf = open(_CRS_LOG_PATH, "a", encoding="utf-8")
+            try:
+                proc = subprocess.Popen([sys.executable, runner_py, crs_script, version_arg],
+                                        stdin=subprocess.DEVNULL, stdout=logf, stderr=subprocess.STDOUT,
+                                        start_new_session=True, close_fds=True)
+            finally:
+                logf.close()
+        except Exception as e:
+            _write_crs_status({"running": False, "ok": False, "target": target_label, "message": "启动 CRS 更新后台进程失败：%s" % str(e)[:200]})
+            return {"status": False, "msg": "启动 CRS 更新后台进程失败：%s" % str(e)[:200]}
+
+        _write_crs_status({"running": True, "pid": proc.pid, "target": target_label, "started_at": time.time()})
+        return {"status": True, "msg": "已启动 CRS 在线更新（目标 %s），后台将自动下载、回放预检并热加载；失败自动回滚" % target_label, "pid": proc.pid, "target": target_label}
+
+    def get_crs_update_status(self, get=None):
+        st = _read_crs_status()
+        if st.get("running"):
+            pid = int(st.get("pid") or 0)
+            stale = (pid > 0 and not _pid_alive(pid)) or (pid <= 0 and time.time() - float(st.get("started_at") or 0) > 20)
+            if stale:
+                st["running"] = False
+                st["ok"] = False
+                st["stale"] = True
+                st["message"] = "上次 CRS 更新后台进程异常退出，结果未确认；当前线上规则未受影响或已被脚本自动回滚"
+                _write_crs_status(st)
+        h = _call_daemon("/api/health", "GET", timeout=6) or {}
+        return {
+            "status": True,
+            "msg": "查询成功",
+            "update": st,
+            "crs_version": h.get("crs_version", ""),
+            "crs_files": h.get("crs_files", 0),
+        }
+
+    # ==================== 高级防护与规则包模块接口 ====================
 
     _ADV_ALLOWED_KEYS = {
         "rollout_disabled", "rollout_monitor_sec", "rollout_error_rate_pct", "rollout_canary_percent",
@@ -851,7 +1039,7 @@ rm -f /tmp/kwaf_uninstall_clean.sh
         "cf_only_edge", "cf_auto_sync",
         "cluster_enabled", "cluster_listen", "cluster_token", "cluster_node_name",
         "cluster_sync_sec", "cluster_peers",
-        "license_key", "pack_vendor_pubkey",
+        "license_key", "pack_vendor_pubkey",  # license_key 仅作旧配置向后兼容保留，新授权体系不使用
         "update_precheck_disabled", "update_precheck_max_fp_pct", "spider_whitelist_disabled",
     }
     _ADV_BOOL_KEYS = {

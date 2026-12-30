@@ -18,3 +18,12 @@ build/*.zip
 # OS files
 .DS_Store
 Thumbs.db
+
+# Local handoff runbook (contains credentials) & chat logs
+UPGRADE_RUNBOOK.md
+CHAT_RECORD.md
+.wbapp_*.genie
+
+# Local promo video project & local-only Pages workflow
+promo/
+.github/workflows/pages.yml

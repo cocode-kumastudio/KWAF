@@ -10,9 +10,13 @@ need_root
 CRS_DIR="$KWAF_HOME/crs"
 BACKUP_DIR="$KWAF_HOME/backups/crs_$(date +%Y%m%d_%H%M%S)"
 VER="${1:-}"
+AUTO_MODE=0
+case "$VER" in
+    auto|--auto|latest|--non-interactive) VER=""; AUTO_MODE=1 ;;
+esac
 
-if [ -z "$VER" ]; then
-    read -r -p "请输入要安装的 CRS 版本号（如 4.18.0，直接回车拉取 GitHub 最新正式版）: " VER
+if [ -z "$VER" ] && [ "$AUTO_MODE" -eq 0 ] && [ -t 0 ]; then
+    read -r -p "请输入要安装的 CRS 版本号（如 4.18.0，直接回车拉取 GitHub 最新正式版）: " VER || true
 fi
 
 TMP_DIR="$(mktemp -d /tmp/kwaf_crs_update.XXXXXX)"

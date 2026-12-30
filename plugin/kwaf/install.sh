@@ -24,7 +24,11 @@ if [ -f "$PLUGIN_DIR/kwaf.sh" ]; then
     chmod 700 "$KWAF_HOME/kwaf.sh"
     mkdir -p "$KWAF_HOME/scripts"
     cp -f "$PLUGIN_DIR"/scripts/*.sh "$KWAF_HOME/scripts/"
+    for sf in "$PLUGIN_DIR"/scripts/*.py; do
+        if [ -f "$sf" ]; then cp -f "$sf" "$KWAF_HOME/scripts/"; fi
+    done
     chmod 700 "$KWAF_HOME/scripts" "$KWAF_HOME"/scripts/*.sh
+    chmod 700 "$KWAF_HOME"/scripts/*.py 2>/dev/null || true
     ln -sf "$KWAF_HOME/kwaf.sh" /usr/bin/kwaf
     chmod 755 /usr/bin/kwaf 2>/dev/null || true
     echo "CLI installed: type 'kwaf' in terminal to open menu"

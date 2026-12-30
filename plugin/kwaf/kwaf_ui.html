@@ -471,6 +471,14 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
           <button class="btn btn-sm" onclick="switchTab('advanced')">配置回放预检阈值</button>
         </div>
         <div id="rulesPrecheckLine" class="small" style="margin-top:8px"></div>
+        <div style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)">
+          <div class="form-row" style="grid-template-columns:1fr auto auto;align-items:end;margin-bottom:0">
+            <div class="form-item" style="margin-bottom:0"><label>OWASP CRS 在线更新</label><input type="text" id="crsTargetVer" placeholder="留空自动获取最新正式版，或输入指定版本如 4.19.0" class="mono"></div>
+            <button class="btn btn-primary" id="btnCrsUpdate" onclick="startCrsUpdateUI()">在线更新并热加载</button>
+            <button class="btn" onclick="pollCrsUpdateStatus(true)">刷新状态</button>
+          </div>
+          <div id="crsUpdateStatusLine" class="small" style="margin-top:8px;color:var(--muted)">更新前自动执行正常业务流量回放预检，误报超标或编译失败将自动回滚原 CRS 规则文件。</div>
+        </div>
       </div>
       <div class="card">
         <div class="card-h">
@@ -1017,7 +1025,7 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
           <div id="advPackSummary" class="small" style="margin-bottom:8px">尚未读取状态</div>
           <div id="advPackErrors"></div>
           <div style="overflow-x:auto"><table>
-            <thead><tr><th>文件名</th><th>规则包名称</th><th>规则数</th><th>授权说明</th><th>操作</th></tr></thead>
+            <thead><tr><th>文件名</th><th>规则包名称</th><th>规则数</th><th>开源说明</th><th>操作</th></tr></thead>
             <tbody id="advPackTableBody"><tr><td colspan="5" class="empty">暂无已激活规则包</td></tr></tbody>
           </table></div>
           <div id="advPackPreviewBox" style="margin-top:10px"></div>
@@ -1072,6 +1080,24 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
             <div class="form-item"><label>单接口细分限速</label><div class="switch-line"><input type="checkbox" id="cfgCCPerURI"> 开启按 IP+URI 限速</div></div>
             <div class="form-item"><label>单 IP+路径最大请求数</label><input type="number" id="cfgCCPerURIMax" min="1" max="100000"></div>
             <div class="form-item"></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><h3>OWASP CRS 误报治理与严格度</h3><span class="small">热加载生效，无需重启服务</span></div>
+          <div class="form-row" style="margin-bottom:0">
+            <div class="form-item"><label>Paranoia Level（严格度等级）</label><select id="cfgCRSParanoiaLevel"><option value="1">1 — 默认级别（推荐，误报最低）</option><option value="2">2 — 更严格（误报明显增加）</option><option value="3">3 — 高严格度</option><option value="4">4 — 极高严格度</option></select></div>
+            <div class="form-item" style="flex:2"><label>需要关闭的 CRS 误报规则 ID（逗号或换行分隔）</label><textarea id="cfgCRSDisabledRules" rows="3" class="mono" placeholder="留空表示不禁用任何 CRS 规则，例如误报排查后可填：920170, 941120"></textarea></div>
+          </div>
+          <div class="form-help" style="margin-top:8px">排查方法：在「攻击日志」查看真实业务请求命中的具体规则 ID 与说明，确认误报后再把该规则 ID 填到此处移除。仅移除所选 CRS 规则，不影响自定义虚拟补丁与社区专杀规则。</div>
+        </div>
+        <div class="card">
+          <div class="card-h"><h3>真实客户端 IP（可信代理）与回源 TLS</h3><span class="small">配置不当会影响封禁与地域判断，请按实际网络架构填写</span></div>
+          <div class="form-row" style="grid-template-columns:1fr 1fr;margin-bottom:0">
+            <div class="form-item"><label>可信代理 IP / CIDR（每行一个或逗号分隔）</label><textarea id="cfgTrustedProxies" rows="3" class="mono" placeholder="127.0.0.0/8&#10;::1/128"></textarea><div class="form-help" style="margin-top:4px">只有直连来源属于这些地址时才解析 X-Forwarded-For 作为真实 IP。若接入了 CDN，请填入 CDN 官方回源网段；<strong>切勿填 0.0.0.0/0</strong>（任何人可伪造 XFF 绕过封禁）。留空回退到本机回环默认值。</div></div>
+            <div>
+              <div class="form-item"><label>回源 HTTPS 自定义 CA 证书路径（PEM，可留空）</label><input type="text" id="cfgUpstreamCAFile" class="mono" placeholder="/www/server/kwaf/ca/internal-ca.pem"></div>
+              <div class="form-item" style="margin-bottom:0"><div class="switch-line"><input type="checkbox" id="cfgUpstreamTLSInsecure"> 回源 HTTPS 跳过证书校验</div><div class="form-help" style="margin-top:4px">本机回环回源（127.0.0.1:18443）未指定 CA 时默认兼容宝塔自签证书；非本机上游或指定了 CA 时默认严格校验。</div></div>
+            </div>
           </div>
         </div>
       </div>
@@ -1149,6 +1175,15 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
             <div class="form-item"><label>纬度（正北负南）</label><input type="number" id="cfgServerLat" step="0.0001" min="-90" max="90"></div>
             <div class="form-item"><label>经度（正东负西）</label><input type="number" id="cfgServerLon" step="0.0001" min="-180" max="180"></div>
           </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><h3>宝塔左侧菜单集成与自愈</h3><span class="small">宝塔面板升级覆盖前端文件后自动重注入</span></div>
+          <div id="menuIntegrationLine" class="alert alert-info small">尚未读取菜单集成状态</div>
+          <div class="actions" style="margin-top:10px">
+            <button class="btn" onclick="loadMenuIntegration(true)">刷新菜单状态</button>
+            <button class="btn btn-primary" id="btnRepairMenu" onclick="repairMenuUI()">修复菜单并开启自愈保护</button>
+          </div>
+          <div class="form-help" style="margin-top:8px">自愈机制：外部看门狗每 3 分钟检测一次菜单、前端路由、图标与后端路由标记；若因宝塔升级覆盖丢失，会自动重注入并重启面板服务。若您主动执行过移除菜单（restore）或卸载，则不会自动恢复。手动修复也会重启面板，请点击后约 15 秒刷新浏览器。</div>
         </div>
         <div class="card">
           <div class="card-h"><h3>守护进程与应急恢复</h3><span class="small">核心服务异常或需要立即恢复网站直连时使用</span></div>
@@ -2207,8 +2242,15 @@ async function loadSettings(){
   document.getElementById('cfgServerLabel').value = c.server_label || '中国香港';
   document.getElementById('cfgServerLat').value = c.server_lat || 22.2783;
   document.getElementById('cfgServerLon').value = c.server_lon || 114.1747;
+  document.getElementById('cfgCRSParanoiaLevel').value = String(c.crs_paranoia_level || 1);
+  document.getElementById('cfgCRSDisabledRules').value = (c.crs_disabled_rules || []).join(', ');
+  document.getElementById('cfgTrustedProxies').value = (c.trusted_proxies || []).join('\n');
+  document.getElementById('cfgUpstreamCAFile').value = c.upstream_ca_file || '';
+  document.getElementById('cfgUpstreamTLSInsecure').checked = !!c.upstream_tls_insecure;
   toggleCCBanSec();
   loadUninstallConflictHint();
+  loadMenuIntegration(false);
+  pollCrsUpdateStatus(false);
 }
 async function loadSettingsQuiet(){ loadSettings(); }
 function toggleCCBanSec(){
@@ -2245,10 +2287,86 @@ async function saveSettings(){
     block_countries: document.getElementById('cfgBlockCountries').value.split(/[,\s]+/).map(function(x){return x.trim().toUpperCase();}).filter(function(x){return x.length === 2;}),
     server_label: document.getElementById('cfgServerLabel').value.trim() || '中国香港',
     server_lat: parseFloat(document.getElementById('cfgServerLat').value) || 22.2783,
-    server_lon: parseFloat(document.getElementById('cfgServerLon').value) || 114.1747
+    server_lon: parseFloat(document.getElementById('cfgServerLon').value) || 114.1747,
+    crs_paranoia_level: parseInt(document.getElementById('cfgCRSParanoiaLevel').value, 10) || 1,
+    crs_disabled_rules: document.getElementById('cfgCRSDisabledRules').value,
+    trusted_proxies: document.getElementById('cfgTrustedProxies').value,
+    upstream_tls_insecure: document.getElementById('cfgUpstreamTLSInsecure').checked,
+    upstream_ca_file: document.getElementById('cfgUpstreamCAFile').value.trim()
   };
   var r = await api('update_settings', {payload: JSON.stringify(patch)}, 60000);
   toast(r.msg, r.status ? 'ok' : 'err');
+}
+
+var crsPollTimer = null;
+var crsWasRunning = false;
+async function startCrsUpdateUI(){
+  var ver = document.getElementById('crsTargetVer').value.trim();
+  if (!confirm('确认在线更新 OWASP CRS 规则库？\n\n目标版本：' + (ver || 'GitHub 最新正式版') + '\n\n过程在后台执行（约 1-3 分钟），替换前会自动回放近期正常业务流量做误报预检；预检或编译失败会自动回滚原规则，不影响当前网站访问。')) return;
+  var btn = document.getElementById('btnCrsUpdate');
+  btn.disabled = true;
+  var r = await api('update_crs_rules', {version: ver}, 30000);
+  toast(r.msg || '已提交 CRS 更新任务', r.status ? 'ok' : 'err');
+  if (r.status) {
+    crsWasRunning = true;
+    if (crsPollTimer) clearInterval(crsPollTimer);
+    crsPollTimer = setInterval(function(){ pollCrsUpdateStatus(false); }, 3000);
+    pollCrsUpdateStatus(false);
+  } else {
+    btn.disabled = false;
+  }
+}
+async function pollCrsUpdateStatus(manual){
+  var r = await api('get_crs_update_status', {}, 15000);
+  var line = document.getElementById('crsUpdateStatusLine');
+  if (!line || !r) return;
+  var u = r.update || {};
+  var btn = document.getElementById('btnCrsUpdate');
+  if (u.running) {
+    btn.disabled = true;
+    crsWasRunning = true;
+    line.textContent = '正在后台更新 CRS 规则库（目标 ' + (u.target || 'latest') + '）... 下载、回放预检与热加载完成后会自动刷新版本信息，请勿重复点击。';
+    if (!crsPollTimer) crsPollTimer = setInterval(function(){ pollCrsUpdateStatus(false); }, 3000);
+  } else {
+    btn.disabled = false;
+    if (crsPollTimer) { clearInterval(crsPollTimer); crsPollTimer = null; }
+    var msg = '';
+    if (u.target || u.message) {
+      msg = (u.ok ? '✔ ' : (u.message ? '✘ ' : '')) + (u.message || ('上次目标：' + u.target)) + (r.crs_version ? (' · 当前生效 CRS：' + r.crs_version) : '');
+    } else {
+      msg = '更新前自动执行正常业务流量回放预检，误报超标或编译失败将自动回滚原 CRS 规则文件。当前 CRS：' + (r.crs_version || '-');
+    }
+    line.textContent = msg;
+    if (crsWasRunning) {
+      crsWasRunning = false;
+      if (!manual) toast(u.ok ? (u.message || 'CRS 更新成功') : (u.message || 'CRS 更新未成功'), u.ok ? 'ok' : 'err');
+      if (u.target || u.message) loadRules();
+    }
+  }
+}
+async function loadMenuIntegration(showToast){
+  var r = await api('get_menu_integration', {}, 20000);
+  var line = document.getElementById('menuIntegrationLine');
+  if (!line) return;
+  if (!r || !r.status) {
+    line.className = 'alert alert-warn small';
+    line.textContent = (r && r.msg) || '读取菜单集成状态失败';
+    return;
+  }
+  var st = r.menu_status || {};
+  var keys = ['menu.json', 'router', 'svg_symbol', 'flask_route', 'plugin_dir'];
+  var missing = keys.filter(function(k){ return !st[k]; });
+  line.className = missing.length ? 'alert alert-warn small' : 'alert alert-ok small';
+  line.innerHTML = (missing.length ? '部分集成项缺失（缺失：' + missing.join('、') + '），可点击下方修复按钮重注入。' : '左侧一级菜单、前端路由、图标与后端路由均已正常挂载。') +
+    '<div style="margin-top:4px">自动自愈保护：<b>' + (r.selfheal_enabled ? '已开启（看门狗每 3 分钟巡检）' : '未开启（仅手动修复时生效）') + '</b></div>';
+  if (showToast) toast('已刷新菜单集成状态', 'ok');
+}
+async function repairMenuUI(){
+  if (!confirm('确认修复并重注入左侧 KWAF 菜单？\n\n执行后宝塔面板会自动重启并开启菜单自愈保护，请约 15 秒后刷新浏览器页面。网站业务不受影响。')) return;
+  document.getElementById('btnRepairMenu').disabled = true;
+  var r = await api('repair_menu', {}, 20000);
+  toast(r.msg || (r.status ? '菜单修复任务已启动' : '修复失败'), r.status ? 'ok' : 'err');
+  setTimeout(function(){ document.getElementById('btnRepairMenu').disabled = false; }, 20000);
 }
 
 function confirmEmergency(){

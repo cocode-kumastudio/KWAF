@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KWAF — 宝塔面板原生开源 WAF 防火墙</title>
+<meta name="description" content="KWAF 是一款专为宝塔面板用户打造的开源 WAF：Go 反向代理核心 + Coraza 引擎 + OWASP CRS 4.18 规则集，拦截 SQL 注入 / XSS / RCE，支持 CC 限流、登录爆破防护、自动封禁、GeoIP 地域管控与 CVE 虚拟补丁。一行命令安装，原生集成宝塔左侧菜单。">
+<meta name="keywords" content="KWAF,WAF,宝塔面板,网站防火墙,Coraza,OWASP CRS,SQL注入拦截,XSS防护,CC防护,GeoIP,CVE虚拟补丁,开源">
+<meta name="author" content="KWAF Studio">
+<meta property="og:type" content="website">
+<meta property="og:title" content="KWAF — 宝塔面板原生开源 WAF 防火墙">
+<meta property="og:description" content="Go + Coraza + OWASP CRS 4.18 驱动的开源 Web 应用防火墙，一行命令接入宝塔站点。">
+<meta property="og:image" content="assets/shield.svg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="assets/logo.svg">
+<link rel="stylesheet" href="assets/style.css">
+<script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+</head>
+<body>
+
+<!-- ============ 导航 ============ -->
+<nav class="nav" id="nav">
+  <div class="wrap nav-in">
+    <a class="brand" href="#top">
+      <img src="assets/logo.svg" alt="KWAF 标识">
+      <div>
+        <b>KWAF</b>
+        <span>WEB APPLICATION FIREWALL</span>
+      </div>
+    </a>
+    <button class="nav-toggle" id="navToggle" aria-label="展开菜单" aria-expanded="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+    <div class="nav-links" id="navLinks">
+      <a href="#features">防护能力</a>
+      <a href="#matrix">规则覆盖</a>
+      <a href="#architecture">架构</a>
+      <a href="#deploy">部署安装</a>
+      <a href="#cli">命令行</a>
+      <a href="#security">安全设计</a>
+      <a href="#faq">FAQ</a>
+      <a class="nav-cta" href="#deploy">一键安装</a>
+    </div>
+  </div>
+</nav>
+
+<!-- ============ Hero ============ -->
+<header class="hero" id="top">
+  <div class="wrap hero-grid">
+    <div>
+      <div class="badges">
+        <span class="badge g">v26.0.0</span>
+        <span class="badge">Apache-2.0 开源</span>
+        <span class="badge">Go 1.23 + Coraza</span>
+        <span class="badge o">OWASP CRS 4.18</span>
+      </div>
+      <h1>为宝塔面板打造的<br><span class="grad">开源 WAF 防火墙</span></h1>
+      <p class="hero-sub">
+        KWAF 采用 <b>Go 反向代理核心（kwafd）+ 宝塔原生 Python 插件</b> 架构，直接接管服务器 80 / 443 端口，
+        按域名把正常流量转发给 Nginx 站点。集成 Coraza 引擎与 OWASP CRS 4.18 规则集，
+        SQL 注入、XSS、命令执行等攻击在到达业务代码之前就被拦下，规则全程热加载，无需为每个站点单独改 Nginx 配置。
+      </p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="#deploy">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+          一键部署到服务器
+        </a>
+        <a class="btn btn-ghost" href="https://github.com/cocode-kumastudio/KWAF" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.73.5.5 5.73.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.38-3.88-1.38-.53-1.34-1.3-1.7-1.3-1.7-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.2 1.77 1.2 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.7 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.12 3.05.74.81 1.18 1.84 1.18 3.1 0 4.43-2.69 5.4-5.26 5.69.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.73 18.27.5 12 .5Z"/></svg>
+          GitHub 源码
+        </a>
+      </div>
+
+      <div class="install-box">
+        <div class="install-head">
+          <div class="dots"><i></i><i></i><i></i></div>
+          <b>Ubuntu / Debian · root 用户 SSH 终端</b>
+          <button class="copy-btn" data-copy="#cmd-install">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+            <span>复制</span>
+          </button>
+        </div>
+        <div class="cmd" id="cmd-install"><span class="tok-cmd">curl -sSO</span> <span class="tok-url">https://raw.githubusercontent.com/cocode-kumastudio/KWAF/main/install.sh</span> <span class="tok-flag">&amp;&amp;</span> <span class="tok-cmd">bash</span> <span class="tok-url">install.sh</span></div>
+        <div class="cmd-note">安装完成后登录宝塔面板进入 <code>KWAF → 站点防护</code> 点击开启防护；<b>默认不抢占 80/443</b>，现有网站照常运行。</div>
+      </div>
+    </div>
+
+    <div class="hero-visual">
+      <div class="radar">
+        <div class="radar-ring"></div>
+        <div class="radar-ring r2"></div>
+        <div class="radar-ring r3"></div>
+        <div class="radar-ring r4"></div>
+        <div class="radar-core">
+          <img src="assets/shield.svg" alt="KWAF 防护盾">
+          <b>OWASP CRS</b>
+          <em>4.18.0 RULESET</em>
+        </div>
+        <div class="radar-tag t1"><i></i>SQLi 拦截</div>
+        <div class="radar-tag red t2"><i></i>XSS 拦截</div>
+        <div class="radar-tag amber t3"><i></i>CC 限流 429</div>
+        <div class="radar-tag cyan t4"><i></i>自动封禁</div>
+        <div class="radar-tag t5"><i></i>RCE 拦截</div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- ============ 数据条 ============ -->
+<section style="padding-top:0;padding-bottom:0">
+  <div class="wrap">
+    <div class="stats">
+      <div class="stat"><b>100<span>%</span></b><p>纯开源免费，Apache-2.0 协议</p></div>
+      <div class="stat"><b>3000<span>+</span></b><p>OWASP CRS 通用攻击规则条数</p></div>
+      <div class="stat"><b>1<span> 行</span></b><p>命令行完成安装与升级</p></div>
+      <div class="stat"><b>0<span> 改动</span></b><p>无需手写 Nginx 规则文件</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 防护能力 ============ -->
+<section id="features">
+  <div class="wrap">
+    <span class="eyebrow">核心能力</span>
+    <h2 class="h2">一套面板，覆盖 Web 安全的<span class="grad">全部常见面</span></h2>
+    <p class="lead">从请求进入 80 端口的那一刻起，KWAF 依次完成 <strong>来源识别 → 限速 → 规则匹配 → 访问控制 → 封禁落库</strong>，所有判断都在业务代码之前完成。</p>
+
+    <div class="grid g3">
+      <div class="card" style="--acc:#38bdf8">
+        <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 5.5v6c0 5 3.4 9.4 8 10.5 4.6-1.1 8-5.5 8-10.5v-6L12 2Z"/><path d="m9 12 2.2 2.2L15.5 10"/></svg></div>
+        <h3>Web 攻击防护</h3>
+        <p>Coraza 引擎 + OWASP CRS 4.18 规则集，覆盖主流注入类与文件类攻击。</p>
+        <ul>
+          <li>SQL 注入、命令执行（RCE）</li>
+          <li>XSS、路径穿越（LFI/RFI）</li>
+          <li>恶意文件上传、反序列化</li>
+          <li>常见 CMS 漏洞规则</li>
+        </ul>
+      </div>
+
+      <div class="card" style="--acc:#fbbf24">
+        <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+        <h3>CC 频率限制</h3>
+        <p>按「来源 IP + 域名」令牌桶限速，支持按 <code>IP + URI</code> 细分接口防刷，超限返回 429 或直接自动封禁。</p>
+        <ul>
+          <li>默认 120 次 / 60 秒窗口</li>
+          <li>可选开启单 URI 独立阈值</li>
+          <li>动作可选 429 拒绝或封禁</li>
+        </ul>
+      </div>
+
+      <div class="card" style="--acc:#fb7185">
+        <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
+        <h3>登录爆破防护</h3>
+        <p>监控指定登录接口的 POST 请求，支持「HTTP 状态码 + 响应内容关键字」双判定，兼容返回 200 的 CMS。</p>
+        <ul>
+          <li>默认 5 次失败 / 300 秒判定爆破</li>
+          <li>内置 401 状态码 + 常见密码错误关键字</li>
+          <li>命中后自动封禁 1800 秒</li>
+        </ul>
+      </div>
+
+      <div class="card" style="--acc:#22c55e">
+        <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 5.5v6c0 5 3.4 9.4 8 10.5 4.6-1.1 8-5.5 8-10.5v-6L12 2Z"/><path d="M9.5 12h5"/></svg></div>
+        <h3>智能自动封禁</h3>
+        <p>拦截模式下，单 IP 在设定窗口内触发攻击拦截达到阈值后自动加入临时封禁名单。</p>
+        <ul>
+          <li>默认 60 秒内触发 12 次即封</li>
+          <li>封禁时长默认 3600 秒</li>
+          <li>白名单 IP 豁免全部检测</li>
+        </ul>
+      </div>
+
+      <div class="card" style="--acc:#c084fc">
+        <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18 15 15 0 0 1 0-18Z"/></svg></div>
+        <h3>IP / 地域 / 访问控制</h3>
+        <p>黑白名单、GeoIP 地域拦截与 HTTP 方法管控，多维度控制谁能访问、能访问什么。</p>
+        <ul>
+          <li>IP / CIDR 黑白名单</li>
+          <li>GeoIP 国家地区拦截，一键仅放行中国大陆</li>
+          <li>URL 黑白名单、User-Agent 黑名单</li>
+          <li>HTTP 方法管控、内置扫描器 UA 拦截</li>
+        </ul>
+      </div>
+
+      <div class="card" style="--acc:#38bdf8">
+        <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 5.5v6c0 5 3.4 9.4 8 10.5 4.6-1.1 8-5.5 8-10.5v-6L12 2Z"/><path d="M12 8v5"/><path d="M12 16h.01"/></svg></div>
+        <h3>CVE / CMS 虚拟补丁</h3>
+        <p>在线编写 SecLang <code>SecRule</code> 规则，内置安全守卫拒绝危险指令，全量试编译后热生效。</p>
+        <ul>
+          <li>拒绝 <code>SecRuleEngine Off</code>、<code>Include</code> 等危险指令</li>
+          <li>提供 Log4j JNDI、ThinkPHP RCE 等快速模板</li>
+          <li>保存即热编译生效，失败不影响现网</li>
+        </ul>
+      </div>
+
+      <div class="card" style="--acc:#fbbf24">
+        <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v12H4z"/><path d="m8 20 4-4 4 4"/></svg></div>
+        <h3>攻击样本沙盒演练</h3>
+        <p>用真实规则引擎评估构造的请求：URI、Header、User-Agent、POST Body 与来源 IP 都可自定义。</p>
+        <ul>
+          <li>不污染真实攻击日志</li>
+          <li>不触发封禁与自动拦截动作</li>
+          <li>上线新规则前先在沙盒验证</li>
+        </ul>
+      </div>
+
+      <div class="card" style="--acc:#22c55e">
+        <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18-3-3.5-3-14.5 0-18Z"/></svg></div>
+        <h3>3D 地球防护大屏</h3>
+        <p>基于 Three.js 的实时攻击来源地球弧线、常显国界轮廓、地区 Top 10 与实时攻击播报。</p>
+        <ul>
+          <li>实时攻击来源地图可视化</li>
+          <li>服务器定位与攻击速率曲线</li>
+          <li>面板内一键切换大屏视图</li>
+        </ul>
+      </div>
+
+      <div class="card" style="--acc:#38bdf8">
+        <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h6"/></svg></div>
+        <h3>运营报表导出</h3>
+        <p>攻击日志、封禁名单与安全运营报告可一键导出，便于归档与向上汇报。</p>
+        <ul>
+          <li>攻击日志导出 CSV</li>
+          <li>封禁名单导出 TXT</li>
+          <li>HTML 安全运营报告 + 复制文本摘要</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 规则覆盖矩阵 ============ -->
+<section id="matrix">
+  <div class="wrap">
+    <span class="eyebrow">规则覆盖</span>
+    <h2 class="h2">攻击类型<span class="grad">逐项拦截</span></h2>
+    <p class="lead">下表列出 KWAF 默认规则集与虚拟补丁覆盖的攻击面。所有判定均基于 Coraza + OWASP CRS 4.18，命中后按站点模式返回拦截响应或仅记录日志。</p>
+
+    <div class="matrix">
+      <div class="matrix-row head">
+        <div>攻击类型</div>
+        <div>说明与防护手段</div>
+        <div style="justify-self:end">默认状态</div>
+      </div>
+      <div class="matrix-row">
+        <b>SQL 注入</b>
+        <p>CRS 942xxx 规则族，覆盖联合查询、布尔盲注、时间盲注、堆叠查询与二次注入。</p>
+        <span class="chip">拦截</span>
+      </div>
+      <div class="matrix-row">
+        <b>XSS</b>
+        <p>CRS 941xxx 规则族，覆盖反射型、存储型与 DOM 型注入的特征匹配。</p>
+        <span class="chip">拦截</span>
+      </div>
+      <div class="matrix-row">
+        <b>远程代码执行</b>
+        <p>CRS 932xxx / 通用命令注入规则，命中危险函数参数组合时阻断请求。</p>
+        <span class="chip">拦截</span>
+      </div>
+      <div class="matrix-row">
+        <b>路径穿越</b>
+        <p>CRS 930xxx 规则族，识别 <code>../</code>、编码变形与多层跳转等本地文件读取尝试。</p>
+        <span class="chip">拦截</span>
+      </div>
+      <div class="matrix-row">
+        <b>恶意文件上传</b>
+        <p>限制上传文件的扩展名与内容特征，拦截 webshell 与可执行文件直传。</p>
+        <span class="chip">拦截</span>
+      </div>
+      <div class="matrix-row">
+        <b>不安全反序列化</b>
+        <p>识别常见序列化payload 特征，阻断对象注入导致的远程代码执行链路。</p>
+        <span class="chip">拦截</span>
+      </div>
+      <div class="matrix-row">
+        <b>Log4j JNDI</b>
+        <p>内置虚拟补丁模板，直接拦截 <code>jndi:</code> 协议头及相关利用变形。</p>
+        <span class="chip r">虚拟补丁</span>
+      </div>
+      <div class="matrix-row">
+        <b>ThinkPHP RCE</b>
+        <p>内置 CMS 虚拟补丁模板，覆盖多语言函数调用与条件注入利用链。</p>
+        <span class="chip r">虚拟补丁</span>
+      </div>
+      <div class="matrix-row">
+        <b>敏感备份文件</b>
+        <p>内置快速模板，探测 <code>.bak</code>、<code>.sql</code>、源码压缩包等敏感文件外泄。</p>
+        <span class="chip r">虚拟补丁</span>
+      </div>
+      <div class="matrix-row">
+        <b>CC 攻击</b>
+        <p>令牌桶按来源 IP + 域名限速，命中阈值返回 429 或自动封禁。</p>
+        <span class="chip b">已启用</span>
+      </div>
+      <div class="matrix-row">
+        <b>登录爆破</b>
+        <p>登录接口失败计数，状态码与关键字双判定，命中后自动封禁来源 IP。</p>
+        <span class="chip b">已启用</span>
+      </div>
+      <div class="matrix-row">
+        <b>扫描器探测</b>
+        <p>内置扫描器 User-Agent 特征库，识别 sqlmap、nikto 等自动化工具直接拦截。</p>
+        <span class="chip b">已启用</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 架构 ============ -->
+<section id="architecture">
+  <div class="wrap">
+    <span class="eyebrow">运行架构</span>
+    <h2 class="h2">反向代理接管 80/443，<span class="grad">业务零改动</span></h2>
+    <p class="lead">KWAF 不修改任何业务代码，也不需要为每个站点手写 Nginx 规则。开启防护时自动备份站点原配置并把上游改写到回环端口，校验失败立即回滚。</p>
+
+    <div class="arch">
+      <div class="arch-node">
+        <div class="dot"></div>
+        <b>访客请求</b>
+        <small>Internet</small>
+      </div>
+      <div class="arch-node g">
+        <div class="dot"></div>
+        <b>kwafd 核心</b>
+        <small>:80 / :443</small>
+      </div>
+      <div class="arch-node a">
+        <div class="dot"></div>
+        <b>Coraza + CRS</b>
+        <small>规则匹配 / 限速</small>
+      </div>
+      <div class="arch-node">
+        <div class="dot"></div>
+        <b>Nginx 站点</b>
+        <small>127.0.0.1:18080</small>
+      </div>
+      <div class="arch-node r">
+        <div class="dot"></div>
+        <b>业务应用</b>
+        <small>127.0.0.1:18443</small>
+      </div>
+    </div>
+    <div class="arch-flow">
+      宝塔面板插件 ← <b>Unix Socket /run/kwaf/kwafd.sock</b> → kwafd 管理接口（校验对端 UID · CSRF Token）
+    </div>
+
+    <div class="grid g3" style="margin-top:26px">
+      <div class="card" style="--acc:#22c55e">
+        <h3>两种站点模式</h3>
+        <p><code>block</code> 拦截模式为默认，新接入站点推荐；<code>observe</code> 观察模式只记录不拦截，适合先观察误报再切换。</p>
+      </div>
+      <div class="card" style="--acc:#38bdf8">
+        <h3>Nginx 配置备份与自动回滚</h3>
+        <p>开启防护前自动备份站点原配置，任何 <code>nginx -t</code> 校验失败立即恢复原配置，避免网站失联。</p>
+      </div>
+      <div class="card" style="--acc:#fb7185">
+        <h3>一键应急恢复</h3>
+        <p>面板「全局设置 → 守护进程与系统维护」可立即交还 80/443 端口，并从备份还原 Nginx 配置直连。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 部署 ============ -->
+<section id="deploy">
+  <div class="wrap">
+    <span class="eyebrow">部署安装</span>
+    <h2 class="h2">一行命令，<span class="grad">装完即用</span></h2>
+    <p class="lead">安装脚本自动完成预编译二进制下载、OWASP CRS 规则库与 GeoIP 数据库安装、systemd 服务注册、宝塔插件与左侧菜单挂载。<b>再次执行同一行命令即为安全升级</b>，自动备份旧二进制与插件目录并保留业务数据。</p>
+
+    <div class="deploy-grid">
+      <div>
+        <div class="tabs" id="deployTabs">
+          <button class="tab active" data-tab="tab-online">在线一键安装</button>
+          <button class="tab" data-tab="tab-proxy">国内加速</button>
+          <button class="tab" data-tab="tab-params">安装参数</button>
+          <button class="tab" data-tab="tab-source">源码部署</button>
+        </div>
+
+        <div class="tab-panel active" id="tab-online">
+          <div class="install-box">
+            <div class="install-head">
+              <div class="dots"><i></i><i></i><i></i></div>
+              <b>推荐 · Ubuntu / Debian + 宝塔面板</b>
+              <button class="copy-btn" data-copy="#cmd-install2">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+                <span>复制</span>
+              </button>
+            </div>
+            <div class="cmd" id="cmd-install2"><span class="tok-cmd">curl -sSO</span> <span class="tok-url">https://raw.githubusercontent.com/cocode-kumastudio/KWAF/main/install.sh</span> <span class="tok-flag">&amp;&amp;</span> <span class="tok-cmd">bash</span> <span class="tok-url">install.sh</span></div>
+          </div>
+          <div class="steps" style="margin-top:16px">
+            <div class="step">
+              <b>下载预编译静态二进制</b>
+              <p>优先拉取官方 GitHub Release 预编译产物，服务器无需安装 Go；下载失败自动回退临时工具链源码编译。</p>
+            </div>
+            <div class="step">
+              <b>安装规则库与地理数据库</b>
+              <p>下载 OWASP CRS 4.18.0 与 DB-IP City Lite GeoIP 库；已存在则保留你的自定义规则。</p>
+            </div>
+            <div class="step">
+              <b>注册服务并挂载宝塔菜单</b>
+              <p>注册并启动 <code>kwafd</code> systemd 服务，安装宝塔左侧「KWAF」菜单与终端命令 <code>kwaf</code>。</p>
+            </div>
+            <div class="step">
+              <b>开启站点防护</b>
+              <p>默认<b>不抢占 80/443</b>，现有网站照常运行。在「站点防护」点击开启后才会接管端口。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="tab-panel" id="tab-proxy">
+          <div class="install-box">
+            <div class="install-head">
+              <div class="dots"><i></i><i></i><i></i></div>
+              <b>服务器在国内 · GitHub 访问较慢时使用</b>
+              <button class="copy-btn" data-copy="#cmd-proxy">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+                <span>复制</span>
+              </button>
+            </div>
+            <div class="cmd" id="cmd-proxy"><span class="tok-cmd">curl -sSO</span> <span class="tok-url">https://raw.githubusercontent.com/cocode-kumastudio/KWAF/main/install.sh</span> <span class="tok-flag">&amp;&amp;</span> <span class="tok-flag">GH_PROXY=https://ghfast.top</span> <span class="tok-cmd">bash</span> <span class="tok-url">install.sh</span></div>
+            <div class="cmd-note">加速前缀对二进制、CRS 规则库与 GeoIP 数据库的下载全部生效；加速通道失败时自动回退直连。</div>
+          </div>
+          <div class="side-card" style="margin-top:16px">
+            <h4>免落盘执行</h4>
+            <div class="cmd" style="padding:0;background:none"><span class="tok-cmd">curl -fsSL</span> <span class="tok-url">https://raw.githubusercontent.com/cocode-kumastudio/KWAF/main/install.sh</span> <span class="tok-flag">|</span> <span class="tok-cmd">bash</span></div>
+          </div>
+        </div>
+
+        <div class="tab-panel" id="tab-params">
+          <div class="table-wrap">
+            <div class="table-scroll">
+              <table>
+                <thead><tr><th>参数</th><th>作用</th><th>示例</th></tr></thead>
+                <tbody>
+                  <tr><td><code>--version</code></td><td>指定安装某个版本标签</td><td><code>bash install.sh --version v26.0.0</code></td></tr>
+                  <tr><td><code>--build</code></td><td>强制从源码编译，跳过预编译二进制下载</td><td><code>bash install.sh --build</code></td></tr>
+                  <tr><td><code>--takeover</code></td><td>安装完成后立即接管指定宝塔站点，可多次指定</td><td><code>bash install.sh --takeover example.com</code></td></tr>
+                  <tr><td><code>--no-panel</code></td><td>只安装核心服务与 kwaf 终端命令，不装宝塔插件与菜单</td><td><code>bash install.sh --no-panel</code></td></tr>
+                  <tr><td><code>--update-crs</code></td><td>升级安装时重新下载覆盖 CRS 规则库（默认保留已有规则）</td><td><code>bash install.sh --update-crs</code></td></tr>
+                  <tr><td><code>--prefix</code></td><td>沙箱测试前缀，所有文件装到指定目录，不动系统服务</td><td><code>bash install.sh --prefix /tmp/kwaf-test</code></td></tr>
+                  <tr><td><code>GH_PROXY</code></td><td>环境变量，指定 GitHub 下载加速前缀</td><td><code>GH_PROXY=https://ghfast.top bash install.sh</code></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="tab-panel" id="tab-source">
+          <div class="install-box">
+            <div class="install-head">
+              <div class="dots"><i></i><i></i><i></i></div>
+              <b>手动从源码部署（不依赖安装脚本）</b>
+              <button class="copy-btn" data-copy="#cmd-source">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+                <span>复制</span>
+              </button>
+            </div>
+            <div class="cmd" id="cmd-source"><span class="tok-cmd">cd</span> kwafd <span class="tok-flag">&amp;&amp;</span> <span class="tok-cmd">go build</span> -o kwafd .<br><span class="tok-cmd">cd</span> .. <span class="tok-flag">&amp;&amp;</span> mkdir -p /www/server/kwaf<br><span class="tok-cmd">install</span> -m 755 kwafd/kwafd /www/server/kwaf/kwafd</div>
+            <div class="cmd-note">完整流程（CRS 解包、GeoIP 下载、systemd 单元、插件安装）见仓库 <a href="https://github.com/cocode-kumastudio/KWAF#部署安装ubuntu--debian--宝塔面板" target="_blank" rel="noopener">README 部署安装章节</a>。</div>
+          </div>
+        </div>
+      </div>
+
+      <aside>
+        <div class="side-card">
+          <h4>环境要求</h4>
+          <div class="kv">
+            <div class="kv-row"><span>操作系统</span><b>Ubuntu / Debian</b></div>
+            <div class="kv-row"><span>面板</span><b>宝塔面板</b></div>
+            <div class="kv-row"><span>权限</span><b>root</b></div>
+            <div class="kv-row"><span>Go（仅源码编译）</span><b>1.23.10+</b></div>
+            <div class="kv-row"><span>Python（仅源码编译）</span><b>3.10+</b></div>
+            <div class="kv-row"><span>安装目录</span><b>/www/server/kwaf</b></div>
+            <div class="kv-row"><span>配置文件</span><b>/www/server/kwaf/config.json</b></div>
+            <div class="kv-row"><span>管理套接字</span><b>/run/kwaf/kwafd.sock</b></div>
+          </div>
+        </div>
+
+        <div class="side-card" style="margin-top:16px">
+          <h4>默认防护策略</h4>
+          <div class="kv">
+            <div class="kv-row"><span>站点模式</span><b>block（拦截）</b></div>
+            <div class="kv-row"><span>Web 拦截响应</span><b>403</b></div>
+            <div class="kv-row"><span>CC 阈值</span><b>120 次 / 60 秒</b></div>
+            <div class="kv-row"><span>CC 动作</span><b>429</b></div>
+            <div class="kv-row"><span>爆破判定</span><b>5 次 / 300 秒</b></div>
+            <div class="kv-row"><span>自动封禁</span><b>12 次 / 60 秒 → 3600 秒</b></div>
+            <div class="kv-row"><span>请求体上限</span><b>1 MB</b></div>
+            <div class="kv-row"><span>可信代理</span><b>127.0.0.0/8 · ::1/128</b></div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<!-- ============ CLI ============ -->
+<section id="cli">
+  <div class="wrap">
+    <span class="eyebrow">命令行</span>
+    <h2 class="h2">终端里的 <span class="grad">kwaf</span> 命令</h2>
+    <p class="lead">与宝塔 <code>bt</code> 命令一致的风格：直接输入 <code>kwaf</code> 弹出编号菜单，也可 <code>kwaf &lt;子命令&gt;</code> 一步执行。脚本通过本地 Unix Socket 调用核心接口，<b>不需要面板登录态</b>，离线内网环境同样可用。</p>
+
+    <div class="install-box" style="max-width:640px;margin-bottom:20px">
+      <div class="install-head">
+        <div class="dots"><i></i><i></i><i></i></div>
+        <b>打开交互菜单</b>
+        <button class="copy-btn" data-copy="#cmd-cli">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+          <span>复制</span>
+        </button>
+      </div>
+      <div class="cmd" id="cmd-cli"><span class="tok-cmd">kwaf</span> <span class="tok-punct"># 打开编号菜单（q 退出）</span><br><span class="tok-cmd">kwaf</span> <span class="tok-url">help</span> <span class="tok-punct"># 查看命令帮助</span></div>
+    </div>
+
+    <div class="table-wrap">
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>快捷命令</th><th>对应脚本</th><th>功能</th></tr></thead>
+          <tbody>
+            <tr><td><code>kwaf status</code> / <code>kwaf 1</code></td><td class="mono-cell">scripts/status.sh</td><td>查看服务状态、引擎健康、CRS 版本、站点模式与封禁数</td></tr>
+            <tr><td><code>kwaf restart</code> / <code>kwaf 2</code></td><td class="mono-cell">scripts/restart.sh</td><td>重启核心服务并做健康检查</td></tr>
+            <tr><td><code>kwaf start</code> / <code>kwaf 3</code></td><td class="mono-cell">scripts/start.sh</td><td>启动核心服务</td></tr>
+            <tr><td><code>kwaf stop</code> / <code>kwaf 4</code></td><td class="mono-cell">scripts/stop.sh</td><td>安全停止（先交还 80/443 再停服务，防止网站断连）</td></tr>
+            <tr><td><code>kwaf emergency</code> / <code>kwaf 5</code></td><td class="mono-cell">scripts/emergency.sh</td><td>一键应急关闭防护并恢复 Nginx 原配置直连</td></tr>
+            <tr><td><code>kwaf reconcile</code> / <code>kwaf 6</code></td><td class="mono-cell">scripts/reconcile.sh</td><td>同步新站点端口、恢复 80 与 443 接管</td></tr>
+            <tr><td><code>kwaf mode</code> / <code>kwaf 7</code></td><td class="mono-cell">scripts/mode.sh</td><td>切换站点防护模式，支持 <code>kwaf mode 站点名 block</code></td></tr>
+            <tr><td><code>kwaf ban</code> / <code>kwaf 8</code></td><td class="mono-cell">scripts/ban.sh</td><td>IP 封禁管理，支持 <code>kwaf ban add 1.2.3.4 3600</code>、<code>kwaf ban del 1.2.3.4</code></td></tr>
+            <tr><td><code>kwaf logs</code> / <code>kwaf 9</code></td><td class="mono-cell">scripts/logs.sh</td><td>彩色格式化实时攻击日志，支持 <code>kwaf logs -n 100</code></td></tr>
+            <tr><td><code>kwaf crs</code> / <code>kwaf 10</code></td><td class="mono-cell">scripts/crs_update.sh</td><td>在线更新 OWASP CRS，自动备份 + 热编译 + 失败回滚</td></tr>
+            <tr><td><code>kwaf uninstall</code> / <code>kwaf 11</code></td><td class="mono-cell">scripts/uninstall.sh</td><td>终端卸载（输入口令确认，先恢复 Nginx 再清理并删除 /usr/bin/kwaf）</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 安全设计 ============ -->
+<section id="security">
+  <div class="wrap">
+    <span class="eyebrow">安全设计</span>
+    <h2 class="h2">默认就按<span class="grad">对抗性标准</span>来做</h2>
+    <p class="lead">防护组件自身被攻破，等于防护失效。KWAF 在管理面暴露、来源 IP 还原、配置回滚与卸载清理四个环节上都做了硬约束。</p>
+
+    <div class="grid g2">
+      <div class="sec-item" style="--acc:#22c55e">
+        <div class="si"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg></div>
+        <div>
+          <b>管理面仅监听 Unix Socket</b>
+          <p>核心守护进程不监听任何 TCP 端口，管理接口只走 <code>/run/kwaf/kwafd.sock</code>，并通过 <code>SO_PEERCRED</code> 校验对端进程 UID，配合文件权限隔离。</p>
+        </div>
+      </div>
+
+      <div class="sec-item" style="--acc:#38bdf8">
+        <div class="si"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
+        <div>
+          <b>插件接口带 CSRF Token</b>
+          <p>宝塔插件调用核心接口时携带 CSRF Token 校验，第三方构造的跨站请求无法触发配置写入与站点接管。</p>
+        </div>
+      </div>
+
+      <div class="sec-item" style="--acc:#fbbf24">
+        <div class="si"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 5.5v6c0 5 3.4 9.4 8 10.5 4.6-1.1 8-5.5 8-10.5v-6L12 2Z"/><path d="m9.5 12 2.2 2.2 4-4.4"/></svg></div>
+        <div>
+          <b>真实来源 IP 还原可信</b>
+          <p>基于 <code>trusted_proxies</code> 白名单（默认 <code>127.0.0.0/8</code>、<code>::1/128</code>）从右向左解析 <code>X-Forwarded-For</code>，不可信来源伪造的 XFF 头会被直接忽略。</p>
+        </div>
+      </div>
+
+      <div class="sec-item" style="--acc:#fb7185">
+        <div class="si"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 5.5v6c0 5 3.4 9.4 8 10.5 4.6-1.1 8-5.5 8-10.5v-6L12 2Z"/><path d="M12 9v4M12 16h.01"/></svg></div>
+        <div>
+          <b>安全卸载不影响业务</b>
+          <p>卸载需手动输入口令 <code>确认卸载</code>；先同步恢复 Nginx 原配置并确认成功，再由独立后台脚本清理系统服务、菜单、插件与程序目录，<b>不触碰宝塔面板、网站文件与数据库</b>。</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="side-card" style="margin-top:16px">
+      <h4>配置变更安全守卫</h4>
+      <p style="margin:0;font-size:14px;color:var(--muted)">在线编辑虚拟补丁时，内置安全守卫会拒绝 <code>SecRuleEngine Off</code>、<code>Include</code> 等可被用来绕过检测或读取本地文件的危险指令；所有新规则在保存前执行全量试编译，编译失败则不落盘、现网规则保持不变。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ FAQ ============ -->
+<section id="faq">
+  <div class="wrap">
+    <span class="eyebrow">FAQ</span>
+    <h2 class="h2">安装前<span class="grad">常见疑问</span></h2>
+
+    <div class="faq" style="margin-top:26px">
+      <details open>
+        <summary>安装会立刻占用 80/443 端口吗？</summary>
+        <div class="faq-body">不会。安装完成后仅注册并启动 <code>kwafd</code> 服务、安装宝塔插件与终端命令，<b>默认不接管 80/443</b>，现有网站照常运行。你需要在面板「KWAF → 站点防护」里逐个点击开启防护后，才会接管对应域名的端口。想在安装时就接管，可加 <code>--takeover example.com</code> 参数。</div>
+      </details>
+      <details>
+        <summary>服务器上需要预装 Go 或 Python 吗？</summary>
+        <div class="faq-body">不需要。安装脚本优先下载官方 GitHub Release 的预编译静态二进制（amd64 / arm64），服务器无需安装任何编译环境。只有当二进制下载失败时，才会自动回退到临时工具链源码编译；此时需要 Go 1.23.10+ 与 Python 3.10+。</div>
+      </details>
+      <details>
+        <summary>怎么升级？会不会丢配置？</summary>
+        <div class="faq-body">再次执行同一行安装命令即为安全升级。脚本会自动备份旧二进制与插件目录，并保留 <code>config.json</code>、站点配置与业务数据。也可以用 <code>bash install.sh --version v26.0.0</code> 指定版本，或 <code>--update-crs</code> 顺带刷新 CRS 规则库。</div>
+      </details>
+      <details>
+        <summary>担心误伤正常业务怎么办？</summary>
+        <div class="faq-body">把站点切到 <code>observe</code>（观察模式），只记录不拦截；观察一段时间确认无误报后，再切回 <code>block</code> 拦截模式。另外在「攻击样本沙盒」里用真实规则引擎验证构造请求，评估规则对业务的影响，且不污染日志、不触发封禁。</div>
+      </details>
+      <details>
+        <summary>用了 Cloudflare 这类 CDN 怎么办？</summary>
+        <div class="faq-body">开启防护前先确认回源架构。如果 <code>kwafd</code> 只能收到来自 CDN 节点的连接，需要把对应 CDN 网段加入 <code>config.json</code> 的 <code>trusted_proxies</code>，否则真实访客 IP 无法正确还原，限速与封禁都会失准。</div>
+      </details>
+      <details>
+        <summary>防护出问题网站打不开了怎么办？</summary>
+        <div class="faq-body">三条应急路径：面板「全局设置 → 守护进程与系统维护」点「一键应急关闭并恢复 Nginx」，立即交还 80/443 并从备份还原配置；终端执行 <code>kwaf emergency</code>；或用 <code>kwaf stop</code> 安全停止（先交还端口再停服务）。开启防护前的原配置会自动备份，任何 <code>nginx -t</code> 校验失败也会自动回滚。</div>
+      </details>
+      <details>
+        <summary>卸载会删掉我的网站和数据库吗？</summary>
+        <div class="faq-body">不会。卸载需要手动输入口令 <code>确认卸载</code>，流程是先同步恢复 Nginx 原配置并确认成功，再清理系统服务、菜单、插件与程序目录。<b>不影响宝塔面板、网站文件与数据库</b>。</div>
+      </details>
+      <details>
+        <summary>可以商用或二次开发吗？</summary>
+        <div class="faq-body">可以。KWAF 基于 Apache License 2.0 免费开源，允许个人与企业免费使用、修改和二次分发（需保留版权与许可声明）。第三方组件与数据的许可声明见仓库 NOTICE 文件。</div>
+      </details>
+    </div>
+  </div>
+</section>
+
+<!-- ============ CTA ============ -->
+<section>
+  <div class="wrap">
+    <div class="cta-box">
+      <h2>现在就把 WAF 装到你的服务器上</h2>
+      <p>复制下面这条命令，在宝塔服务器的 SSH 终端以 root 身份执行即可。安装过程约 1–3 分钟，不会影响现有网站运行。</p>
+      <div class="install-box">
+        <div class="install-head">
+          <div class="dots"><i></i><i></i><i></i></div>
+          <b>Ubuntu / Debian · 一键安装</b>
+          <button class="copy-btn" data-copy="#cmd-install3">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+            <span>复制</span>
+          </button>
+        </div>
+        <div class="cmd" id="cmd-install3"><span class="tok-cmd">curl -sSO</span> <span class="tok-url">https://raw.githubusercontent.com/cocode-kumastudio/KWAF/main/install.sh</span> <span class="tok-flag">&amp;&amp;</span> <span class="tok-cmd">bash</span> <span class="tok-url">install.sh</span></div>
+      </div>
+      <div class="cta-actions">
+        <a class="btn btn-primary" href="https://github.com/cocode-kumastudio/KWAF" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.73.5.5 5.73.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.38-3.88-1.38-.53-1.34-1.3-1.7-1.3-1.7-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.2 1.77 1.2 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.7 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.12 3.05.74.81 1.18 1.84 1.18 3.1 0 4.43-2.69 5.4-5.26 5.69.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.73 18.27.5 12 .5Z"/></svg>
+          获取源码
+        </a>
+        <a class="btn btn-ghost" href="https://github.com/cocode-kumastudio/KWAF/releases" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+          下载 Release
+        </a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Footer ============ -->
+<footer class="footer">
+  <div class="wrap">
+    <div class="foot-grid">
+      <div>
+        <div class="foot-brand">
+          <img src="assets/logo.svg" alt="KWAF">
+          <b>KWAF</b>
+        </div>
+        <p>专为宝塔面板用户打造的免费开源 Web 应用防火墙。Go 反向代理核心 + Coraza 引擎 + OWASP CRS 4.18 规则集，一行命令接入，原生集成面板左侧菜单。</p>
+      </div>
+      <div>
+        <h5>文档</h5>
+        <ul>
+          <li><a href="https://github.com/cocode-kumastudio/KWAF#主要功能" target="_blank" rel="noopener">主要功能</a></li>
+          <li><a href="https://github.com/cocode-kumastudio/KWAF#部署安装ubuntu--debian--宝塔面板" target="_blank" rel="noopener">部署安装</a></li>
+          <li><a href="https://github.com/cocode-kumastudio/KWAF#终端命令行管理kwaf" target="_blank" rel="noopener">命令行管理</a></li>
+          <li><a href="https://github.com/cocode-kumastudio/KWAF#目录结构" target="_blank" rel="noopener">目录结构</a></li>
+        </ul>
+      </div>
+      <div>
+        <h5>仓库</h5>
+        <ul>
+          <li><a href="https://github.com/cocode-kumastudio/KWAF" target="_blank" rel="noopener">GitHub 源码</a></li>
+          <li><a href="https://github.com/cocode-kumastudio/KWAF/releases" target="_blank" rel="noopener">Releases</a></li>
+          <li><a href="https://github.com/cocode-kumastudio/KWAF/issues" target="_blank" rel="noopener">Issues</a></li>
+          <li><a href="https://github.com/cocode-kumastudio/KWAF/blob/main/NOTICE" target="_blank" rel="noopener">NOTICE</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="foot-bottom">
+      <span>© 2026 KWAF Studio · Apache License 2.0 开源项目</span>
+      <span>第三方组件：Coraza · OWASP CRS · Three.js · Natural Earth · DB-IP City Lite</span>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/main.js"></script>
+</body>
+</html>

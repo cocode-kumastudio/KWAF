@@ -2,8 +2,9 @@
 """
 KWAF 宝塔左侧一级菜单与原生页面集成工具
 用法：
-    python3 kwaf_menu.py apply    # 注入菜单、路由、图标并重启面板
-    python3 kwaf_menu.py restore  # 移除注入（保留用户其它菜单改动）并重启面板
+    python3 kwaf_menu.py apply    # 注入菜单、路由、图标并重启面板（同时开启菜单自愈保护）
+    python3 kwaf_menu.py restore  # 移除注入（保留用户其它菜单改动）、关闭自愈并重启面板
+    python3 kwaf_menu.py ensure   # 供看门狗调用：仅在自愈保护开启且注入丢失时重注入（幂等）
     python3 kwaf_menu.py status   # 查看当前集成状态
 
 安全设计：
@@ -33,6 +34,7 @@ INDEX_HTML = os.path.join(PANEL, "BTPanel/templates/default/index.html")
 INIT_PY = os.path.join(PANEL, "BTPanel/__init__.py")
 
 MENU_ID = "memuAkwaf"
+MENU_FLAG = os.path.join(KWAF_HOME, "menu_enabled.flag")
 
 ROUTE_BEGIN = "/*KWAF_ROUTE_BEGIN*/"
 ROUTE_END = "/*KWAF_ROUTE_END*/"
@@ -296,12 +298,21 @@ def apply(restart=True):
         shutil.copy2(os.path.abspath(__file__), self_dst)
         os.chmod(self_dst, 0o755)
 
+    os.makedirs(KWAF_HOME, exist_ok=True)
+    write_text(MENU_FLAG, json.dumps({"enabled": True, "ts": int(time.time())}))
+
     if restart:
         restart_panel()
     return True
 
 
 def restore(restart=True):
+    # 先撤下自愈保护开关，确保用户主动移除菜单后不会被看门狗自动恢复
+    if os.path.isfile(MENU_FLAG):
+        try:
+            os.remove(MENU_FLAG)
+        except Exception:
+            pass
     for p in (MENU_JSON, LOCAL_MENU_JSON):
         if os.path.isfile(p):
             unpatch_menu_file(p)
@@ -318,20 +329,71 @@ def restore(restart=True):
     return True
 
 
+def _safe_read(p):
+    try:
+        return read_text(p) if os.path.isfile(p) else ""
+    except Exception:
+        return ""
+
+
 def status():
     out = {}
     for p in (MENU_JSON, LOCAL_MENU_JSON):
-        if os.path.isfile(p):
-            d = json.loads(read_text(p))
-            out[os.path.basename(p)] = any(m.get("id") == MENU_ID for m in d.get("menu", []))
-    r = read_text(ROUTER_JS) if os.path.isfile(ROUTER_JS) else ""
+        key = os.path.basename(p)
+        raw = _safe_read(p)
+        if not raw:
+            continue
+        try:
+            d = json.loads(raw)
+            out[key] = any(isinstance(m, dict) and m.get("id") == MENU_ID for m in d.get("menu", []))
+        except Exception:
+            out[key] = False
+    r = _safe_read(ROUTER_JS)
     out["router"] = ROUTE_BEGIN in r
-    m = read_text(MAIN_JS) if os.path.isfile(MAIN_JS) else ""
+    m = _safe_read(MAIN_JS)
     out["svg_symbol"] = 'id="icon-menu-aapanel-kwaf"' in m
-    i = read_text(INIT_PY) if os.path.isfile(INIT_PY) else ""
+    i = _safe_read(INIT_PY)
     out["flask_route"] = PY_ROUTE_BEGIN in i
     out["plugin_dir"] = os.path.isdir(os.path.join(PANEL, "plugin/kwaf"))
     return out
+
+
+def _integration_complete(st):
+    keys = ["menu.json", "router", "svg_symbol", "flask_route", "plugin_dir"]
+    if os.path.isfile(LOCAL_MENU_JSON):
+        keys.append("local_menu.json")
+    return all(bool(st.get(k)) for k in keys)
+
+
+def ensure(restart=True):
+    """供外部看门狗周期调用：仅在 apply 标记存在且注入项被覆盖/丢失时重注入，正常状态下零写盘零重启。"""
+    if not os.path.isfile(MENU_FLAG):
+        return {"ok": True, "healed": False, "skipped": True, "reason": "menu_selfheal_disabled"}
+    if not os.path.isdir(os.path.join(PANEL, "plugin/kwaf")):
+        return {"ok": True, "healed": False, "skipped": True, "reason": "plugin_not_installed"}
+
+    lock_f = None
+    try:
+        import fcntl
+        os.makedirs(KWAF_HOME, exist_ok=True)
+        lock_f = open(os.path.join(KWAF_HOME, "menu_ensure.lock"), "w")
+        try:
+            fcntl.flock(lock_f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except Exception:
+            return {"ok": True, "healed": False, "skipped": True, "reason": "another_ensure_running"}
+    except ImportError:
+        lock_f = None
+
+    try:
+        before = status()
+        if _integration_complete(before):
+            return {"ok": True, "healed": False, "status": before}
+        apply(restart=restart)
+        after = status()
+        return {"ok": True, "healed": True, "before": before, "status": after, "complete": _integration_complete(after)}
+    finally:
+        if lock_f is not None:
+            lock_f.close()
 
 
 if __name__ == "__main__":
@@ -343,5 +405,7 @@ if __name__ == "__main__":
     elif action == "restore":
         restore(restart=do_restart)
         print(json.dumps({"ok": True, "status": status()}, ensure_ascii=False))
+    elif action == "ensure":
+        print(json.dumps(ensure(restart=do_restart), ensure_ascii=False))
     else:
         print(json.dumps(status(), ensure_ascii=False, indent=2))
