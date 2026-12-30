@@ -140,10 +140,17 @@ func (a *App) handleHoneypotRequest(w http.ResponseWriter, r *http.Request, ip s
 		if r.Body != nil && r.Method == http.MethodPost {
 			ct := strings.ToLower(r.Header.Get("Content-Type"))
 			if strings.Contains(ct, "application/x-www-form-urlencoded") || strings.Contains(ct, "application/json") || strings.Contains(ct, "multipart/form-data") {
-				orig := r.Body
-				b, _ := io.ReadAll(io.LimitReader(orig, 256*1024))
-				r.Body = io.NopCloser(io.MultiReader(bytes.NewReader(b), orig))
-				payload += "\n" + string(b)
+				if getRequestBodyCache(r) != nil {
+					// 必须走共享前缀缓存读取，否则会绕过 TeeReader 耗尽底层网络流，
+					// 导致后续 CRS 拿不到 POST 正文且回源时 Body 被重置为空触发 502
+					b, _, _ := ensureBodyPrefix(r, 256*1024)
+					payload += "\n" + string(b)
+				} else {
+					orig := r.Body
+					b, _ := io.ReadAll(io.LimitReader(orig, 256*1024))
+					r.Body = io.NopCloser(io.MultiReader(bytes.NewReader(b), orig))
+					payload += "\n" + string(b)
+				}
 			}
 		}
 		if payload != "" && a.isHoneyCredentialInPayload(payload, hostOnly(r.Host)) {
