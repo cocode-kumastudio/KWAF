@@ -57,7 +57,7 @@ warn() { echo -e "${C_Y}[WARN]${C_N} $*"; }
 die()  { echo -e "${C_R}[FAIL]${C_N} $*" >&2; exit 1; }
 
 TMP_DIR="$(mktemp -d /tmp/kwaf_install.XXXXXX)"
-trap 'rm -rf "$TMP_DIR"' EXIT
+trap 'rm -rf "$TMP_DIR"; if [ -z "${PREFIX:-}" ]; then rm -f /run/kwaf_manual_restart 2>/dev/null || true; fi' EXIT
 
 # download_url <URL> <输出路径>：自动尝试 GH_PROXY 前缀（若设置），并支持 curl / wget / python3
 # 后台下载 + 每 5 秒输出一次已下载大小（防止大文件下载时 SSH 会话空闲断开，也让用户看到进度）
@@ -338,7 +338,10 @@ EOF
 if [ -z "$PREFIX" ]; then
     systemctl daemon-reload
     systemctl enable kwafd.service >/dev/null 2>&1 || true
+    # 写入手动重启宽限标记，防止看门狗在 kwafd 优雅退出交还端口的几秒内误判故障取消 restart 任务
+    touch /run/kwaf_manual_restart 2>/dev/null || true
     systemctl restart kwafd.service || die "kwafd 启动失败，可执行 journalctl -u kwafd -n 50 查看原因"
+    touch /run/kwaf_manual_restart 2>/dev/null || true
 
     HEALTHY=0
     for i in $(seq 1 15); do

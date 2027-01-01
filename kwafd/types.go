@@ -32,7 +32,7 @@ var (
 	SocketPath        = envOr("KWAF_SOCKET", "/run/kwaf/kwafd.sock")
 )
 
-const KWAFDVersion = "27.1.2"
+const KWAFDVersion = "27.1.3"
 
 // RuleException 精准误报加白规则：按站点域名 / 路径前缀 / 参数名组合限定，避免全局禁用规则
 type RuleException struct {

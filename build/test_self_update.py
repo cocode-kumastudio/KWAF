@@ -145,6 +145,15 @@ class PanelSelfUpdateBackendTests(unittest.TestCase):
         self.assertTrue(snap["recovered"])
 
 
+class InstallScriptWatchdogGuardTests(unittest.TestCase):
+    def test_root_install_sh_sets_manual_restart_mark(self):
+        text = (ROOT / "install.sh").read_text(encoding="utf-8")
+        touch_pos = text.index("touch /run/kwaf_manual_restart")
+        restart_pos = text.index("systemctl restart kwafd.service")
+        self.assertLess(touch_pos, restart_pos)
+        self.assertIn("rm -f /run/kwaf_manual_restart", text)
+
+
 class SelfUpdateRunnerOfflineTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

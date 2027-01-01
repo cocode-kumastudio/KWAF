@@ -116,6 +116,30 @@ class _UnixHTTPConnection(http.client.HTTPConnection):
         self.sock = s
 
 
+def read_manual_bypass_once():
+    conn = None
+    try:
+        if not os.path.exists(SOCKET_PATH):
+            return None
+        conn = _UnixHTTPConnection(SOCKET_PATH, timeout=5)
+        conn.request("GET", "/api/health")
+        resp = conn.getresponse()
+        raw = resp.read().decode("utf-8", "replace")
+        if resp.status == 200:
+            d = json.loads(raw)
+            if "manual_bypass" in d:
+                return bool(d.get("manual_bypass"))
+    except Exception:
+        return None
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+    return None
+
+
 def check_daemon_health(retries=30, interval=3):
     """kwafd 启动后需加载 CRS，最多等待 retries*interval 秒。返回 (ok, info_dict)。"""
     last = {}
@@ -180,6 +204,9 @@ def main():
             return 3
 
     started = time.time()
+    pre_manual_bypass = None
+    if os.environ.get("KWAF_SELF_SKIP_HEALTH") != "1":
+        pre_manual_bypass = read_manual_bypass_once()
     tmp_dir = tempfile.mkdtemp(prefix="kwaf_self_update_")
     base_status = {"pid": os.getpid(), "target": tag, "started_at": started, "log_path": LOG_PATH}
 
@@ -245,6 +272,23 @@ def main():
             health_info = {}
             if os.environ.get("KWAF_SELF_SKIP_HEALTH") != "1":
                 health_ok, health_info = check_daemon_health(retries=30, interval=3)
+                # 若升级前并未处于临时直连，而升级过程中被外部中断切成 manual_bypass，自动恢复原接管（站点 mode 不变）
+                if health_ok and pre_manual_bypass is False and health_info.get("manual_bypass") is True:
+                    logf.write("\n[recover] 检测到升级过程中进入 manual_bypass 临时直连，正在恢复原端口接管...\n")
+                    logf.flush()
+                    try:
+                        conn = _UnixHTTPConnection(SOCKET_PATH, timeout=90)
+                        body = json.dumps({"enable": False}).encode("utf-8")
+                        conn.request("POST", "/api/protection/bypass", body=body, headers={"Content-Type": "application/json"})
+                        resp = conn.getresponse()
+                        raw = resp.read().decode("utf-8", "replace")
+                        logf.write("[recover] %s\n" % raw[:500])
+                        logf.flush()
+                        conn.close()
+                    except Exception as e:
+                        logf.write("[recover] 恢复接管请求异常: %s\n" % e)
+                        logf.flush()
+                    health_ok, health_info = check_daemon_health(retries=15, interval=3)
 
             finished = time.time()
             ver_ok = (installed == target_ver)
