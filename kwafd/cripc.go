@@ -40,22 +40,28 @@ var (
 )
 
 type CRIPCConfig struct {
-	Enabled         bool     `json:"enabled"`
-	Profile         string   `json:"profile"` // balanced / strict / observe
-	Categories      []string `json:"categories"`
-	FeedURL         string   `json:"feed_url"`
-	SyncIntervalSec int      `json:"sync_interval_sec"`
-	PubKeyHex       string   `json:"pubkey_hex,omitempty"`
+	Enabled           bool     `json:"enabled"`
+	Profile           string   `json:"profile"` // balanced / strict / observe
+	Categories        []string `json:"categories"`
+	FeedURL           string   `json:"feed_url"`
+	SyncIntervalSec   int      `json:"sync_interval_sec"`
+	PubKeyHex         string   `json:"pubkey_hex,omitempty"`
+	ReportEnabled     bool     `json:"report_enabled"` // Opt-in 社区共享计划，默认关闭
+	ReportURL         string   `json:"report_url"`
+	ReportIntervalSec int      `json:"report_interval_sec"`
 }
 
 func DefaultCRIPCConfig() CRIPCConfig {
 	return CRIPCConfig{
-		Enabled:         false,
-		Profile:         "balanced",
-		Categories:      []string{"webattack", "c2", "drop-cidr", "scanner"},
-		FeedURL:         CRIPCOfficialFeedURL,
-		SyncIntervalSec: 90,
-		PubKeyHex:       CRIPCOfficialPubKeyHex,
+		Enabled:           false,
+		Profile:           "balanced",
+		Categories:        []string{"webattack", "c2", "drop-cidr", "scanner"},
+		FeedURL:           CRIPCOfficialFeedURL,
+		SyncIntervalSec:   90,
+		PubKeyHex:         CRIPCOfficialPubKeyHex,
+		ReportEnabled:     false,
+		ReportURL:         CRIPCOfficialFeedURL,
+		ReportIntervalSec: 120,
 	}
 }
 
@@ -106,6 +112,22 @@ func (c *CRIPCConfig) normalize() error {
 	rawPub, err := hex.DecodeString(c.PubKeyHex)
 	if err != nil || len(rawPub) != ed25519.PublicKeySize {
 		return fmt.Errorf("CRIPC 公钥格式无效（应为 32 字节 Ed25519 公钥 hex）")
+	}
+	if strings.TrimSpace(c.ReportURL) == "" {
+		c.ReportURL = c.FeedURL
+	}
+	c.ReportURL = strings.TrimRight(strings.TrimSpace(c.ReportURL), "/")
+	if !strings.HasPrefix(c.ReportURL, "https://") && !strings.HasPrefix(c.ReportURL, "http://") {
+		return fmt.Errorf("CRIPC 社区上报地址必须以 http:// 或 https:// 开头")
+	}
+	if c.ReportIntervalSec <= 0 {
+		c.ReportIntervalSec = 120
+	}
+	if c.ReportIntervalSec < 60 {
+		c.ReportIntervalSec = 60
+	}
+	if c.ReportIntervalSec > 3600 {
+		c.ReportIntervalSec = 3600
 	}
 	return nil
 }

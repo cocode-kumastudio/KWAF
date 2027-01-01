@@ -465,6 +465,80 @@ func (a *App) handleAdmin(w http.ResponseWriter, r *http.Request) {
 		jsonResponse(w, 200, map[string]interface{}{"ok": true, "msg": canon + " 已在白名单中"})
 		return
 
+	case path == "/api/cripc/report/status" && r.Method == "GET":
+		jsonResponse(w, 200, a.getCRIPCReporter().Status(a, r.URL.Query().Get("remote") == "1"))
+		return
+
+	case path == "/api/cripc/report/config" && r.Method == "POST":
+		b, _ := io.ReadAll(io.LimitReader(r.Body, 64*1024))
+		var req struct {
+			ReportEnabled     *bool  `json:"report_enabled"`
+			ReportURL         string `json:"report_url"`
+			ReportIntervalSec int    `json:"report_interval_sec"`
+		}
+		if err := json.Unmarshal(b, &req); err != nil {
+			jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": "无效的社区共享计划配置 JSON"})
+			return
+		}
+		next := cloneConfig(a.getConfig())
+		if req.ReportEnabled != nil {
+			next.CRIPC.ReportEnabled = *req.ReportEnabled
+		}
+		if strings.TrimSpace(req.ReportURL) != "" {
+			next.CRIPC.ReportURL = strings.TrimSpace(req.ReportURL)
+		}
+		if req.ReportIntervalSec != 0 {
+			next.CRIPC.ReportIntervalSec = req.ReportIntervalSec
+		}
+		if err := next.CRIPC.normalize(); err != nil {
+			jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": err.Error()})
+			return
+		}
+		res, err := a.applyNewConfigWithRollout(next, "CRIPC 社区共享计划配置更新")
+		if err != nil {
+			jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": err.Error()})
+			return
+		}
+		if next.CRIPC.ReportEnabled {
+			rep := a.getCRIPCReporter()
+			rep.drainInbox(a, 1000)
+			rep.Trigger()
+		}
+		res["enabled"] = next.CRIPC.ReportEnabled
+		res["msg"] = "社区共享计划设置已热生效"
+		if next.CRIPC.ReportEnabled {
+			res["msg"] = "已加入社区共享计划（Opt-in）：仅上报来源 IP、脱敏攻击类别/规则 ID、时间戳"
+		}
+		jsonResponse(w, 200, res)
+		return
+
+	case path == "/api/cripc/report/revoke" && r.Method == "POST":
+		var req struct {
+			Disable bool `json:"disable"`
+		}
+		_ = json.NewDecoder(io.LimitReader(r.Body, 16*1024)).Decode(&req)
+		res := a.getCRIPCReporter().Revoke(a)
+		if req.Disable {
+			next := cloneConfig(a.getConfig())
+			if next.CRIPC.ReportEnabled {
+				next.CRIPC.ReportEnabled = false
+				applied, err := a.applyNewConfigWithRollout(next, "退出 CRIPC 社区共享计划")
+				if err != nil {
+					res["ok"] = false
+					res["msg"] = "远端贡献已撤销，但本地关闭开关失败: " + err.Error()
+				} else {
+					for k, v := range applied {
+						if k == "msg" {
+							continue
+						}
+						res[k] = v
+					}
+				}
+			}
+		}
+		jsonResponse(w, 200, res)
+		return
+
 	case path == "/api/config" && r.Method == "GET":
 		jsonResponse(w, 200, a.getConfig())
 		return

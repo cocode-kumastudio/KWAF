@@ -19,6 +19,7 @@ REQUIRED_IDS = [
     "pluginUpdateModal", "verPillBtn", "verPillDot", "kwafUpdCurVer", "kwafUpdLatestVer",
     "kwafUpdTargetTag", "btnKwafUpdCheck", "btnKwafSelfUpdate", "kwafUpdStatusLine", "kwafUpdLogBox",
     "cripcCard", "cripcEnabled", "cripcProfile", "cripcSyncInterval", "cripcStatusLine", "cripcStatsRow", "cripcHitsBody", "cripcLookupIp", "cripcLookupResult",
+    "cripcReportCard", "cripcReportEnabled", "cripcReportInterval", "cripcReportStatusLine", "cripcReportStatsRow", "cripcReportPendingBody", "cripcReportHistoryBody", "btnCripReportRevoke",
 ]
 
 REQUIRED_UI_MARKERS = [

@@ -919,7 +919,7 @@ input,select,textarea{font-size:var(--type-body);max-width:100%}
         <div><h2>封禁与白名单</h2><p>管理当前封禁 IP，维护全局豁免白名单与拦截网段</p></div>
         <div class="page-actions">
           <button class="btn" onclick="exportBansTxt()">导出封禁 TXT</button>
-          <button class="btn btn-utility" onclick="loadBans();loadCripStatus()">刷新</button>
+          <button class="btn btn-utility" onclick="loadBans();loadCripStatus();loadCripReportStatus()">刷新</button>
         </div>
       </div>
       <div class="tile-grid">
@@ -982,6 +982,58 @@ input,select,textarea{font-size:var(--type-body);max-width:100%}
             <thead><tr><th>时间</th><th>来源 IP</th><th>站点</th><th>命中情报</th><th>处置动作</th><th style="width:90px">操作</th></tr></thead>
             <tbody id="cripcHitsBody"><tr><td colspan="6" class="empty">开启并同步 CRIPC 后，命中记录将实时显示在这里</td></tr></tbody>
           </table>
+        </div>
+      </div>
+
+      <div class="card" id="cripcReportCard" style="margin-bottom:16px">
+        <div class="card-h">
+          <div>
+            <h3>加入社区共享计划 <span class="badge b-green">默认不勾选 · Opt-in 自愿参与</span> <span class="badge b-blue">仅三项脱敏字段</span></h3>
+            <div class="sub">自愿向 CRIPC 社区联防网络（<a href="https://cripc.kuma2.cn/#community" target="_blank" rel="noopener">社区联防说明</a>）贡献真实攻击信号，让全球站长共同受益；<b>默认关闭</b>，不开通则不会产生任何上报请求</div>
+          </div>
+          <div class="actions">
+            <button class="btn btn-sm" onclick="loadCripReportStatus(true)">刷新状态</button>
+            <button class="btn btn-sm btn-danger" id="btnCripReportRevoke" onclick="revokeCripReport()">退出并撤销上报</button>
+            <button class="btn btn-sm btn-primary" onclick="saveCripReportConfig()">保存共享设置</button>
+          </div>
+        </div>
+        <div class="toolbar clean" style="flex-wrap:wrap;gap:14px;align-items:center">
+          <label class="ck-inline"><input type="checkbox" id="cripcReportEnabled" style="width:15px;height:15px;margin:0"> <b>我自愿加入社区共享计划（匿名联防上报）</b></label>
+          <span class="small">发送周期</span>
+          <select id="cripcReportInterval">
+            <option value="60">60 秒（更及时）</option>
+            <option value="120">120 秒（推荐默认）</option>
+            <option value="300">300 秒</option>
+            <option value="600">600 秒</option>
+          </select>
+        </div>
+        <div style="background:var(--el-bg-color-page,#f6f8fb);border:1px solid var(--el-border-color-lighter,#e5eaf3);border-radius:8px;padding:10px 14px;margin:8px 0 12px;font-size:12px;line-height:1.8">
+          <div><b>只上报三项数据：</b>① 攻击来源 IP　② 脱敏攻击类别或 CRS 规则编号（如 <code>crs:942100</code>、<code>honeypot</code>、<code>scanner</code>）　③ 事件发生时间戳</div>
+          <div><b>绝不上报任何隐私内容：</b>不发送网站域名、完整 URL / URI 参数、User-Agent、Cookie、POST 正文、访客身份信息或响应内容；本地预览与历史记录可在下方逐条核对。</div>
+          <div><b>上报范围与防反馈放大：</b>仅收集高置信 SQL 注入 / RCE / 文件包含 / 代码注入等 CRS 强规则族命中、蜜饵陷阱与明确扫描器；XSS 单独分级，CC 限流、口令爆破、ACL 拦截以及 CRIPC 自身拦截一律不上报。</div>
+          <div><b>跨 ASN 投票防刷与撤销权：</b>同一 IP 须在 24 小时内获得 ≥3 个不同 ASN 独立节点的同类高危报告才会进入社区 webattack 高分池（XSS 需 ≥5 ASN 且只收紧扫描器限速，不直接硬拦）。同一 IP 本地 24h 内只报一次，本地限速 ≤480 条/小时；点击「退出并撤销上报」可立即撤回服务端未过期的上报贡献并关闭开关。</div>
+        </div>
+        <div class="sub" id="cripcReportStatusLine" style="margin:8px 0">正在读取社区共享计划状态...</div>
+        <div id="cripcReportStatsRow" style="display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 12px"></div>
+        <div class="set-tile-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:14px">
+          <div>
+            <div class="small" style="font-weight:600;margin-bottom:6px">本地待发送队列（前 20 条预览）</div>
+            <div class="table-wrap scroll-table" style="max-height:240px;overflow:auto">
+              <table>
+                <thead><tr><th>来源 IP</th><th>脱敏类别 / 规则</th><th>事件时间</th></tr></thead>
+                <tbody id="cripcReportPendingBody"><tr><td colspan="3" class="empty">队列为空</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+          <div>
+            <div class="small" style="font-weight:600;margin-bottom:6px">本机上报历史（最近 20 条）</div>
+            <div class="table-wrap scroll-table" style="max-height:240px;overflow:auto">
+              <table>
+                <thead><tr><th>来源 IP</th><th>脱敏类别</th><th>上报时间</th><th>状态</th></tr></thead>
+                <tbody id="cripcReportHistoryBody"><tr><td colspan="4" class="empty">暂无上报历史</td></tr></tbody>
+              </table>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -2616,7 +2668,7 @@ function switchTab(tab){
   else if (tab === 'sites') loadSites();
   else if (tab === 'rules') { loadRules(); loadSettingsQuiet(); }
   else if (tab === 'fp') loadFpTab(currentFpSub);
-  else if (tab === 'bans') { loadBans(); loadWhitelistQuiet(); loadBlockCidrsQuiet(); loadCripStatus(); }
+  else if (tab === 'bans') { loadBans(); loadWhitelistQuiet(); loadBlockCidrsQuiet(); loadCripStatus(); loadCripReportStatus(); }
   else if (tab === 'acl') loadAclTab();
   else if (tab === 'logs') loadEvents();
   else if (tab === 'tools') loadReportSummary();
@@ -3211,18 +3263,102 @@ async function lookupCrip(){
   out.textContent = '查询中...';
   var r = await api('lookup_crip', {ip: ip}, 20000);
   if (!r.status) { out.textContent = '查询失败：' + (r.msg || ''); return; }
+  var profileLink = ' <a href="https://cripc.kuma2.cn/ip/' + encodeURIComponent(ip) + '" target="_blank" rel="noopener">公开信誉档案 / 误判申诉 ↗</a>';
   if (!r.found) {
-    out.textContent = ip + ' 未命中本地 CRIPC 情报库' + (r.whitelisted_locally ? '（本地白名单内）' : '');
+    out.innerHTML = esc(ip + ' 未命中本地 CRIPC 情报库' + (r.whitelisted_locally ? '（本地白名单内）' : '')) + profileLink;
     return;
   }
   var parts = (r.entries || []).map(function(e){ return e.category + '(' + e.score + '分, ' + (e.sources || []).join('/') + ')'; });
-  out.textContent = '命中：' + parts.join('；') + ' → ' + (r.block_in_local_profile ? '按当前档位将拦截（白名单/蜘蛛除外）' : '标签/收紧 CC 层，不直接拦截');
+  out.innerHTML = esc('命中：' + parts.join('；') + ' → ' + (r.block_in_local_profile ? '按当前档位将拦截（白名单/蜘蛛除外）' : '标签/收紧 CC 层，不直接拦截')) + profileLink;
 }
 async function whitelistCripIp(ip){
   if (!confirm('确定将 IP ' + ip + ' 加入 KWAF 全局白名单吗？加白后该 IP 豁免所有检测。')) return;
   var r = await api('whitelist_crip_ip', {ip: ip}, 45000);
   toast(r.msg || (r.status ? '已加白' : '加白失败'), r.status ? 'ok' : 'err');
   if (r.status) { loadCripStatus(); loadWhitelistQuiet(); }
+}
+
+var _cripReportPrevEnabled = null;
+async function loadCripReportStatus(withRemote){
+  var line = document.getElementById('cripcReportStatusLine');
+  if (!line) return;
+  var r = await api('get_crip_report_status', {remote: !!withRemote}, 30000);
+  if (!r.status) {
+    line.textContent = '社区共享计划状态读取失败：' + (r.msg || '未知错误');
+    return;
+  }
+  var cb = document.getElementById('cripcReportEnabled');
+  cb.checked = !!r.enabled;
+  _cripReportPrevEnabled = !!r.enabled;
+  if (r.report_interval_sec) document.getElementById('cripcReportInterval').value = String(r.report_interval_sec);
+
+  var stateMap = {disabled: '已关闭（不上报）', running: '运行中', retrying: '退避重试中'};
+  var stText = stateMap[r.state] || r.state || '-';
+  var lineText = '当前状态：' + stText + '　节点 ID：' + (r.node_id || '-');
+  if (r.last_sent_at) lineText += '　最近发送：' + fmtCripTime(r.last_sent_at) + '（' + (r.last_batch_num || 0) + ' 条）';
+  if (r.last_error) lineText += '　最近提示：' + r.last_error + (r.backoff_remaining > 0 ? '（剩余退避 ' + r.backoff_remaining + ' 秒）' : '');
+  line.textContent = lineText;
+
+  var chips = [
+    '<span class="badge ' + (r.enabled ? 'b-green' : 'b-gray') + '">' + (r.enabled ? '已自愿加入' : '未加入 · 零上报') + '</span>',
+    '<span class="badge b-blue">待发送 ' + (r.pending_count || 0) + ' 条</span>',
+    '<span class="badge b-blue">累计已发 ' + (r.sent_total || 0) + ' 条</span>',
+    '<span class="small" style="align-self:center">本地过滤 ' + (r.filtered_total || 0) + ' 条 · 队列丢弃 ' + (r.dropped_total || 0) + ' 条</span>'
+  ];
+  if (r.server && r.server.ok) {
+    var sv = r.server;
+    chips.push('<span class="badge b-green">服务端 24h 有效票 ' + (sv.items_24h || 0) + '</span>');
+    chips.push('<span class="badge b-blue">我的投票已促成晋升 ' + (sv.promoted_ips || 0) + ' IP</span>');
+    chips.push('<span class="small" style="align-self:center">本小时配额 ' + (sv.hour_used || 0) + '/' + (sv.hour_limit || 500) + ' · 指纹 ' + esc(sv.node_fp_prefix || '') + '</span>');
+  } else if (withRemote && r.server && r.server.error) {
+    chips.push('<span class="small" style="align-self:center">远端状态：' + esc(r.server.error) + '</span>');
+  }
+  document.getElementById('cripcReportStatsRow').innerHTML = chips.join('');
+
+  var pend = r.pending_preview || [];
+  var pBody = document.getElementById('cripcReportPendingBody');
+  pBody.innerHTML = pend.length ? pend.slice(0, 20).map(function(it){
+    return '<tr><td>' + esc(it.ip) + '</td><td><code>' + esc(it.sig) + '</code></td><td class="small">' + esc(fmtCripTime(it.ts)) + '</td></tr>';
+  }).join('') : '<tr><td colspan="3" class="empty">待发送队列为空（上报仅在勾选并保存后执行）</td></tr>';
+
+  var hist = r.history || [];
+  var hBody = document.getElementById('cripcReportHistoryBody');
+  hBody.innerHTML = hist.length ? hist.slice(0, 20).map(function(it){
+    var badge = it.revoked ? '<span class="badge b-gray">已撤销</span>' : '<span class="badge b-green">已上报</span>';
+    return '<tr><td>' + esc(it.ip) + '</td><td><code>' + esc(it.sig) + '</code></td><td class="small">' + esc(fmtCripTime(it.sent_at)) + '</td><td>' + badge + '</td></tr>';
+  }).join('') : '<tr><td colspan="4" class="empty">暂无上报历史</td></tr>';
+}
+
+async function saveCripReportConfig(){
+  var enable = document.getElementById('cripcReportEnabled').checked;
+  if (enable && _cripReportPrevEnabled === false) {
+    if (!confirm('加入前请确认：开启后本节点将把真实攻击的来源 IP、脱敏规则类别/编号、时间戳上报到 CRIPC（绝不上报域名、URL 参数、Cookie、UA 或正文）。\n\n确定自愿加入社区共享计划吗？')) {
+      document.getElementById('cripcReportEnabled').checked = false;
+      return;
+    }
+  }
+  var payload = {
+    report_enabled: enable,
+    report_interval_sec: parseInt(document.getElementById('cripcReportInterval').value || '120', 10)
+  };
+  var r = await api('save_crip_report_config', {payload: JSON.stringify(payload)}, 70000);
+  toast(r.msg || (r.status ? '共享设置已保存' : '保存失败'), r.status ? 'ok' : 'err');
+  if (r.status) loadCripReportStatus(true);
+}
+
+async function revokeCripReport(){
+  if (!confirm('确定退出社区共享计划并撤销本节点未过期的全部上报贡献吗？\n\n将执行：1) 通知 CRIPC 服务端撤销本节点 24h 内的上报票并立即重算社区情报；2) 清空本地待发送队列与冷却；3) 关闭共享开关。')) return;
+  var btn = document.getElementById('btnCripReportRevoke');
+  if (btn) { btn.disabled = true; btn.textContent = '正在撤销...'; }
+  try {
+    var r = await api('revoke_crip_report', {disable: true}, 45000);
+    var msg = r.msg || (r.status ? '已退出并撤销上报贡献' : '撤销失败');
+    if (r.status && r.server_ok === false) toast(msg, 'err');
+    else toast(msg, r.status ? 'ok' : 'err');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '退出并撤销上报'; }
+    loadCripReportStatus(true);
+  }
 }
 
 async function loadBans(){

@@ -409,6 +409,8 @@ type EventLog struct {
 	closeCh   chan struct{}
 	doneCh    chan struct{}
 	closeOnce sync.Once
+	hookMu    sync.RWMutex
+	reportHook func(SecurityEvent)
 
 	secCur int64
 	secReq [120]int64
@@ -825,11 +827,24 @@ func (el *EventLog) Add(ev SecurityEvent) {
 	el.st.Hourly[hk]++
 	el.mu.Unlock()
 
+	el.hookMu.RLock()
+	hook := el.reportHook
+	el.hookMu.RUnlock()
+	if hook != nil {
+		hook(ev)
+	}
+
 	select {
 	case el.writeCh <- ev:
 	default:
 		el.writeBatch([]SecurityEvent{ev})
 	}
+}
+
+func (el *EventLog) SetReportHook(fn func(SecurityEvent)) {
+	el.hookMu.Lock()
+	el.reportHook = fn
+	el.hookMu.Unlock()
 }
 
 func (el *EventLog) writeBatch(batch []SecurityEvent) {

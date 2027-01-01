@@ -2,6 +2,17 @@
 
 本文档记录 KWAF 各重要版本的变更明细；项目概览、安装与使用说明见 [`README.md`](./README.md)，完整功能清单见 [`FEATURES.md`](./FEATURES.md)。
 
+## v27.3.0
+
+- **CRIPC 第二期：Opt-in 社区匿名联防上报（默认关闭，绝不自动开启）**：在「封禁与白名单 → 加入社区共享计划」独立卡片自愿勾选加入，可设置 60–3600 秒发送周期，并实时查看本地待发送队列预览、本机上报历史与服务端节点 24h 有效票/促成晋升统计。
+  - **严格三字段隐私边界**：发往 `POST /api/report` 的每条记录只包含 `ip`、`sig`、`ts` 三个字段，绝不携带网站域名、完整 URI/参数、User-Agent、Cookie、POST 正文或详情文本；卡片明确公示隐私边界与跨 ASN 投票规则。
+  - **高置信信号筛选与防反馈放大**：仅上报高特异性 CRS 规则族（`9301xx`/`9311xx`/`932xxx`/`933xxx`/`934xxx`/`942xxx`/`944xxx`）、蜜饵/蜜饵凭证陷阱、明确扫描器与 XSS（单独分级）；CRIPC 自身拦截（`category=cripc` 与规则 `977101–977103`）、CC、爆破、ACL 及私网/CGNAT/文档段/Cloudflare 回源/本地白名单 IP 一律不上报。
+  - **本地节流与退避**：本地队列上限 2000 条、单批最多 100 条、≤480 条/小时、≤200 条/10 分钟（低于服务端熔断阈值），同 IP 24 小时冷却去重；事件钩子只做 4096 容量 channel 非阻塞投递，绝不阻塞代理热路径；遇到 HTTP 429 按服务端 `retry_after` 自动退避。
+  - **一键退出与撤销**：「退出并撤销上报」调用服务端撤销接口撤回本节点未过期的全部上报贡献，清空本地队列、历史标记与冷却表并热关闭 `ReportEnabled`；节点凭证本地持久化于 `data/cripc_reporter.json`（`0600`），`Status` 接口绝不输出 `node_secret`。
+  - **UDS 与面板接口**：新增 `/api/cripc/report/status`、`/api/cripc/report/config`、`/api/cripc/report/revoke` 路由及 `get_crip_report_status`、`save_crip_report_config`、`revoke_crip_report` 面板方法。
+- **CRIPC 第三期联动（公开信誉档案与误伤申诉）**：面板 CRIPC 本地查询结果新增直达公开信誉档案页（`https://cripc.kuma2.cn/ip/<addr>`）的链接，可直接查看信誉曲线、ASN/地理归属与证据链，或提交误判申诉（支持 IP 令牌、域名 TXT+A、爬虫 FCrDNS 自动核验）。
+- **测试**：新增 `kwafd/cripc_report_test.go`（三字段出站载荷断言、敏感字段零泄露、冷却去重、0600 持久化与 `node_secret` 不外泄、429 退避与本地 10m 配额、EventLog 钩子满载非阻塞、默认 Opt-in 与 UDS 路由）并扩充 `build/test_crip_plugin.py`。
+
 ## v27.2.0
 
 - **集成开源风险 IP 情报库 CRIPC（Cocode Risk IP Center）**：对接独立公共情报基础设施 `https://cripc.kuma2.cn`（[CRIPC 开源仓库](https://github.com/cocode-kumastudio/CRIPC)），**默认关闭**，可在「封禁与白名单」页面「风险 IP 库（CRIPC）」卡片一键启用。

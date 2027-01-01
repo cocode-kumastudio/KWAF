@@ -40,6 +40,8 @@ type App struct {
 	adv       *AdvancedModules
 	cripcOnce sync.Once
 	cripc     *CRIPCManager
+	reportOnce sync.Once
+	report     *CRIPCReporter
 
 	metricsOnce sync.Once
 	metrics     *kwafMetrics
@@ -149,6 +151,7 @@ func main() {
 	}
 	a.getMetrics().Apply(cfg)
 	go a.getCRIPC().Run(a)
+	go a.getCRIPCReporter().Run(a)
 
 	go a.clusterSyncLoop()
 	go func() {

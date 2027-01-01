@@ -1044,6 +1044,38 @@ class kwaf_main(object):
                 return {"status": False, "msg": "情报源地址需以 https:// 或 http:// 开头"}
         return _wrap(_call_daemon("/api/cripc/config", "POST", clean, timeout=60), "CRIPC 配置已保存并热生效")
 
+    def get_crip_report_status(self, get=None):
+        remote = _to_bool(_get(get, "remote", False))
+        qs = "?remote=1" if remote else ""
+        return _wrap(_call_daemon("/api/cripc/report/status" + qs, "GET", timeout=20), "已获取社区共享计划状态")
+
+    def save_crip_report_config(self, get=None):
+        raw = _get(get, "payload", "")
+        try:
+            patch = json.loads(raw) if isinstance(raw, str) else (raw or {})
+        except Exception as e:
+            return {"status": False, "msg": "参数 JSON 解析失败：%s" % e}
+        if not isinstance(patch, dict) or not patch:
+            return {"status": False, "msg": "没有需要保存的社区共享计划配置项"}
+        clean = {}
+        if "report_enabled" in patch:
+            clean["report_enabled"] = _to_bool(patch["report_enabled"])
+        if "report_url" in patch:
+            u = str(patch["report_url"]).strip().rstrip("/")
+            if not (u.startswith("https://") or u.startswith("http://")):
+                return {"status": False, "msg": "上报地址需以 https:// 或 http:// 开头"}
+            clean["report_url"] = u
+        if "report_interval_sec" in patch:
+            iv = _to_int(patch["report_interval_sec"], 120)
+            if iv < 60 or iv > 3600:
+                return {"status": False, "msg": "上报间隔需在 60 ~ 3600 秒之间"}
+            clean["report_interval_sec"] = iv
+        return _wrap(_call_daemon("/api/cripc/report/config", "POST", clean, timeout=60), "社区共享计划设置已热生效")
+
+    def revoke_crip_report(self, get=None):
+        disable = _to_bool(_get(get, "disable", True))
+        return _wrap(_call_daemon("/api/cripc/report/revoke", "POST", {"disable": disable}, timeout=30), "已退出并撤销上报贡献")
+
     def sync_crip(self, get=None):
         return _wrap(_call_daemon("/api/cripc/sync", "POST", {}, timeout=160), "CRIPC 情报同步完成")
 

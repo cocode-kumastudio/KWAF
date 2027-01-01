@@ -75,6 +75,50 @@ class CRIPCPluginTests(unittest.TestCase):
             self.assertFalse(r["status"])
             self.assertEqual(r["msg"], "CRIPC 尚未启用")
 
+    def test_report_status_config_and_revoke(self):
+        with mock.patch.object(M, "_call_daemon", return_value={"ok": True, "enabled": False, "pending_count": 0}) as mcall:
+            r = self.inst.get_crip_report_status({})
+            self.assertTrue(r["status"])
+            self.assertFalse(r["enabled"])
+            mcall.assert_called_once_with("/api/cripc/report/status", "GET", timeout=20)
+        with mock.patch.object(M, "_call_daemon", return_value={"ok": True}) as mcall:
+            self.inst.get_crip_report_status({"remote": "1"})
+            mcall.assert_called_once_with("/api/cripc/report/status?remote=1", "GET", timeout=20)
+
+        # 参数校验：坏 JSON、非 http(s) 地址、越界间隔、空补丁
+        self.assertFalse(self.inst.save_crip_report_config({"payload": "{bad"})["status"])
+        self.assertFalse(self.inst.save_crip_report_config({"payload": "{}"})["status"])
+        self.assertFalse(self.inst.save_crip_report_config({"payload": json.dumps({"report_url": "javascript:1"})})["status"])
+        self.assertFalse(self.inst.save_crip_report_config({"payload": json.dumps({"report_interval_sec": 10})})["status"])
+        self.assertFalse(self.inst.save_crip_report_config({"payload": json.dumps({"report_interval_sec": 99999})})["status"])
+
+        with mock.patch.object(M, "_call_daemon", return_value={"ok": True, "enabled": True, "msg": "已加入社区共享计划（Opt-in）"}) as mcall:
+            r = self.inst.save_crip_report_config({"payload": json.dumps({
+                "report_enabled": "1", "report_url": "https://cripc.kuma2.cn/", "report_interval_sec": 30,
+            })})
+            # interval=30 越界应拒绝
+            self.assertFalse(r["status"])
+            self.assertFalse(mcall.called)
+
+        with mock.patch.object(M, "_call_daemon", return_value={"ok": True, "enabled": True}) as mcall:
+            r = self.inst.save_crip_report_config({"payload": json.dumps({
+                "report_enabled": "true", "report_url": "https://cripc.kuma2.cn/", "report_interval_sec": 300,
+            })})
+            self.assertTrue(r["status"], r)
+            mcall.assert_called_once_with("/api/cripc/report/config", "POST", {
+                "report_enabled": True, "report_url": "https://cripc.kuma2.cn", "report_interval_sec": 300,
+            }, timeout=60)
+
+        with mock.patch.object(M, "_call_daemon", return_value={"ok": True, "server_ok": True, "revoked": 2, "msg": "已撤销"}) as mcall:
+            r = self.inst.revoke_crip_report({"disable": "1"})
+            self.assertTrue(r["status"])
+            self.assertEqual(r["msg"], "已撤销")
+            mcall.assert_called_once_with("/api/cripc/report/revoke", "POST", {"disable": True}, timeout=30)
+
+        with mock.patch.object(M, "_call_daemon", return_value={"ok": True}) as mcall:
+            self.inst.revoke_crip_report({})
+            mcall.assert_called_once_with("/api/cripc/report/revoke", "POST", {"disable": True}, timeout=30)
+
 
 if __name__ == "__main__":
     unittest.main()
