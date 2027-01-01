@@ -21,7 +21,8 @@ REQUIRED_IDS = [
 REQUIRED_UI_MARKERS = [
     "@media(max-width:760px)",
     "@media(prefers-reduced-motion:reduce)",
-    ".table-wrap::-webkit-scrollbar{display:none}",
+    "scrollbar-gutter:stable",
+    "overscroll-behavior-x:contain",
     'id="statusDetailBody"',
     "保存影响预览",
 ]

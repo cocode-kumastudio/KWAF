@@ -7,27 +7,28 @@
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='2' y='2' width='60' height='60' rx='15' fill='%2316a34a'/%3E%3Cpath d='M32 13 17 18.5v11.2c0 9.4 6.3 17.3 15 20.6 8.7-3.3 15-11.2 15-20.6V18.5L32 13Z' fill='none' stroke='%23ffffff' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cpath d='m25.2 31.8 4.7 4.7 9.2-9.4' fill='none' stroke='%23ffffff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
 :root{
-  --el-color-primary:#20a53a;
-  --el-color-primary-dark-2:#18852e;
-  --el-color-primary-light-3:#63c075;
-  --el-color-primary-light-5:#90d29d;
-  --el-color-primary-light-7:#bce4c4;
-  --el-color-primary-light-8:#d2edd8;
-  --el-color-primary-light-9:#e9f6eb;
-  --el-bg-color:#ffffff;
-  --el-bg-color-page:#f7f7f7;
-  --el-bg-color-overlay:#ffffff;
-  --el-text-color-primary:#303133;
-  --el-text-color-regular:#606266;
-  --el-text-color-secondary:#909399;
-  --el-border-color:#dcdfe6;
-  --el-border-color-light:#e4e7ed;
-  --el-border-color-lighter:#ebeef5;
-  --el-fill-color-light:#f7f7f7;
+  /* Defaults for standalone use; the embedded panel still inherits the host theme. */
+  --el-color-primary:#195be3;
+  --el-color-primary-dark-2:#1046bd;
+  --el-color-primary-light-3:#5080e4;
+  --el-color-primary-light-5:#83a6ef;
+  --el-color-primary-light-7:#b8ccf5;
+  --el-color-primary-light-8:#dbe6fc;
+  --el-color-primary-light-9:#edf3ff;
+  --el-bg-color:#fff;
+  --el-bg-color-page:#f3f6fb;
+  --el-bg-color-overlay:#fff;
+  --el-text-color-primary:#172845;
+  --el-text-color-regular:#445675;
+  --el-text-color-secondary:#526583;
+  --el-border-color:#bac9de;
+  --el-border-color-light:#ccd8ea;
+  --el-border-color-lighter:#dce5f1;
+  --el-fill-color-light:#eff4fb;
 
   --green:var(--el-color-primary);
   --green-d:var(--el-color-primary-dark-2);
-  --green-soft:rgba(var(--kwaf-primary-rgb,32,165,58),.12);
+  --green-soft:rgba(var(--kwaf-primary-rgb,25,91,227),.10);
   --blue:#2563eb;
   --red:#dc2626;
   --amber:#d97706;
@@ -37,7 +38,7 @@
   --subtle:var(--el-text-color-secondary);
   --line:var(--el-border-color-lighter);
   --input-border:var(--kwaf-input-border,var(--el-border-color));
-  --card:var(--kwaf-card-bg,rgba(var(--el-color-white-rgb,255,255,255),var(--bt-main-content-opacity,1)));
+  --card:var(--kwaf-card-bg,var(--el-bg-color));
   --modal-bg:var(--el-bg-color-overlay,#ffffff);
   --input-bg:var(--kwaf-input-bg,var(--el-fill-color-blank,var(--el-bg-color,#ffffff)));
   --th-bg:var(--el-fill-color-light,rgba(127,127,127,.06));
@@ -47,8 +48,15 @@
   --radius:var(--kwaf-card-radius,var(--el-border-radius-extra-large,20px));
   --btn-radius:var(--kwaf-btn-radius,var(--el-border-radius-base,8px));
   --shadow:var(--kwaf-card-shadow,0 0 6px rgba(var(--bt-main-shadow-color,0,0,0),var(--bt-main-shadow-opacity,.05)));
-  --kwaf-font-body:"PingFang SC",HarmonyOS_Medium,"Helvetica Neue","Microsoft YaHei",sans-serif;
-  --kwaf-font-head:"Alibaba PuHuiTi","PingFang SC","Microsoft YaHei",sans-serif;
+  --kwaf-font-body:system-ui,"PingFang SC","Microsoft YaHei",sans-serif;
+  --kwaf-font-head:var(--kwaf-font-body);
+  --type-caption:12px;
+  --type-body:13px;
+  --type-section:16px;
+  --type-page:21px;
+  --type-metric:30px;
+  --surface:var(--el-bg-color-page);
+  --space:16px;
 
   --ok-bg:rgba(22,163,74,.12);--ok-fg:#15803d;--ok-border:rgba(22,163,74,.26);
   --err-bg:rgba(220,38,38,.1);--err-fg:#dc2626;--err-border:rgba(220,38,38,.24);
@@ -58,7 +66,25 @@
   --purple-bg:rgba(126,34,206,.11);--purple-fg:#7e22ce;--purple-border:rgba(126,34,206,.24);
 }
 html.dark,html[data-theme="dark"]{
-  --green-soft:rgba(var(--kwaf-primary-rgb,74,222,128),.14);
+  --el-color-primary:#80abff;
+  --el-color-primary-dark-2:#a5c3ff;
+  --el-color-primary-light-3:#6385ba;
+  --el-color-primary-light-5:#506a94;
+  --el-color-primary-light-7:#344a70;
+  --el-color-primary-light-8:#2b3c5a;
+  --el-color-primary-light-9:#233149;
+  --el-bg-color:#172131;
+  --el-bg-color-page:#101827;
+  --el-bg-color-overlay:#1d293b;
+  --el-text-color-primary:#e7eefb;
+  --el-text-color-regular:#bfcbe0;
+  --el-text-color-secondary:#a7b5cf;
+  --el-border-color:#495b75;
+  --el-border-color-light:#3a4b64;
+  --el-border-color-lighter:#303e54;
+  --el-fill-color-light:#202d42;
+  --kwaf-btn-primary-color:#101827;
+  --green-soft:rgba(var(--kwaf-primary-rgb,128,171,255),.14);
   --row-line:rgba(255,255,255,.08);
   --ok-bg:rgba(74,222,128,.15);--ok-fg:#86efac;--ok-border:rgba(74,222,128,.28);
   --err-bg:rgba(248,113,113,.15);--err-fg:#fca5a5;--err-border:rgba(248,113,113,.28);
@@ -68,8 +94,8 @@ html.dark,html[data-theme="dark"]{
   --purple-bg:rgba(192,132,252,.16);--purple-fg:#d8b4fe;--purple-border:rgba(192,132,252,.28);
 }
 *{box-sizing:border-box}
-html{margin:0;background-color:var(--kwaf-page-bg,#f7f7f7)!important;color-scheme:light}
-html.dark,html[data-theme="dark"]{background-color:var(--kwaf-page-bg,#0f0f0f)!important;color-scheme:dark}
+html{margin:0;color-scheme:light}
+html.dark,html[data-theme="dark"]{color-scheme:dark}
 body{margin:0;background:transparent!important;color:var(--text);font-family:var(--kwaf-font-body)}
 body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background-image:var(--bt-main-bg-images,none);background-size:cover;background-position:center;opacity:var(--bt-main-bg-images-opacity,0)}
 body{padding:12px 12px 20px;font-size:14px;line-height:1.5;color:var(--text);transition:color .2s}
@@ -484,53 +510,126 @@ html.dark .brand-logo-dark,html[data-theme="dark"] .brand-logo-dark{display:bloc
 @media(max-width:980px){.brand-logo{height:42px}}
 @media(max-width:760px){.brand-logo{height:36px}.brand-side{display:none}}
 
-/* Keyboard clarity and compact-screen polish */
-:where(button,a,input,select,textarea,[tabindex]):focus-visible{
-  outline:2px solid var(--green);
-  outline-offset:2px;
-  box-shadow:none;
-}
-.sidenav{scroll-behavior:auto;overscroll-behavior-x:contain;scrollbar-width:none}
-.sidenav::-webkit-scrollbar{display:none}
-.sidenav button{transition:background .14s ease,color .14s ease}
-.card-h .actions,.page-actions{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
-.table-wrap{overscroll-behavior-x:contain;scrollbar-width:none}
-.table-wrap::-webkit-scrollbar{display:none}
-.btn-utility{font-size:12.5px!important;font-weight:400!important}
-.btn:not(.btn-primary):not(.btn-danger):not(.btn-danger-o){box-shadow:none}
+/* Shared panel surfaces and interaction states. */
+html{background-color:var(--kwaf-page-bg,var(--surface))!important;scrollbar-gutter:stable}
+@supports not (scrollbar-gutter:stable){html{overflow-y:scroll}}
+body{padding:var(--space);font-size:var(--type-body);line-height:1.55}
+:where(button,a,input,select,textarea,summary,[tabindex]):focus-visible{outline:2px solid var(--green);outline-offset:2px;box-shadow:none}
+.topbar:not(.topbar-bottom){padding:12px var(--space);margin-bottom:0;border:0;border-bottom:1px solid var(--line);border-radius:10px 10px 0 0}
+.brand,.brand-logo-box{min-width:0;max-width:100%}
+.brand-logo{width:clamp(150px,24vw,225px);height:auto;max-width:100%}
+.brand-side{flex:none}
+.top-status{min-width:0}
+.top-status .btn,.status-details summary{min-height:34px}
+.status-details summary{display:flex;align-items:center;gap:8px;background:transparent;border:0}
+.status-details summary::after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin-top:-3px}
+.status-details[open] summary::after{transform:rotate(225deg);margin-top:3px}
+.status-detail-body,#sideNav .nav-menu{box-shadow:0 6px 16px rgb(0 0 0 / .12);overscroll-behavior:contain;scrollbar-gutter:stable}
+.sidenav{top:0;gap:4px;padding:5px 10px;margin-bottom:var(--space);border:0;border-bottom:1px solid var(--line);border-radius:0 0 10px 10px}
+#sideNav .nav-group.active-group::after{content:"";position:absolute;inset:auto 5px -6px;height:2px;background:var(--green);pointer-events:none}
+#sideNav .nav-group .nav-main,.sidenav button{min-height:38px;font-size:var(--type-body)}
+#sideNav .nav-group .nav-caret{min-width:26px;min-height:38px}
+#sideNav .nav-menu button{height:auto;min-height:36px;white-space:normal;overflow-wrap:anywhere;padding-block:6px;font-size:var(--type-body)}
+.main,.main :is(.card,.set-tile,.stat-card,.form-item,.f-item,.mini-stat){min-width:0}
+.pane-lead,.page-head,.overview-head{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap}
+.pane-lead,.tab-pane:not(#pane-overview) .page-head,.overview-head{padding:0;margin:0 0 var(--space)}
+:where(.pane-lead,.overview-head) h2,.tab-pane:not(#pane-overview) .page-head h2{font:650 var(--type-page)/1.3 var(--kwaf-font-head);margin:0}
+.pane-lead p,.overview-head p,.tab-pane:not(#pane-overview) .page-head p{margin:4px 0 0;color:var(--muted);font-size:var(--type-body)}
+.pane-lead-l{display:block}
+.grid-stats{gap:0;background:var(--card);border-radius:10px;border:1px solid var(--line);overflow:hidden;margin-bottom:var(--space)}
+.stat-card{background:transparent;border:0;border-radius:0;padding:var(--space);min-height:150px}
+.grid-stats .stat-card+.stat-card{border-inline-start:1px solid var(--line)}
+.stat-title,.stat-foot,.ratio-line{font-size:var(--type-caption)}
+.stat-card .num{font-size:var(--type-metric);overflow-wrap:anywhere;color:var(--text)}
+.stat-card.danger .num{color:var(--err-fg)}
+.stat-card.warn .num{color:var(--warn-fg)}
+.stat-main{flex-wrap:wrap;gap:0 7px}
+.stat-unit{font-size:var(--type-caption)}
+.stat-hicon{color:var(--stat-color)}
+.ratio-bar{height:4px}
+.ratio-line b{font-size:var(--type-caption)}
+.card,.tab-pane:not(#pane-overview) .card,.set-tile,.mini-stat,.status-strip{border-radius:10px;box-shadow:none}
+.card,.tab-pane:not(#pane-overview) .card{padding:var(--space);margin-bottom:var(--space)}
+.card .card,.tab-pane:not(#pane-overview) .card .card{border:0;background:transparent;border-radius:0;padding:12px 0;margin-bottom:0}
+.card .card+.card{border-top:1px solid var(--line)}
+.card-h,.tab-pane:not(#pane-overview) .card-h{padding:0;margin-bottom:12px;border:0}
+.card-h h3,.tab-pane:not(#pane-overview) .card-h h3,.set-tile-title{font-size:var(--type-section);font-weight:650}
+.card-h .sub,.tab-pane:not(#pane-overview) .card-h .sub,.set-tile-desc,.form-help,.mgrid .form-help,.mgrid-3 .form-help{font-size:var(--type-caption);color:var(--muted)}
+.set-tile{padding:var(--space);gap:9px}
+.set-tile-top,.set-tile-foot,.mini-stat,.modal-f,.save-bar{flex-wrap:wrap}
+.set-tile-foot{border-top:1px solid var(--line);font-size:var(--type-caption)}
+.tab-pane:not(#pane-overview) .subnav{padding:0;gap:2px 8px;background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none}
+.tab-pane:not(#pane-overview) .subnav button{height:auto;min-height:36px;padding:6px 10px;font-size:var(--type-body);border-radius:6px 6px 0 0}
+.tab-pane:not(#pane-overview) .subnav button.active{background:var(--green-soft);box-shadow:inset 0 -2px var(--green)}
+.btn{min-height:34px;height:auto;font-size:var(--type-body);font-weight:550;max-width:100%;white-space:normal}
+.btn-sm{min-height:30px;font-size:var(--type-caption)}
+.btn-utility{color:var(--muted);background:transparent;border-color:transparent}
 .btn:not(.btn-primary):not(.btn-danger):not(.btn-danger-o):hover{background:var(--btn-hover-bg);border-color:var(--input-border);color:var(--text)}
-.actions .btn-primary~.btn-primary,.page-actions .btn-primary~.btn-primary{background:var(--kwaf-btn-bg,var(--input-bg));border-color:var(--input-border);color:var(--text);font-weight:400}
-.actions .btn-primary~.btn-primary:hover,.page-actions .btn-primary~.btn-primary:hover{background:var(--btn-hover-bg);border-color:var(--input-border);color:var(--text)}
-.btn-primary{box-shadow:none}
-.card .card{border:0;background:var(--th-bg)}
-.card .table-wrap,.tab-pane:not(#pane-overview) .scroll-table{border:0}
-.card .card-h{border-bottom:0}
-.card .card .card-h h3{font-size:14px}
-.btn,.badge,.form-item label,.small,.sub,.stat-title,.sidenav button{font-size:12.5px}
-.card-h h3,.tab-pane:not(#pane-overview) .card-h h3{font-size:15px}
+.actions .btn-primary~.btn-primary,.page-actions .btn-primary~.btn-primary,.modal-f .btn-primary~.btn-primary{background:var(--input-bg);border-color:var(--input-border);color:var(--text)}
+.btn-danger{color:#fff}
+.btn-danger:hover{color:#fff}
+input,select,textarea{font-size:var(--type-body);max-width:100%}
+:where(input,select,textarea):focus-visible{outline:2px solid var(--green);outline-offset:1px}
+.form-item label,.tab-pane:not(#pane-overview) .form-item label{font-size:var(--type-body);font-weight:550}
+.table-wrap,.tab-pane:not(#pane-overview) .scroll-table{border:0;border-radius:0;max-width:100%;overscroll-behavior-x:contain;scrollbar-width:thin}
+.scroll-table{scrollbar-gutter:stable}
+.card .table-wrap{border:0}
+.table-wrap table{min-width:100%;width:100%}
+.table-wrap .compact-table{min-width:520px}
+.table-wrap th,.table-wrap td{font-size:var(--type-body);padding-block:10px}
+.table-wrap :is(th,.mono){font-variant-numeric:tabular-nums}
+.modal-mask{padding:var(--space);background:rgb(14 26 48 / .56)}
+.modal{max-width:100%;max-height:calc(100dvh - 2 * var(--space));padding:var(--space);border-radius:10px;box-shadow:none;scrollbar-gutter:stable;overflow-wrap:anywhere}
+.modal-h h3,.modal>h3{font-size:var(--type-section)}
+.modal-f{border-top:1px solid var(--line)}
+.toast-box{max-width:min(400px,calc(100vw - 2 * var(--space)));top:auto;right:var(--space);bottom:var(--space);pointer-events:none}
+.toast,.save-bar{box-shadow:none}
+.chart-labels span{min-width:0;white-space:nowrap}
+.bar-chart .bar{min-height:0}
+@media(max-width:980px){
+  #sideNav .nav-group{position:static}
+  #sideNav .nav-group.active-group::after{display:none}
+  #sideNav .nav-menu,#sideNav .nav-menu.align-right{inset:calc(100% + 2px) 0 auto;min-width:0;max-width:100%}
+}
+@media(max-width:1180px){
+  .grid-stats .stat-card:nth-child(odd){border-inline-start:0}
+  .stat-card:nth-child(n+3){border-top:1px solid var(--line)}
+}
 @media(max-width:760px){
-  body{padding:8px 8px 16px}
-  .topbar{align-items:flex-start}
+  :root{--space:12px;--type-page:19px;--type-metric:25px}
+  .topbar:not(.topbar-bottom){padding:10px var(--space)}
   .top-status{width:100%;justify-content:flex-start}
-  .top-status .pill{font-size:12.5px}
-  .top-status .btn{height:30px}
-  .status-detail-body{left:0;right:auto;max-width:calc(100vw - 24px)}
-  .sidenav{margin-left:0;margin-right:0;padding:5px;scroll-padding-inline:5px}
-  .sidenav button{min-height:36px}
-  .card,.tab-pane:not(#pane-overview) .card{padding:13px}
-  .card-h{align-items:flex-start}
-  .card-h .actions,.page-actions{width:100%}
-  .card-h .actions .btn,.page-actions .btn{max-width:100%}
-  .table-wrap{margin-inline:0}
+  .status-details{position:static}
+  .status-details[open]{position:static}
+  .status-detail-body{left:var(--space);right:var(--space);top:calc(100% + 4px);min-width:0;max-width:none}
+  .sidenav{position:relative;padding:6px;margin:0 0 var(--space);gap:4px}
+  #sideNav .nav-group .nav-main{padding-inline:7px 3px}
+  #sideNav .nav-group .nav-caret{width:28px}
+  .form-row,.tab-pane:not(#pane-overview) .form-row{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .filter-bar{grid-template-columns:repeat(2,minmax(0,1fr));padding:10px}
+  .modal-body-scroll{max-height:none;overflow:visible;padding:0}
+  .pane-lead .page-actions{margin-left:0}
+}
+@media(max-width:640px){
+  .grid-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .stat-card{min-height:130px;padding:10px}
+  .stat-head{height:auto;min-height:26px}
+}
+@media(max-width:460px){
+  .form-row,.tab-pane:not(#pane-overview) .form-row{grid-template-columns:minmax(0,1fr)}
+  .modal-mask{padding:8px}
+  .modal{max-height:calc(100dvh - 16px)}
+  .sample-chip-grid,.export-btn-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .chart-labels span:nth-child(n+2):nth-child(-n+20):not(:nth-child(9)):not(:nth-child(17)){visibility:hidden}
 }
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
 </style>
-<link rel="stylesheet" href="/kwaf/static/screen.css?v=__KWAF_VERSION__">
+<link rel="stylesheet" href="/kwaf/static/screen.css?v=__KWAF_VERSION__&amp;ui=2">
 </head>
 <body>
-<div class="toast-box" id="toastBox"></div>
+<div class="toast-box" id="toastBox" role="status" aria-live="polite"></div>
 
 <div class="topbar">
   <div class="brand">
@@ -541,8 +640,8 @@ html.dark .brand-logo-dark,html[data-theme="dark"] .brand-logo-dark{display:bloc
     <div class="brand-side"><span class="ver-pill">v__KWAF_VERSION__</span></div>
   </div>
   <div class="top-status">
-    <span class="pill pill-on-dark" id="pillEngine">引擎检测中...</span>
-    <span class="pill pill-on-dark" id="pillProxy">代理未接管</span>
+    <span class="pill pill-gray" id="pillEngine">引擎检测中…</span>
+    <span class="pill pill-gray" id="pillProxy">代理检测中…</span>
     <details class="status-details">
       <summary>运行详情</summary>
       <div id="statusDetailBody" class="status-detail-body">检查状态中...</div>
@@ -553,7 +652,7 @@ html.dark .brand-logo-dark,html[data-theme="dark"] .brand-logo-dark{display:bloc
 </div>
 
 <div class="layout">
-  <div class="sidenav" id="sideNav">
+  <nav class="sidenav" id="sideNav" aria-label="KWAF 管理导航">
     <div class="nav-group" data-tabs="overview">
       <button type="button" class="nav-main" data-tab="overview" onclick="navMainGo('overview')"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M7.5 13v5"/><path d="M12 9v9"/><path d="M16.5 5v13"/></svg></span><span>概览</span></button>
       <button type="button" class="nav-caret" aria-label="展开概览菜单" aria-expanded="false" onclick="toggleNavGroup(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
@@ -655,36 +754,39 @@ html.dark .brand-logo-dark,html[data-theme="dark"] .brand-logo-dark{display:bloc
         <button type="button" role="menuitem" onclick="navItemClick(this)" data-act="repairMenu">一键修复菜单并开启自愈</button>
       </div>
     </div>
-  </div>
+  </nav>
 
-  <div class="main">
+  <div class="main" role="main">
     <div id="globalBypassBanner" style="display:none;margin-bottom:12px"></div>
     <div class="tab-pane active" id="pane-overview">
+      <header class="overview-head">
+        <div><h2>安全概览</h2><p>查看站点流量、规则命中与近期安全事件。</p></div>
+      </header>
       <div id="ovWarnings"></div>
       <div class="grid-stats">
         <div class="stat-card">
           <div class="stat-head"><span class="stat-title">累计处理请求</span><span class="stat-hicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span></div>
-          <div class="stat-main"><span class="num" id="stTotal">0</span><span class="stat-unit">次请求</span></div>
-          <div class="stat-foot">正常放行 <b id="stAllowed">0</b> 次</div>
+          <div class="stat-main"><span class="num" id="stTotal">—</span><span class="stat-unit">次请求</span></div>
+          <div class="stat-foot">正常放行 <b id="stAllowed">—</b> 次</div>
         </div>
         <div class="stat-card danger">
           <div class="stat-head"><span class="stat-title">已拦截攻击</span><span class="stat-hicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.6 4.2 5.6v5.9c0 4.9 3.3 9 7.8 10.6 4.5-1.6 7.8-5.7 7.8-10.6V5.6L12 2.6Z"/><path d="M12 8v4"/><path d="M12 15.5h.01"/></svg></span></div>
-          <div class="stat-main"><span class="num" id="stBlocked">0</span><span class="stat-unit">次拦截</span></div>
+          <div class="stat-main"><span class="num" id="stBlocked">—</span><span class="stat-unit">次拦截</span></div>
           <div class="stat-ratio">
-            <div class="ratio-line"><span>拦截占比（占总请求）</span><b id="stBlockPct">0%</b></div>
+            <div class="ratio-line"><span>占总请求比例</span><b id="stBlockPct">—</b></div>
             <div class="ratio-bar"><i id="stBlockBar"></i></div>
           </div>
-          <div class="stat-foot">爆破封禁 <b id="stBrute">0</b> 次</div>
+          <div class="stat-foot">爆破封禁 <b id="stBrute">—</b> 次</div>
         </div>
         <div class="stat-card warn">
           <div class="stat-head"><span class="stat-title">CC 限流 (429)</span><span class="stat-hicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span></div>
-          <div class="stat-main"><span class="num" id="stRate">0</span><span class="stat-unit">次频率超限请求</span></div>
-          <div class="stat-foot">观察模式命中 <b id="stObs">0</b> 次</div>
+          <div class="stat-main"><span class="num" id="stRate">—</span><span class="stat-unit">次</span></div>
+          <div class="stat-foot">观察模式命中 <b id="stObs">—</b> 次</div>
         </div>
         <div class="stat-card">
           <div class="stat-head"><span class="stat-title">当前封禁中 IP</span><span class="stat-hicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></svg></span></div>
-          <div class="stat-main"><span class="num" id="stBans">0</span><span class="stat-unit">个封禁地址</span></div>
-          <div class="stat-foot">受保护站点 <b id="stSites">0</b> 个</div>
+          <div class="stat-main"><span class="num" id="stBans">—</span><span class="stat-unit">个地址</span></div>
+          <div class="stat-foot">受保护站点 <b id="stSites">—</b> 个</div>
         </div>
       </div>
 
@@ -2580,6 +2682,7 @@ async function loadOverview(silent){
     setStatusPill('pillProxy', false, '', '代理状态未知', 'pill-amber');
     var detail = document.getElementById('statusDetailBody');
     if (detail) renderLoadState(detail, 'error', '无法读取运行详情：' + (r.msg || 'KWAF 服务未连接'));
+    document.getElementById('ovEngineInfo').textContent = '数据暂不可用 · 如有已显示的统计，为上次成功读取的数据';
     return;
   }
   var s = r.stats || {};
@@ -2602,7 +2705,7 @@ async function loadOverview(silent){
   var pctText = blockPct <= 0 ? '0%' : (blockPct < 0.01 ? '<0.01%' : (blockPct < 1 ? blockPct.toFixed(2) + '%' : blockPct.toFixed(1).replace(/\.0$/, '') + '%'));
   var pctEl = document.getElementById('stBlockPct');
   pctEl.textContent = pctText;
-  document.getElementById('stBlockBar').style.width = (blockPct > 0 ? Math.max(blockPct, 1.5) : 0) + '%';
+  document.getElementById('stBlockBar').style.width = blockPct + '%';
   document.querySelector('.stat-ratio').title = '已拦截 ' + fmtInt(blockedReq) + ' 次 / 累计请求 ' + fmtInt(totalReq) + ' 次';
 
   setStatusPill('pillEngine', !!r.engine_ok, '引擎正常', '规则引擎异常', 'pill-red');
@@ -2620,7 +2723,7 @@ async function loadOverview(silent){
   hours.forEach(function(h){ if (h.count > maxH) maxH = h.count; });
   var bars = '', labels = '';
   hours.forEach(function(h, i){
-    var pct = Math.max(2, Math.round((h.count || 0) / maxH * 100));
+    var pct = (h.count || 0) / maxH * 100;
     var showLabel = (i % 4 === 0 || i === 23) ? h.hour : '';
     bars += '<div class="bar-col" title="' + esc(h.label) + ': ' + (h.count || 0) + ' 次安全事件"><div class="bar" style="height:' + pct + '%"></div></div>';
     labels += '<span>' + esc(showLabel) + '</span>';
@@ -4919,6 +5022,6 @@ window.__kwafBootDone = true;
 initAgreementGate();
 </script>
 <script>window.KWAF_ASSET_VER = '__KWAF_VERSION__';</script>
-<script src="/kwaf/static/asset_loader.js?v=__KWAF_VERSION__"></script>
+<script src="/kwaf/static/asset_loader.js?v=__KWAF_VERSION__&amp;ui=2"></script>
 </body>
 </html>

@@ -5,7 +5,6 @@
   var clockTimer = null;
   var rafId = 0;
   var isOpen = false;
-  var demoMode = false;
   var autoRotate = true;
   var globeReady = false;
   var globeInitTries = 0;
@@ -23,8 +22,6 @@
   var seenFeedIDs = {};
   var feedCache = [];
   var latestStats = null;
-  var lastDemoAt = 0;
-  var demoSeed = 0;
 
   var persistentEnabled = true;
   var bordersEnabled = true;
@@ -48,28 +45,6 @@
   var lastImpactSpawnAt = 0;
   var impactPool = [];
 
-  var HOTSPOTS = [
-    { loc: '美国 · 加州', cc: 'US', lat: 37.42, lon: -122.08 },
-    { loc: '美国 · 纽约州', cc: 'US', lat: 40.71, lon: -74.00 },
-    { loc: '美国 · 德州', cc: 'US', lat: 32.77, lon: -96.79 },
-    { loc: '俄罗斯 · 莫斯科', cc: 'RU', lat: 55.75, lon: 37.61 },
-    { loc: '德国 · 黑森州', cc: 'DE', lat: 50.11, lon: 8.68 },
-    { loc: '荷兰', cc: 'NL', lat: 52.37, lon: 4.90 },
-    { loc: '英国 · 英格兰', cc: 'GB', lat: 51.50, lon: -0.12 },
-    { loc: '新加坡', cc: 'SG', lat: 1.35, lon: 103.82 },
-    { loc: '日本 · 东京都', cc: 'JP', lat: 35.68, lon: 139.69 },
-    { loc: '韩国', cc: 'KR', lat: 37.56, lon: 126.97 },
-    { loc: '印度 · 孟买', cc: 'IN', lat: 19.07, lon: 72.87 },
-    { loc: '越南 · 河内', cc: 'VN', lat: 21.02, lon: 105.83 },
-    { loc: '巴西 · 圣保罗州', cc: 'BR', lat: -23.55, lon: -46.63 },
-    { loc: '法国 · 法兰西岛大区', cc: 'FR', lat: 48.85, lon: 2.35 },
-    { loc: '澳大利亚 · 新南威尔士州', cc: 'AU', lat: -33.86, lon: 151.20 },
-    { loc: '加拿大 · 安大略省', cc: 'CA', lat: 43.65, lon: -79.38 },
-    { loc: '乌克兰 · 基辅', cc: 'UA', lat: 50.45, lon: 30.52 },
-    { loc: '土耳其 · 伊斯坦布尔', cc: 'TR', lat: 41.00, lon: 28.97 }
-  ];
-  var DEMO_TYPES = ['SQL 注入攻击', 'XSS 跨站脚本攻击', '远程命令执行攻击（RCE）', '本地文件包含攻击（LFI）', '目录遍历攻击（路径穿越）', '恶意扫描器探测'];
-
   function escHtml(s) {
     if (s === null || s === undefined) return '';
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -86,14 +61,12 @@
       '<div class="bs-head">' +
         '<div class="bs-brand">' +
           '<img class="bs-logo-img" src="/kwaf/static/brand_logo_dark.png" alt="KWAF">' +
-          '<div><div class="bs-title">全球网络安全态势防护大屏</div><div class="bs-sub">REAL-TIME GLOBAL THREAT DEFENSE &amp; SITUATIONAL AWARENESS</div></div>' +
+          '<div class="bs-title">实时防护态势</div>' +
         '</div>' +
         '<div class="bs-head-right">' +
-          '<span class="bs-pill"><i class="bs-dot" id="bsEngineDot"></i><span id="bsEngineTxt">引擎正常</span></span>' +
-          '<span class="bs-pill" id="bsNodePill">节点 · 中国香港</span>' +
+          '<span class="bs-pill"><i class="bs-dot amber" id="bsEngineDot"></i><span id="bsEngineTxt">引擎检测中…</span></span>' +
+          '<span class="bs-pill" id="bsNodePill">等待节点信息</span>' +
           '<span class="bs-clock" id="bsClock">--:--:--</span>' +
-          '<button class="bs-btn" id="bsDemoBtn" title="开启后模拟全球攻击弧线演示效果（不写入真实日志）">' +
-            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 3 14 9-14 9V3z"/></svg>演示弧线</button>' +
           '<button class="bs-btn active" id="bsRotateBtn">' +
             '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>自转</button>' +
           '<button class="bs-btn active" id="bsPersistBtn" title="持续显示所有攻击 IP 的攻击抛物线">' +
@@ -107,19 +80,19 @@
         '</div>' +
       '</div>' +
       '<div class="bs-kpis">' +
-        '<div class="bs-kpi" style="--kc:#38bdf8"><div class="bs-kpi-top"><span>累计处理请求</span><span class="bs-kpi-sub" id="bsReqRate">0 /s</span></div><div class="bs-kpi-val"><span class="bs-kpi-num" id="bsTotal">0</span><span class="bs-kpi-unit">次</span></div></div>' +
-        '<div class="bs-kpi" style="--kc:#f43f5e"><div class="bs-kpi-top"><span>已拦截攻击</span><span class="bs-kpi-sub" id="bsBlockRate">0 /s</span></div><div class="bs-kpi-val"><span class="bs-kpi-num red" id="bsBlocked">0</span><span class="bs-kpi-unit">次</span><span class="bs-kpi-unit" id="bsBlockPct">0%</span></div></div>' +
-        '<div class="bs-kpi" style="--kc:#f59e0b"><div class="bs-kpi-top"><span>观察模式命中</span><span class="bs-kpi-sub">观察</span></div><div class="bs-kpi-val"><span class="bs-kpi-num amber" id="bsObs">0</span><span class="bs-kpi-unit">次</span></div></div>' +
-        '<div class="bs-kpi" style="--kc:#a855f7"><div class="bs-kpi-top"><span>CC 频率超限 (429)</span><span class="bs-kpi-sub">限流</span></div><div class="bs-kpi-val"><span class="bs-kpi-num" id="bsRate">0</span><span class="bs-kpi-unit">次</span></div></div>' +
-        '<div class="bs-kpi" style="--kc:#10b981"><div class="bs-kpi-top"><span>当前封禁 IP</span><span class="bs-kpi-sub">实时</span></div><div class="bs-kpi-val"><span class="bs-kpi-num green" id="bsBans">0</span><span class="bs-kpi-unit">个</span></div></div>' +
-        '<div class="bs-kpi" style="--kc:#60a5fa"><div class="bs-kpi-top"><span>受保护站点</span><span class="bs-kpi-sub" id="bsCrsInfo">CRS</span></div><div class="bs-kpi-val"><span class="bs-kpi-num" id="bsSites">0</span><span class="bs-kpi-unit">个站点</span></div></div>' +
+        '<div class="bs-kpi" style="--kc:#38bdf8"><div class="bs-kpi-top"><span>累计处理请求</span><span class="bs-kpi-sub" id="bsReqRate">—</span></div><div class="bs-kpi-val"><span class="bs-kpi-num" id="bsTotal">—</span><span class="bs-kpi-unit">次</span></div></div>' +
+        '<div class="bs-kpi" style="--kc:#f43f5e"><div class="bs-kpi-top"><span>已拦截攻击</span><span class="bs-kpi-sub" id="bsBlockRate">—</span></div><div class="bs-kpi-val"><span class="bs-kpi-num red" id="bsBlocked">—</span><span class="bs-kpi-unit">次</span><span class="bs-kpi-unit" id="bsBlockPct">—</span></div></div>' +
+        '<div class="bs-kpi" style="--kc:#f59e0b"><div class="bs-kpi-top"><span>观察模式命中</span><span class="bs-kpi-sub">观察</span></div><div class="bs-kpi-val"><span class="bs-kpi-num amber" id="bsObs">—</span><span class="bs-kpi-unit">次</span></div></div>' +
+        '<div class="bs-kpi" style="--kc:#a855f7"><div class="bs-kpi-top"><span>CC 频率超限 (429)</span><span class="bs-kpi-sub">限流</span></div><div class="bs-kpi-val"><span class="bs-kpi-num" id="bsRate">—</span><span class="bs-kpi-unit">次</span></div></div>' +
+        '<div class="bs-kpi" style="--kc:#10b981"><div class="bs-kpi-top"><span>当前封禁 IP</span><span class="bs-kpi-sub">实时</span></div><div class="bs-kpi-val"><span class="bs-kpi-num green" id="bsBans">—</span><span class="bs-kpi-unit">个</span></div></div>' +
+        '<div class="bs-kpi" style="--kc:#60a5fa"><div class="bs-kpi-top"><span>受保护站点</span><span class="bs-kpi-sub" id="bsCrsInfo">CRS</span></div><div class="bs-kpi-val"><span class="bs-kpi-num" id="bsSites">—</span><span class="bs-kpi-unit">个站点</span></div></div>' +
       '</div>' +
       '<div class="bs-body">' +
         '<div class="bs-col">' +
           '<div class="bs-panel" style="flex:1.05">' +
             '<div class="bs-panel-h"><span>实时流量与拦截趋势（60 秒）</span><span class="bs-mini">1s 粒度</span></div>' +
             '<canvas id="bsRateCanvas"></canvas>' +
-            '<div class="bs-rate-foot"><span><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#38bdf8;margin-right:4px"></i>请求</span><span><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#fb7185;margin-right:4px"></i>拦截/限流</span><span><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#fbbf24;margin-right:4px"></i>观察命中</span></div>' +
+            '<div class="bs-rate-foot"><span><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#80abff;margin-right:4px"></i>请求</span><span><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#fb7185;margin-right:4px"></i>拦截/限流</span><span><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#fbbf24;margin-right:4px"></i>观察命中</span></div>' +
           '</div>' +
           '<div class="bs-panel" style="flex:1.25">' +
             '<div class="bs-panel-h"><span>攻击类型 Top 10</span><span class="bs-mini">真实告警规则</span></div>' +
@@ -136,7 +109,6 @@
           '</div>' +
         '</div>' +
         '<div class="bs-center">' +
-          '<div class="bs-br-tr"></div><div class="bs-br-tl"></div>' +
           '<div class="bs-globe-top"><span>3D 全球攻击链路实时监测</span><span id="bsActiveArcs">活跃链路 0</span></div>' +
           '<div class="bs-country-search">' +
             '<input type="text" id="bsCountrySearch" list="bsCountryDatalist" placeholder="搜索国家定位（如 美国 / US）" autocomplete="off">' +
@@ -144,7 +116,7 @@
             '<datalist id="bsCountryDatalist"></datalist>' +
           '</div>' +
           '<div id="bsGlobeCanvasHost"></div>' +
-          '<div id="bsLabels"><div class="bs-srv-label" id="bsSrvLabel">防护中心 · 中国香港</div></div>' +
+          '<div id="bsLabels"><div class="bs-srv-label" id="bsSrvLabel"></div></div>' +
           '<div class="bs-globe-bottom">' +
             '<div class="bs-legend"><span><i style="background:#ff3b5c"></i>已拦截/封禁</span><span><i style="background:#ffb020"></i>观察/记录</span><span><i style="background:#c084fc"></i>CC 限流</span></div>' +
             '<div class="bs-country-chips" id="bsCountryChips"></div>' +
@@ -192,12 +164,6 @@
           document.exitFullscreen();
         }
       } catch (e) {}
-    };
-    var demoBtn = document.getElementById('bsDemoBtn');
-    demoBtn.onclick = function () {
-      demoMode = !demoMode;
-      demoBtn.classList.toggle('active', demoMode);
-      if (demoMode) fireDemoBurst(6);
     };
     var rotBtn = document.getElementById('bsRotateBtn');
     rotBtn.onclick = function () {
@@ -379,25 +345,15 @@
     );
   }
 
-  function makeGlowTexture(inner, outer) {
-    var c = document.createElement('canvas');
-    c.width = 64; c.height = 64;
-    var ctx = c.getContext('2d');
-    var g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-    g.addColorStop(0, inner || 'rgba(255,255,255,1)');
-    g.addColorStop(0.28, outer || 'rgba(255,255,255,0.6)');
-    g.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 64, 64);
-    var t = new THREE.CanvasTexture(c);
-    return t;
-  }
-
-  function makeGlowSprite(tex, colorHex, scale) {
-    var mat = new THREE.SpriteMaterial({ map: tex, color: colorHex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-    var sp = new THREE.Sprite(mat);
-    sp.scale.set(scale, scale, 1);
-    return sp;
+  function makeMarkerTexture() {
+    var canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 32;
+    var ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.arc(16, 16, 13, 0, Math.PI * 2);
+    ctx.fill();
+    return new THREE.CanvasTexture(canvas);
   }
 
   function initGlobe() {
@@ -475,46 +431,16 @@
     }
     var dotGeo = new THREE.BufferGeometry();
     dotGeo.setAttribute('position', new THREE.Float32BufferAttribute(dotPos, 3));
-    var dotTex = makeGlowTexture('rgba(255,255,255,1)', 'rgba(125,211,252,0.7)');
+    var markerTexture = makeMarkerTexture();
     var dots = new THREE.Points(dotGeo, new THREE.PointsMaterial({
-      size: 0.019, map: dotTex, color: 0x38bdf8, transparent: true, opacity: 0.8,
-      blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true
+      size: 0.012, map: markerTexture, color: 0x75a5d7, transparent: true, opacity: 0.8,
+      depthWrite: false, sizeAttenuation: true
     }));
     earthGroup.add(dots);
 
     var countryBorders = buildCountryBordersMesh();
     countryBorders.visible = bordersEnabled;
     earthGroup.add(countryBorders);
-
-    var atmMat = new THREE.ShaderMaterial({
-      uniforms: { c: { value: 0.62 }, p: { value: 4.2 }, glowColor: { value: new THREE.Color(0x1d8cf8) } },
-      vertexShader: [
-        'varying vec3 vNormal;',
-        'void main(){ vNormal = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }'
-      ].join('\n'),
-      fragmentShader: [
-        'uniform float c; uniform float p; uniform vec3 glowColor; varying vec3 vNormal;',
-        'void main(){ float intensity = pow(c - dot(vNormal, vec3(0.0,0.0,1.0)), p); gl_FragColor = vec4(glowColor, 1.0) * intensity; }'
-      ].join('\n'),
-      blending: THREE.AdditiveBlending, side: THREE.BackSide, transparent: true, depthWrite: false
-    });
-    scene.add(new THREE.Mesh(new THREE.SphereGeometry(1.14, 64, 64), atmMat));
-
-    var haloTex = makeGlowTexture('rgba(56,189,248,0.16)', 'rgba(37,99,235,0.08)');
-    var halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, color: 0x38bdf8, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-    halo.scale.set(3.4, 3.4, 1);
-    scene.add(halo);
-
-    var starPos = [];
-    for (var si = 0; si < 1100; si++) {
-      var r = 22 + Math.random() * 28;
-      var th = Math.random() * Math.PI * 2;
-      var ph = Math.acos(2 * Math.random() - 1);
-      starPos.push(r * Math.sin(ph) * Math.cos(th), r * Math.cos(ph), r * Math.sin(ph) * Math.sin(th));
-    }
-    var starGeo = new THREE.BufferGeometry();
-    starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
-    scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ size: 0.09, color: 0x7dd3fc, transparent: true, opacity: 0.55, depthWrite: false })));
 
     var serverLocal = latLonToVec3(serverLL.lat, serverLL.lon, 1.006).normalize();
     var serverMarkGroup = new THREE.Group();
@@ -523,14 +449,10 @@
     var srvCore = new THREE.Mesh(new THREE.SphereGeometry(0.013, 16, 16), new THREE.MeshBasicMaterial({ color: 0xfde047 }));
     srvCore.position.copy(sv);
     serverMarkGroup.add(srvCore);
-    var glowTex = makeGlowTexture();
-    var srvGlow = makeGlowSprite(glowTex, 0xfbbf24, 0.16);
-    srvGlow.position.copy(sv.clone().multiplyScalar(1.012));
-    serverMarkGroup.add(srvGlow);
     var beamLen = 0.2;
     var beamGeo = new THREE.CylinderGeometry(0.002, 0.011, beamLen, 12, 1, true);
     beamGeo.translate(0, beamLen / 2, 0);
-    var beamMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    var beamMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide });
     var beam = new THREE.Mesh(beamGeo, beamMat);
     beam.position.copy(sv);
     beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), serverLocal.clone().normalize());
@@ -538,7 +460,7 @@
     var ripples = [];
     var ringGeo = new THREE.RingGeometry(0.78, 1.0, 48);
     for (var ri = 0; ri < 3; ri++) {
-      var rMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.7, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+      var rMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false });
       var ring = new THREE.Mesh(ringGeo, rMat);
       ring.position.copy(serverLocal.clone().multiplyScalar(1.008));
       ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), serverLocal.clone().normalize());
@@ -558,16 +480,16 @@
       ocean: ocean, raycaster: new THREE.Raycaster(),
       countryBorders: countryBorders,
       countryHighlight: new THREE.Group(),
-      ripples: ripples, arcs: [], labels: [], glowTex: glowTex,
+      ripples: ripples, arcs: [], labels: [],
       spriteMats: {
-        red: makeSharedSpriteMat(0xff3b5c, glowTex), amber: makeSharedSpriteMat(0xffb020, glowTex),
-        purple: makeSharedSpriteMat(0xc084fc, glowTex), cyan: makeSharedSpriteMat(0x38bdf8, glowTex), gold: makeSharedSpriteMat(0xfbbf24, glowTex)
+        red: makeSharedSpriteMat(0xff3b5c, markerTexture), amber: makeSharedSpriteMat(0xffb020, markerTexture),
+        purple: makeSharedSpriteMat(0xc084fc, markerTexture), cyan: makeSharedSpriteMat(0x38bdf8, markerTexture), gold: makeSharedSpriteMat(0xfbbf24, markerTexture)
       }
     };
     earthGroup.add(three.countryHighlight);
     impactPool = [];
     for (var pi = 0; pi < 14; pi++) {
-      var pMat = new THREE.MeshBasicMaterial({ color: 0xff5c7a, transparent: true, opacity: 0, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+      var pMat = new THREE.MeshBasicMaterial({ color: 0xff5c7a, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
       var pRing = new THREE.Mesh(ringGeo, pMat);
       pRing.position.copy(serverLocal.clone().multiplyScalar(1.012));
       pRing.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), serverLocal.clone().normalize());
@@ -627,7 +549,7 @@
   }
 
   function makeSharedSpriteMat(colorHex, tex) {
-    return new THREE.SpriteMaterial({ map: tex, color: colorHex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+    return new THREE.SpriteMaterial({ map: tex, color: colorHex, transparent: true, depthWrite: false });
   }
 
   function resizeGlobe() {
@@ -683,14 +605,14 @@
     var colorHex = opt.color || 0xff3b5c;
 
     var baseGeo = new THREE.TubeGeometry(curve, 72, 0.0028, 6, false);
-    var baseMat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false });
+    var baseMat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.28, depthWrite: false });
     var baseMesh = new THREE.Mesh(baseGeo, baseMat);
     three.earthGroup.add(baseMesh);
 
     var trailGeo = new THREE.TubeGeometry(curve, 72, 0.0042, 6, false);
     var trailIdxCount = trailGeo.index.count;
     trailGeo.setDrawRange(0, 0);
-    var trailMat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
+    var trailMat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.95, depthWrite: false });
     var trailMesh = new THREE.Mesh(trailGeo, trailMat);
     three.earthGroup.add(trailMesh);
 
@@ -706,7 +628,7 @@
 
     var impactRing = new THREE.Mesh(
       new THREE.RingGeometry(0.7, 1.0, 40),
-      new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })
+      new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })
     );
     impactRing.position.copy(endUnit.clone().multiplyScalar(1.01));
     impactRing.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), endUnit);
@@ -763,11 +685,6 @@
       var sc = 0.02 + ph * 0.11;
       rp.mesh.scale.set(sc, sc, 1);
       rp.mesh.material.opacity = (1 - ph) * 0.75;
-    }
-
-    if (demoMode && now - lastDemoAt > 950) {
-      lastDemoAt = now;
-      fireDemoOne();
     }
 
     var alive = [];
@@ -1274,12 +1191,12 @@
     var curve = new THREE.CatmullRomCurve3(pts);
     var trailPts = pts.concat(pts);
     var baseGeo = new THREE.BufferGeometry().setFromPoints(pts);
-    var baseMat = new THREE.LineBasicMaterial({ color: 0xff3b5c, transparent: true, opacity: 0.38, blending: THREE.AdditiveBlending, depthWrite: false });
+    var baseMat = new THREE.LineBasicMaterial({ color: 0xff3b5c, transparent: true, opacity: 0.38, depthWrite: false });
     var baseLine = new THREE.Line(baseGeo, baseMat);
     three.earthGroup.add(baseLine);
 
     var trailGeo = new THREE.BufferGeometry().setFromPoints(trailPts);
-    var trailMat = new THREE.LineBasicMaterial({ color: 0xff859b, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
+    var trailMat = new THREE.LineBasicMaterial({ color: 0xff859b, transparent: true, opacity: 0.95, depthWrite: false });
     var trailLine = new THREE.Line(trailGeo, trailMat);
     three.earthGroup.add(trailLine);
 
@@ -1502,43 +1419,10 @@
     }
   }
 
-  function fireDemoOne() {
-    var idx = (demoSeed * 7 + Math.floor(Math.random() * HOTSPOTS.length)) % HOTSPOTS.length;
-    demoSeed++;
-    var h = HOTSPOTS[idx];
-    var ev = { action: Math.random() < 0.68 ? '403' : 'observe', category: 'web' };
-    var st = actionStyle(ev);
-    var type = DEMO_TYPES[demoSeed % DEMO_TYPES.length];
-    spawnArc(h.lat, h.lon, { color: st.color, spriteKey: st.key, css: st.css, label: h.loc, sub: type });
-    pushDemoFeedItem(h, type, st);
-  }
-
-  function fireDemoBurst(n) {
-    for (var i = 0; i < n; i++) {
-      (function (k) {
-        setTimeout(function () { if (isOpen && demoMode) fireDemoOne(); }, k * 260);
-      })(i);
-    }
-  }
-
-  function pushDemoFeedItem(h, type, st) {
-    var now = new Date();
-    function p(n) { return n < 10 ? '0' + n : '' + n; }
-    var item = {
-      key: 'demo_' + Date.now() + '_' + Math.random(),
-      fresh: true,
-      html: '<div class="bs-feed-l1"><span class="bs-feed-time">' + p(now.getHours()) + ':' + p(now.getMinutes()) + ':' + p(now.getSeconds()) + '</span><span class="bs-feed-loc">' + escHtml(h.loc) + '</span><span class="bs-feed-type">' + escHtml(type) + '</span><span class="bs-feed-tag ' + st.cls + '">' + st.tag + '</span></div>' +
-        '<div class="bs-feed-l2">演示攻击链路 → ' + escHtml(serverLL.label) + '</div>'
-    };
-    feedCache.unshift(item);
-    if (feedCache.length > 40) feedCache.length = 40;
-    renderFeed();
-  }
-
   function renderFeed() {
     var box = document.getElementById('bsLiveFeed');
     if (!box) return;
-    if (!feedCache.length) { box.innerHTML = '<div class="bs-empty">暂无攻击记录，防护运行正常</div>'; return; }
+    if (!feedCache.length) { box.innerHTML = '<div class="bs-empty">暂无攻击记录</div>'; return; }
     box.innerHTML = feedCache.slice(0, 30).map(function (it) { return '<div class="bs-feed-item ' + it.cls + (it.fresh ? ' fresh' : '') + '">' + it.html + '</div>'; }).join('');
     feedCache.forEach(function (it) { it.fresh = false; });
   }
@@ -1560,8 +1444,8 @@
     series.forEach(function (p) {
       maxV = Math.max(maxV, Number(p.req || 0), Number(p.block || 0) + Number(p.obs || 0));
     });
-    ctx.strokeStyle = 'rgba(56,189,248,0.1)';
-    ctx.fillStyle = '#64748b';
+    ctx.strokeStyle = '#303e54';
+    ctx.fillStyle = '#a7b5cf';
     ctx.font = '10px Consolas, monospace';
     ctx.lineWidth = 1;
     for (var g = 0; g <= 3; g++) {
@@ -1569,7 +1453,7 @@
       ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
       ctx.fillText(String(Math.round(maxV * g / 3)), 0, y + 3);
     }
-    function plot(key, stroke, fillTop) {
+    function plot(key, stroke) {
       ctx.beginPath();
       for (var i = 0; i < series.length; i++) {
         var x = padL + (series.length <= 1 ? 0 : pw * i / (series.length - 1));
@@ -1577,24 +1461,10 @@
         var py = padT + ph - (Math.min(maxV, yv) / maxV) * ph;
         if (i === 0) ctx.moveTo(x, py); else ctx.lineTo(x, py);
       }
-      if (fillTop) {
-        ctx.save();
-        ctx.lineTo(padL + pw, padT + ph); ctx.lineTo(padL, padT + ph); ctx.closePath();
-        var grad = ctx.createLinearGradient(0, padT, 0, padT + ph);
-        grad.addColorStop(0, fillTop); grad.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = grad; ctx.fill();
-        ctx.restore();
-        ctx.beginPath();
-        for (var k = 0; k < series.length; k++) {
-          var x2 = padL + (series.length <= 1 ? 0 : pw * k / (series.length - 1));
-          var py2 = padT + ph - (Math.min(maxV, Number(series[k][key] || 0)) / maxV) * ph;
-          if (k === 0) ctx.moveTo(x2, py2); else ctx.lineTo(x2, py2);
-        }
-      }
       ctx.strokeStyle = stroke; ctx.lineWidth = 1.7; ctx.stroke();
     }
-    plot('req', '#38bdf8', 'rgba(56,189,248,0.28)');
-    plot('block', '#fb7185', 'rgba(251,113,133,0.2)');
+    plot('req', '#80abff');
+    plot('block', '#fb7185');
     ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.2; ctx.setLineDash([3, 3]);
     ctx.beginPath();
     for (var m = 0; m < series.length; m++) {
@@ -1604,7 +1474,7 @@
     }
     ctx.stroke(); ctx.setLineDash([]);
     if (series.length) {
-      ctx.fillStyle = '#475569';
+      ctx.fillStyle = '#a7b5cf';
       ctx.fillText(series[0].t ? series[0].t.slice(0, 5) : '', padL, h - 4);
       var lastT = series[series.length - 1].t || '';
       ctx.fillText(lastT.slice(0, 5), w - padR - 28, h - 4);
@@ -1615,15 +1485,14 @@
     if (!r || !r.stats) return;
     var s = r.stats;
     latestStats = s;
-    serverLL = {
-      label: (r.server_loc && r.server_loc.label) || '中国香港',
-      lat: Number((r.server_loc && r.server_loc.lat) || 22.2783),
-      lon: Number((r.server_loc && r.server_loc.lon) || 114.1747)
-    };
+    var loc = r.server_loc;
+    if (loc && Number.isFinite(loc.lat) && Number.isFinite(loc.lon)) {
+      serverLL = { label: loc.label || '', lat: loc.lat, lon: loc.lon };
+    }
     var nodePill = document.getElementById('bsNodePill');
-    if (nodePill) nodePill.textContent = '防护节点 · ' + serverLL.label;
+    if (nodePill) nodePill.textContent = loc && loc.label ? '防护节点 · ' + loc.label : '未返回节点位置';
     var srvLbl = document.getElementById('bsSrvLabel');
-    if (srvLbl) srvLbl.textContent = '防护中心 · ' + serverLL.label;
+    if (srvLbl) srvLbl.textContent = loc && loc.label ? '防护中心 · ' + loc.label : '';
     var geoSrc = document.getElementById('bsGeoSrc');
     if (geoSrc) geoSrc.textContent = r.geo_ready ? '离线 GeoIP 库' : 'GeoIP 未就绪';
 
@@ -1649,6 +1518,9 @@
       var blkR = Math.max(Number(last.block || 0), Number(prev.block || 0));
       document.getElementById('bsReqRate').textContent = reqR + ' /s';
       document.getElementById('bsBlockRate').textContent = blkR + ' /s';
+    } else {
+      document.getElementById('bsReqRate').textContent = '—';
+      document.getElementById('bsBlockRate').textContent = '—';
     }
     drawRateChart(rs);
 
