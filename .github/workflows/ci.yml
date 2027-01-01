@@ -36,5 +36,6 @@ jobs:
           python build/test_stability_plugin.py
           python build/test_v264_plugin.py
           python build/check_ui_js.py
-          bash -n build/build_secure.sh install.sh plugin/kwaf/install.sh plugin/kwaf/uninstall.sh plugin/kwaf/kwaf.sh plugin/kwaf/scripts/*.sh
+          node --check site/assets/update-check.js
+          bash -n build/build_secure.sh build/deploy_site.sh build/deploy_kwaf_release.sh install.sh plugin/kwaf/install.sh plugin/kwaf/uninstall.sh plugin/kwaf/kwaf.sh plugin/kwaf/scripts/*.sh
           find assets_build plugin/kwaf -name '*.js' -print0 | xargs -0 -n1 node --check

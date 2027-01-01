@@ -18,6 +18,18 @@ REQUIRED_IDS = [
     "latencyChart", "latSummary", "mirrorSiteSelect", "mirrorSummary", "masterNodesBody",
 ]
 
+REQUIRED_UI_MARKERS = [
+    "@media(max-width:760px)",
+    "@media(prefers-reduced-motion:reduce)",
+    ".table-wrap::-webkit-scrollbar{display:none}",
+    'id="statusDetailBody"',
+    "保存影响预览",
+]
+missing_markers = [m for m in REQUIRED_UI_MARKERS if m not in HTML]
+if missing_markers:
+    print("Missing UI/responsive markers:", missing_markers)
+    sys.exit(1)
+
 missing = [i for i in REQUIRED_IDS if ('id="%s"' % i) not in HTML]
 if missing:
     print("Missing DOM ids in kwaf_ui.html:", missing)
