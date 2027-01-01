@@ -90,7 +90,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .btn-danger-o:hover{background:var(--err-bg);border-color:var(--el-color-danger,var(--err-fg));color:var(--el-color-danger,var(--err-fg))}
 .btn-sm{height:28px;padding:4px 10px;font-size:12px;border-radius:var(--btn-radius)}
 input,select,textarea{font:inherit;border:1px solid var(--input-border);border-radius:var(--btn-radius);padding:6px 11px;background:var(--input-bg);color:var(--text);font-size:13px;outline:none;transition:border-color .15s,box-shadow .15s}
-input:focus,select:focus,textarea:focus{border-color:var(--green);box-shadow:0 0 0 1px var(--green-soft)}
+input:focus,select:focus,textarea:focus{border-color:var(--green);box-shadow:none}
 input::placeholder,textarea::placeholder{color:var(--subtle)}
 textarea{resize:vertical;line-height:1.5}
 code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
@@ -458,6 +458,48 @@ html.dark .brand-logo-dark,html[data-theme="dark"] .brand-logo-dark{display:bloc
 .brand-side{display:flex;align-items:center;gap:8px}
 @media(max-width:980px){.brand-logo{height:42px}}
 @media(max-width:760px){.brand-logo{height:36px}.brand-side{display:none}}
+
+/* Keyboard clarity and compact-screen polish */
+:where(button,a,input,select,textarea,[tabindex]):focus-visible{
+  outline:2px solid var(--green);
+  outline-offset:2px;
+  box-shadow:none;
+}
+.sidenav{scroll-behavior:auto;overscroll-behavior-x:contain;scrollbar-width:none}
+.sidenav::-webkit-scrollbar{display:none}
+.sidenav button{transition:background .14s ease,color .14s ease}
+.card-h .actions,.page-actions{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+.table-wrap{overscroll-behavior-x:contain;scrollbar-width:none}
+.table-wrap::-webkit-scrollbar{display:none}
+.btn-utility{font-size:12.5px!important;font-weight:400!important}
+.btn:not(.btn-primary):not(.btn-danger):not(.btn-danger-o){box-shadow:none}
+.btn:not(.btn-primary):not(.btn-danger):not(.btn-danger-o):hover{background:var(--btn-hover-bg);border-color:var(--input-border);color:var(--text)}
+.actions .btn-primary~.btn-primary,.page-actions .btn-primary~.btn-primary{background:var(--kwaf-btn-bg,var(--input-bg));border-color:var(--input-border);color:var(--text);font-weight:400}
+.actions .btn-primary~.btn-primary:hover,.page-actions .btn-primary~.btn-primary:hover{background:var(--btn-hover-bg);border-color:var(--input-border);color:var(--text)}
+.btn-primary{box-shadow:none}
+.card .card{border:0;background:var(--th-bg)}
+.card .table-wrap,.tab-pane:not(#pane-overview) .scroll-table{border:0}
+.card .card-h{border-bottom:0}
+.card .card .card-h h3{font-size:14px}
+.btn,.badge,.form-item label,.small,.sub,.stat-title,.sidenav button{font-size:12.5px}
+.card-h h3,.tab-pane:not(#pane-overview) .card-h h3{font-size:15px}
+@media(max-width:760px){
+  body{padding:8px 8px 16px}
+  .topbar{align-items:flex-start}
+  .top-status{width:100%;justify-content:flex-start}
+  .top-status .pill{font-size:12.5px}
+  .top-status .btn{height:30px}
+  .sidenav{margin-left:0;margin-right:0;padding:5px;scroll-padding-inline:5px}
+  .sidenav button{min-height:36px}
+  .card,.tab-pane:not(#pane-overview) .card{padding:13px}
+  .card-h{align-items:flex-start}
+  .card-h .actions,.page-actions{width:100%}
+  .card-h .actions .btn,.page-actions .btn{max-width:100%}
+  .table-wrap{margin-inline:0}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
 </style>
 <link rel="stylesheet" href="/kwaf/static/screen.css?v=__KWAF_VERSION__">
 </head>
@@ -476,7 +518,7 @@ html.dark .brand-logo-dark,html[data-theme="dark"] .brand-logo-dark{display:bloc
     <span class="pill pill-on-dark" id="pillEngine">引擎检测中...</span>
     <span class="pill pill-on-dark" id="pillProxy">代理未接管</span>
     <button class="btn btn-primary" onclick="openBigScreen()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>防护大屏</button>
-    <button class="btn" onclick="refreshAll()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>刷新数据</button>
+    <button class="btn btn-utility" onclick="refreshAll()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>刷新数据</button>
   </div>
 </div>
 
@@ -530,7 +572,7 @@ html.dark .brand-logo-dark,html[data-theme="dark"] .brand-logo-dark{display:bloc
           <div><h3>24 小时安全态势</h3><div class="sub" id="ovEngineInfo">引擎信息加载中...</div></div>
           <div class="actions">
             <label class="switch-line" style="font-size:12px;font-weight:500"><input type="checkbox" id="autoRefreshOv" checked onchange="toggleOvTimer()">5 秒自动刷新</label>
-            <button class="btn btn-sm" onclick="reconcilePorts()">同步新站点端口</button>
+            <button class="btn btn-sm btn-utility" onclick="reconcilePorts()">同步新站点端口</button>
           </div>
         </div>
         <div class="bar-chart" id="hourlyChart"></div>
@@ -580,8 +622,8 @@ html.dark .brand-logo-dark,html[data-theme="dark"] .brand-logo-dark{display:bloc
         <div><h2>站点防护</h2><p>一键接入或切换站点防护模式；配置写入自动备份，Nginx 校验失败自动回滚</p></div>
         <div class="page-actions">
           <button class="btn btn-primary" onclick="openSitePromptModal()">一键开启全部站点</button>
-          <button class="btn" onclick="reconcilePorts()">同步新站点端口</button>
-          <button class="btn" onclick="loadSites()">刷新列表</button>
+          <button class="btn btn-utility" onclick="reconcilePorts()">同步新站点端口</button>
+          <button class="btn btn-utility" onclick="loadSites()">刷新列表</button>
         </div>
       </div>
       <div class="mini-stat-row" id="sitesModeStats">
@@ -591,10 +633,9 @@ html.dark .brand-logo-dark,html[data-theme="dark"] .brand-logo-dark{display:bloc
       </div>
       <div id="sitesWarnings"></div>
       <div class="card">
-        <div class="card-h">
-          <div><h3>宝塔站点列表</h3><div class="sub" id="sitesSummary">正在读取...</div></div>
-          <button class="btn btn-sm" onclick="loadSites()">刷新</button>
-        </div>
+          <div class="card-h">
+            <div><h3>宝塔站点列表</h3><div class="sub" id="sitesSummary">正在读取...</div></div>
+          </div>
         <div class="table-wrap scroll-table" style="max-height:600px">
           <table>
             <thead><tr><th>站点名称</th><th>绑定域名</th><th>运行状态</th><th>KWAF 防护模式</th><th style="min-width:230px">操作</th></tr></thead>
@@ -643,7 +684,7 @@ html.dark .brand-logo-dark,html[data-theme="dark"] .brand-logo-dark{display:bloc
         <div><h2>封禁与白名单</h2><p>管理当前封禁 IP，维护全局豁免白名单与拦截网段</p></div>
         <div class="page-actions">
           <button class="btn" onclick="exportBansTxt()">导出封禁 TXT</button>
-          <button class="btn" onclick="loadBans()">刷新</button>
+          <button class="btn btn-utility" onclick="loadBans()">刷新</button>
         </div>
       </div>
       <div class="tile-grid">
@@ -687,7 +728,7 @@ html.dark .brand-logo-dark,html[data-theme="dark"] .brand-logo-dark{display:bloc
         <div><h2>攻击日志</h2><p>拦截、限流、封禁与观察事件明细（敏感参数已自动打码）</p></div>
         <div class="page-actions">
           <label class="ck-inline"><input type="checkbox" id="autoRefreshLogs" onchange="toggleLogTimer()" style="width:15px;height:15px;margin:0"> 5 秒自动刷新</label>
-          <button class="btn" onclick="loadEvents()">刷新</button>
+          <button class="btn btn-utility" onclick="loadEvents()">刷新</button>
           <button class="btn" onclick="exportLogsCsv()">导出 CSV</button>
         </div>
       </div>
@@ -713,7 +754,7 @@ html.dark .brand-logo-dark,html[data-theme="dark"] .brand-logo-dark{display:bloc
     <div class="tab-pane" id="pane-fp">
       <div class="page-head">
         <div><h2>误报治理与性能优化</h2><p>最小范围误报豁免与自动回归样本回放，配合新规则影子观察、性能指标与接入评估降低误报风险</p></div>
-        <div class="page-actions"><button class="btn" onclick="loadFpTab(currentFpSub)">刷新当前面板</button></div>
+        <div class="page-actions"><button class="btn btn-utility" onclick="loadFpTab(currentFpSub)">刷新当前面板</button></div>
       </div>
       <div class="subnav">
         <button class="active" data-fp-sub="fpExcPane" onclick="switchFpSub('fpExcPane')">精准加白</button>
@@ -729,7 +770,7 @@ html.dark .brand-logo-dark,html[data-theme="dark"] .brand-logo-dark{display:bloc
           <div class="card-h"><h3>精准加白规则列表</h3><span class="small" id="excFpCount">历史误报样本：-</span></div>
           <div class="actions" style="margin-bottom:12px">
             <button class="btn btn-primary" onclick="openExceptionModalManual()">+ 手动新增加白</button>
-            <button class="btn" onclick="loadExceptions()">刷新列表</button>
+            <button class="btn btn-utility" onclick="loadExceptions()">刷新列表</button>
             <button class="btn btn-danger-o" onclick="clearFPSamples()">清空误报样本库</button>
           </div>
           <div class="table-wrap"><table>
@@ -751,7 +792,7 @@ html.dark .brand-logo-dark,html[data-theme="dark"] .brand-logo-dark{display:bloc
           <div class="actions" style="margin-top:10px">
             <button class="btn btn-primary" onclick="addShadowRules()">加入影子观察并开启</button>
             <button class="btn" onclick="saveShadowPaneCfg()">保存影子开关与窗口</button>
-            <button class="btn" onclick="loadShadowStatus()">刷新统计</button>
+            <button class="btn btn-utility" onclick="loadShadowStatus()">刷新统计</button>
           </div>
           <div class="form-help" style="margin-top:10px">已在影子中的 CRS 规则（点击 × 移出恢复拦截）：<span id="shadowIDChips">-</span></div>
           <div class="form-help" style="margin-top:4px">影子中的虚拟补丁 ID：<span id="shadowPatchChips">-</span>（去「规则与补丁」编辑对应补丁可关闭其影子开关实现转正）</div>
@@ -767,7 +808,7 @@ html.dark .brand-logo-dark,html[data-theme="dark"] .brand-logo-dark{display:bloc
           <div class="card-h"><h3>检测延迟与回源耗时（分钟级曲线）</h3><span class="small">原子直方图无锁统计，24 小时滑动窗口</span></div>
           <div class="actions" style="margin-bottom:12px">
             <select id="latHours" onchange="loadLatencyMetrics()" style="width:auto"><option value="1">最近 1 小时</option><option value="6">最近 6 小时</option><option value="24" selected>最近 24 小时</option></select>
-            <button class="btn" onclick="loadLatencyMetrics()">刷新曲线</button>
+            <button class="btn btn-utility" onclick="loadLatencyMetrics()">刷新曲线</button>
           </div>
           <div id="latSummary" style="margin-bottom:10px">加载中...</div>
           <div id="latencyChart" style="width:100%;overflow-x:auto"></div>
@@ -786,7 +827,7 @@ html.dark .brand-logo-dark,html[data-theme="dark"] .brand-logo-dark{display:bloc
           <div class="actions" style="margin-top:10px">
             <button class="btn btn-primary" onclick="setMirrorForSelected(true)">开启该站点 Mirror</button>
             <button class="btn btn-danger-o" onclick="setMirrorForSelected(false)">关闭该站点 Mirror</button>
-            <button class="btn" onclick="loadMirrorPane()">刷新评估报告</button>
+            <button class="btn btn-utility" onclick="loadMirrorPane()">刷新评估报告</button>
             <button class="btn" onclick="resetMirrorStats()">清零统计重新计时</button>
           </div>
           <div id="mirrorSummary" style="margin-top:14px"></div>
@@ -801,7 +842,7 @@ html.dark .brand-logo-dark,html[data-theme="dark"] .brand-logo-dark{display:bloc
       <div class="subpane" id="fpMasterPane">
         <div class="card">
           <div class="card-h"><h3>多机主控聚合看板</h3><span class="small">并发采集所有已启用集群节点的状态（节点在「高级防护 → 集群同步」中配置，需各机 cluster_token 一致）</span></div>
-          <div class="actions" style="margin-bottom:10px"><button class="btn" onclick="loadMasterOverview()">刷新各节点状态</button></div>
+          <div class="actions" style="margin-bottom:10px"><button class="btn btn-utility" onclick="loadMasterOverview()">刷新各节点状态</button></div>
           <div id="masterSummary" style="margin-bottom:10px"></div>
           <div class="table-wrap"><table>
             <thead><tr><th>节点</th><th>版本</th><th>状态</th><th>总请求</th><th>拦截</th><th>429</th><th>封禁中</th><th>自检 P95 / P99</th></tr></thead>
@@ -828,7 +869,7 @@ html.dark .brand-logo-dark,html[data-theme="dark"] .brand-logo-dark{display:bloc
     <div class="tab-pane" id="pane-acl">
       <div class="page-head">
         <div><h2>访问控制</h2><p>按地域、URL、User-Agent 与请求方法精细准入；点击卡片在弹窗中设置</p></div>
-        <div class="page-actions"><button class="btn" onclick="loadAclTab()">刷新配置</button></div>
+        <div class="page-actions"><button class="btn btn-utility" onclick="loadAclTab()">刷新配置</button></div>
       </div>
       <div class="tile-grid">
         <div class="set-tile">
@@ -2910,7 +2951,7 @@ async function pollCrsUpdateStatus(manual){
     if (crsPollTimer) { clearInterval(crsPollTimer); crsPollTimer = null; }
     var msg = '';
     if (u.target || u.message) {
-      msg = (u.ok ? '✔ ' : (u.message ? '✘ ' : '')) + (u.message || ('上次目标：' + u.target)) + (r.crs_version ? (' · 当前生效 CRS：' + r.crs_version) : '');
+      msg = (u.ok ? '通过：' : (u.message ? '失败：' : '')) + (u.message || ('上次目标：' + u.target)) + (r.crs_version ? (' · 当前生效 CRS：' + r.crs_version) : '');
     } else {
       msg = '更新前自动执行正常业务流量回放预检，误报超标或编译失败将自动回滚原 CRS 规则文件。当前 CRS：' + (r.crs_version || '-');
     }
@@ -3052,7 +3093,7 @@ function renderConflicts(r){
     });
   }
   if (r.passed && r.passed.length) {
-    html += '<details class="small"><summary style="cursor:pointer;color:var(--ok-fg)">已通过的安全检查（共 ' + r.passed.length + ' 项）</summary><div style="margin-top:6px;line-height:1.8">' + r.passed.map(function(p){ return '<div>✔ ' + esc(p) + '</div>'; }).join('') + '</div></details>';
+    html += '<details class="small"><summary style="cursor:pointer;color:var(--ok-fg)">已通过的安全检查（共 ' + r.passed.length + ' 项）</summary><div style="margin-top:6px;line-height:1.8">' + r.passed.map(function(p){ return '<div>通过：' + esc(p) + '</div>'; }).join('') + '</div></details>';
   }
   document.getElementById('conflictScanResult').innerHTML = html;
   document.getElementById('conflictScanMeta').textContent = (r.deep ? '深度扫描' : '快速扫描') + '完成于 ' + new Date().toLocaleTimeString();
