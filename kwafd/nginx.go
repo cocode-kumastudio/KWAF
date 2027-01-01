@@ -48,6 +48,13 @@ func (nm *NginxManager) ManagedSiteCount() int {
 }
 
 func findNginxBinary() string {
+	// 支持测试与隔离环境通过 KWAF_NGINX_BIN 覆盖；设为 none/- 时禁用外部 nginx 调用
+	if v := strings.TrimSpace(os.Getenv("KWAF_NGINX_BIN")); v != "" {
+		if v == "-" || strings.EqualFold(v, "none") {
+			return ""
+		}
+		return v
+	}
 	candidates := []string{"/www/server/nginx/sbin/nginx", "/usr/sbin/nginx", "/usr/local/sbin/nginx", "/usr/local/nginx/sbin/nginx"}
 	for _, p := range candidates {
 		if st, err := os.Stat(p); err == nil && !st.IsDir() {
@@ -473,17 +480,50 @@ func (nm *NginxManager) RestoreAll() (map[string]interface{}, error) {
 	manifest := nm.loadManifest()
 	preImages := map[string][]byte{}
 	restored := []string{}
+	httpsPreserved := []string{}
 	var errs []string
 
-	for orig, bak := range manifest {
+	// 交还 80/443 后，原本仅监听 80 的站点此前是由 kwafd 用其他有效证书（如泛域名证书）承接 HTTPS；
+	// 直接还原纯 80 配置会让 443 落到默认 server 的过期/错误证书上，引发 Cloudflare 526。
+	// 因此在有可用且覆盖域名证书的前提下，为这类站点保留 443 SSL 监听。
+	certPool := collectRestoreCertPool()
+	occupied443 := collectOccupiedHTTPSDomains(manifest)
+	origPaths := make([]string, 0, len(manifest))
+	for orig := range manifest {
+		origPaths = append(origPaths, orig)
+	}
+	sort.Strings(origPaths)
+
+	for _, orig := range origPaths {
+		bak := manifest[orig]
 		b, err := os.ReadFile(bak)
 		if err != nil {
 			errs = append(errs, fmt.Sprintf("读取备份失败 %s: %v", orig, err))
 			continue
 		}
+		writeData := b
+		cleanOrig := filepath.Clean(orig)
+		baseName := filepath.Base(cleanOrig)
+		if filepath.Dir(cleanOrig) == filepath.Clean(VhostDir) &&
+			strings.HasSuffix(strings.ToLower(baseName), ".conf") &&
+			!strings.HasPrefix(baseName, "00-") && !strings.HasPrefix(baseName, "kwaf_") {
+			origContent := string(b)
+			if !hasSSLServerBlock(origContent) {
+				vhDomains, _, _ := parseVhostMeta(origContent)
+				if cand := pickRestoreCertForDomains(certPool, vhDomains, occupied443); cand != nil {
+					if newContent, ok := supplementHTTPOnlyVhostSSL(origContent, cand); ok {
+						writeData = []byte(newContent)
+						httpsPreserved = append(httpsPreserved, baseName)
+						for _, d := range vhDomains {
+							occupied443[strings.ToLower(strings.TrimSpace(d))] = true
+						}
+					}
+				}
+			}
+		}
 		cur, _ := os.ReadFile(orig)
 		preImages[orig] = cur
-		if err := atomicWritePreservingMode(orig, b); err != nil {
+		if err := atomicWritePreservingMode(orig, writeData); err != nil {
 			errs = append(errs, fmt.Sprintf("恢复失败 %s: %v", orig, err))
 			continue
 		}
@@ -515,11 +555,15 @@ func (nm *NginxManager) RestoreAll() (map[string]interface{}, error) {
 	nm.lastOK = len(errs) == 0
 	nm.lastErr = strings.Join(errs, "; ")
 	nm.lastDetail = fmt.Sprintf("已恢复 %d 个原始配置，80/443 交还 Nginx", len(restored))
+	if len(httpsPreserved) > 0 {
+		nm.lastDetail += fmt.Sprintf("；其中 %d 个纯 HTTP 站点已保留有效 SSL 证书监听 443（防止卸载/直连后出现证书错误或 526）", len(httpsPreserved))
+	}
 	return map[string]interface{}{
-		"ok":       len(errs) == 0,
-		"restored": restored,
-		"errors":   errs,
-		"message":  nm.lastDetail,
+		"ok":              len(errs) == 0,
+		"restored":        restored,
+		"https_preserved": httpsPreserved,
+		"errors":          errs,
+		"message":         nm.lastDetail,
 	}, nil
 }
 
