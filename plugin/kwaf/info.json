@@ -1,9 +1,9 @@
 {
   "name": "kwaf",
   "title": "KWAF",
-  "versions": "27.1.3",
+  "versions": "27.2.0",
   "type": "security",
-  "ps": "KWAF 网站防火墙（Apache-2.0 永久免费开源）：Web 攻击拦截、CC/爆破封禁、CVE 虚拟补丁与影子观察、日志一键精准误报加白与历史样本回归门禁、Body 三策略与大文件流式透传、SSE/WebSocket 适配、按站点回源超时与技术栈规则裁剪、P95/P99 延迟指标、Nginx Mirror 旁路评估、多机主控下发、看门狗自动兜底与可复现构建、历史 KWPK1 加密规则包解密恢复为明文补丁与 JSON。",
+  "ps": "KWAF 网站防火墙（Apache-2.0 永久免费开源）：Web 攻击拦截、CC/爆破封禁、CVE 虚拟补丁与影子观察、日志一键精准误报加白与历史样本回归门禁、Body 三策略与大文件流式透传、SSE/WebSocket 适配、按站点回源超时与技术栈规则裁剪、P95/P99 延迟指标、Nginx Mirror 旁路评估、多机主控下发、看门狗自动兜底与可复现构建、历史 KWPK1 加密规则包解密恢复为明文补丁与 JSON。 集成 CRIPC 风险 IP 情报库（默认关闭，均衡/严格/观察分级、Ed25519 签名与哈希链增量、一键加白）。",
   "author": "KWAF Studio",
   "home": "https://www.bt.cn",
   "icon": "icon.svg",

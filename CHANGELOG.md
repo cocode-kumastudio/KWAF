@@ -2,6 +2,15 @@
 
 本文档记录 KWAF 各重要版本的变更明细；项目概览、安装与使用说明见 [`README.md`](./README.md)，完整功能清单见 [`FEATURES.md`](./FEATURES.md)。
 
+## v27.2.0
+
+- **集成开源风险 IP 情报库 CRIPC（Cocode Risk IP Center）**：对接独立公共情报基础设施 `https://cripc.kuma2.cn`（[CRIPC 开源仓库](https://github.com/cocode-kumastudio/CRIPC)），**默认关闭**，可在「封禁与白名单」页面「风险 IP 库（CRIPC）」卡片一键启用。
+  - **信任与一致性**：内置官方 Ed25519 公钥验签 `manifest.json` 与 `delta_head.json`，增量同步逐条校验 SHA-256 哈希链与连续序号，篡改或断链时拒绝落库并保留旧快照；本地 gzip 快照缓存保证重启秒级恢复。
+  - **分级均衡防误伤**：均衡档仅硬拦双源交叉高分（≥85）Web 攻击、C2 与 DROP 网段，扫描器 IP 不直接封禁而是将 CC 令牌消耗加权为 2 倍；严格档拦截 ≥60 分 Web 攻击并给扫描器 3 倍 CC 权重；观察档只记录到 CRIPC 最近命中环形缓冲。
+  - **硬白名单优先**：回环、本地全局白名单、RFC1918/CGNAT/文档段、Cloudflare 官方回源段以及通过双向 DNS 验证的搜索引擎蜘蛛始终豁免 CRIPC 拦截。
+  - **面板一体化管理**：支持档位切换、分类勾选、同步间隔设置（最低 60 秒）、立即同步、本地内存匹配查询、最近命中查看与「一键加白」到全局白名单（热生效），命中拦截以 `category=cripc` 记入攻击日志（规则号 977101–977103）。
+- 新增 `kwafd/cripc.go` 与 `crip_test.go` 跨语言（Python 签名/哈希链 → Go 验证）单元测试及插件后端接口测试。
+
 ## v27.1.3
 
 - **修复安装/升级脚本与看门狗的重启竞态**：`install.sh` 重启 `kwafd` 前写入 `/run/kwaf_manual_restart` 宽限标记并在结束后清理，避免核心优雅交还端口的几秒内被每 5 秒巡检的看门狗误判故障而取消 `systemctl restart`、中断安装并误入 `manual_bypass` 临时直连。

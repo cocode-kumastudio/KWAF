@@ -988,6 +988,19 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// CRIPC 风险 IP 情报库（默认关闭；硬白名单与回环已在其上方豁免）
+	crCCWeight := 1
+	if crDec := a.getCRIPC().Inspect(a, ip, ua, r.Method, hostOnly(r.Host), r.RequestURI, site.Mode); crDec.Block {
+		st := cfg.WebBlockStatus
+		if st < 400 || st > 599 {
+			st = 403
+		}
+		writeWAFBlock(w, st, ip, r.Host, r.RequestURI, crDec.RuleID, crDec.Reason, 0)
+		return
+	} else if crDec.CCWeight > 1 {
+		crCCWeight = crDec.CCWeight
+	}
+
 	// 蜜饵链接访问与蜜饵凭证使用检测（优先于 CC/CRS）
 	if a.handleHoneypotRequest(w, r, ip) {
 		return
@@ -1099,7 +1112,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	if cfg.CCEnabled {
 		hostKey := hostOnly(r.Host)
-		allowed, _ := a.limiter.Allow("cc|"+hostKey+"|"+ip, cfg.CCMaxRequests, cfg.CCWindowSec)
+		allowed, _ := a.limiter.AllowWeighted("cc|"+hostKey+"|"+ip, crCCWeight, cfg.CCMaxRequests, cfg.CCWindowSec)
 		if allowed && cfg.CCPerURIEnabled {
 			allowed, _ = a.limiter.Allow("ccuri|"+hostKey+"|"+ip+"|"+r.URL.Path, cfg.CCPerURIMax, cfg.CCWindowSec)
 		}

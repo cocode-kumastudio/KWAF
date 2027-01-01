@@ -226,6 +226,23 @@ func NewRateLimiter() *RateLimiter {
 }
 
 func (rl *RateLimiter) Allow(key string, maxPerWindow, windowSec int) (bool, int) {
+	return rl.AllowWeighted(key, 1, maxPerWindow, windowSec)
+}
+
+// AllowWeighted 以 weight 倍令牌消耗扣减桶内令牌（用于 CRIPC scanner 标签的 CC 收紧加权）。
+func (rl *RateLimiter) AllowWeighted(key string, weight, maxPerWindow, windowSec int) (bool, int) {
+	if weight < 1 {
+		weight = 1
+	}
+	if weight > 100 {
+		weight = 100
+	}
+	if windowSec <= 0 {
+		windowSec = 1
+	}
+	if maxPerWindow < 1 {
+		maxPerWindow = 1
+	}
 	now := float64(time.Now().UnixNano()) / 1e9
 	ratePerSec := float64(maxPerWindow) / float64(windowSec)
 	burst := float64(maxPerWindow)
@@ -249,11 +266,12 @@ func (rl *RateLimiter) Allow(key string, maxPerWindow, windowSec int) (bool, int
 		b.last = now
 	}
 	b.lastHit = int64(now)
-	if b.tokens >= 1 {
-		b.tokens -= 1
+	cost := float64(weight)
+	if b.tokens >= cost {
+		b.tokens -= cost
 		return true, 0
 	}
-	need := (1 - b.tokens) / ratePerSec
+	need := (cost - b.tokens) / ratePerSec
 	retry := int(need) + 1
 	return false, retry
 }

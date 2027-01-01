@@ -18,6 +18,7 @@ REQUIRED_IDS = [
     "latencyChart", "latSummary", "mirrorSiteSelect", "mirrorSummary", "masterNodesBody",
     "pluginUpdateModal", "verPillBtn", "verPillDot", "kwafUpdCurVer", "kwafUpdLatestVer",
     "kwafUpdTargetTag", "btnKwafUpdCheck", "btnKwafSelfUpdate", "kwafUpdStatusLine", "kwafUpdLogBox",
+    "cripcCard", "cripcEnabled", "cripcProfile", "cripcSyncInterval", "cripcStatusLine", "cripcStatsRow", "cripcHitsBody", "cripcLookupIp", "cripcLookupResult",
 ]
 
 REQUIRED_UI_MARKERS = [

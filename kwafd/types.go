@@ -32,7 +32,7 @@ var (
 	SocketPath        = envOr("KWAF_SOCKET", "/run/kwaf/kwafd.sock")
 )
 
-const KWAFDVersion = "27.1.3"
+const KWAFDVersion = "27.2.0"
 
 // RuleException 精准误报加白规则：按站点域名 / 路径前缀 / 参数名组合限定，避免全局禁用规则
 type RuleException struct {
@@ -136,6 +136,7 @@ type Config struct {
 	Sites                    map[string]*SiteConfig `json:"sites"`
 	VirtualPatches           []VirtualPatch         `json:"virtual_patches"`
 	Advanced                 AdvancedConfig         `json:"advanced"`
+	CRIPC                    CRIPCConfig            `json:"cripc"`
 }
 
 func DefaultConfig() *Config {
@@ -198,6 +199,7 @@ func DefaultConfig() *Config {
 		BanDefaultSec:            1800,
 		Sites:                    map[string]*SiteConfig{},
 		VirtualPatches:           []VirtualPatch{},
+		CRIPC:                    DefaultCRIPCConfig(),
 		Advanced: AdvancedConfig{
 			RolloutMonitorSec: 120, RolloutErrorRatePct: 15, RolloutCanaryPercent: 100,
 			ParamProfileMinSamples: 100, ParamProfileWarmupSec: 3600,
@@ -209,6 +211,9 @@ func DefaultConfig() *Config {
 }
 
 func (c *Config) Normalize() error {
+	if err := c.CRIPC.normalize(); err != nil {
+		return err
+	}
 	if c.HTTPListen == "" {
 		c.HTTPListen = ":80"
 	}

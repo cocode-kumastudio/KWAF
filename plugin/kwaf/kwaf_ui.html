@@ -919,7 +919,7 @@ input,select,textarea{font-size:var(--type-body);max-width:100%}
         <div><h2>封禁与白名单</h2><p>管理当前封禁 IP，维护全局豁免白名单与拦截网段</p></div>
         <div class="page-actions">
           <button class="btn" onclick="exportBansTxt()">导出封禁 TXT</button>
-          <button class="btn btn-utility" onclick="loadBans()">刷新</button>
+          <button class="btn btn-utility" onclick="loadBans();loadCripStatus()">刷新</button>
         </div>
       </div>
       <div class="tile-grid">
@@ -934,6 +934,57 @@ input,select,textarea{font-size:var(--type-body);max-width:100%}
           <div class="set-tile-foot"><span>支持整段恶意机房网段封禁</span><button class="btn btn-sm" onclick="openBanCidrModal()">设置黑名单网段</button></div>
         </div>
       </div>
+      <div class="card" id="cripcCard" style="margin-bottom:16px">
+        <div class="card-h">
+          <div>
+            <h3>风险 IP 库（CRIPC） <span class="badge b-blue">永久免费 · 多源交叉验证</span></h3>
+            <div class="sub">接入 Cocode Risk IP Center（<a href="https://cripc.kuma2.cn/" target="_blank" rel="noopener">cripc.kuma2.cn</a>）开放风险情报：Ed25519 签名快照 + 哈希链增量同步，默认关闭、不影响现有规则与封禁策略</div>
+          </div>
+          <div class="actions">
+            <button class="btn btn-sm" id="btnCripSync" onclick="syncCripNow()">立即同步情报</button>
+            <button class="btn btn-sm btn-primary" onclick="saveCripConfig()">保存 CRIPC 设置</button>
+          </div>
+        </div>
+        <div class="toolbar clean" style="flex-wrap:wrap;gap:14px;align-items:center">
+          <label class="ck-inline"><input type="checkbox" id="cripcEnabled" style="width:15px;height:15px;margin:0"> <b>启用 CRIPC 风险 IP 库</b></label>
+          <span class="small">处置档位</span>
+          <select id="cripcProfile">
+            <option value="balanced">均衡档（推荐：双源交叉高分 Web 攻击/C2/DROP 拦截，扫描器收紧 CC）</option>
+            <option value="strict">严格档（拦截 ≥60 分 Web 攻击，扫描器 3 倍 CC 权重）</option>
+            <option value="observe">观察档（只记录到下方命中列表，不拦截不加权）</option>
+          </select>
+          <span class="small">同步间隔</span>
+          <select id="cripcSyncInterval">
+            <option value="90">90 秒</option>
+            <option value="120">2 分钟</option>
+            <option value="300">5 分钟</option>
+            <option value="600">10 分钟</option>
+          </select>
+        </div>
+        <div class="toolbar clean" style="flex-wrap:wrap;gap:12px;align-items:center">
+          <span class="small">启用分类：</span>
+          <label class="ck-inline"><input type="checkbox" class="cripcCat" value="webattack"> Web 攻击</label>
+          <label class="ck-inline"><input type="checkbox" class="cripcCat" value="c2"> 僵尸网络 C2</label>
+          <label class="ck-inline"><input type="checkbox" class="cripcCat" value="drop-cidr"> DROP 高危网段</label>
+          <label class="ck-inline"><input type="checkbox" class="cripcCat" value="scanner"> 扫描器（仅收紧 CC）</label>
+          <label class="ck-inline"><input type="checkbox" class="cripcCat" value="tor-exit"> Tor 出口节点（仅标签）</label>
+          <span class="small" style="color:#6b7a90">硬白名单（本地白名单/私网/CF 回源/验证蜘蛛）始终豁免</span>
+        </div>
+        <div class="sub" id="cripcStatusLine" style="margin:8px 0">正在读取 CRIPC 状态...</div>
+        <div id="cripcStatsRow" style="display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 12px"></div>
+        <div class="toolbar clean" style="gap:8px;align-items:center">
+          <input type="text" id="cripcLookupIp" placeholder="查询单个 IP 在本地 CRIPC 库中的情报（支持回车）" style="width:320px" onkeydown="if(event.key==='Enter')lookupCrip()">
+          <button class="btn btn-sm" onclick="lookupCrip()">本地查询</button>
+          <span class="small" id="cripcLookupResult"></span>
+        </div>
+        <div class="table-wrap scroll-table" style="margin-top:10px">
+          <table>
+            <thead><tr><th>时间</th><th>来源 IP</th><th>站点</th><th>命中情报</th><th>处置动作</th><th style="width:90px">操作</th></tr></thead>
+            <tbody id="cripcHitsBody"><tr><td colspan="6" class="empty">开启并同步 CRIPC 后，命中记录将实时显示在这里</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
       <div class="card">
         <div class="card-h">
           <div><h3>当前封禁 IP 列表</h3><div class="sub" id="bansSummaryLine">加载中...</div></div>
@@ -970,7 +1021,7 @@ input,select,textarea{font-size:var(--type-body);max-width:100%}
       <div class="card">
         <div class="filter-bar" style="margin-bottom:12px">
           <div class="f-item"><label>处置动作</label><select id="logAction"><option value="">全部动作</option><option value="403">拦截 (403)</option><option value="429">限流 (429)</option><option value="ban">封禁 (ban)</option><option value="observe">观察命中</option><option value="log">仅记录</option></select></div>
-          <div class="f-item"><label>攻击分类</label><select id="logCat"><option value="">全部类型</option><option value="web">Web 攻击</option><option value="acl">访问控制 ACL</option><option value="cc">CC 限流</option><option value="brute">登录爆破</option><option value="scanner">恶意扫描</option><option value="geo">地域拦截</option><option value="autoban">自动封禁</option><option value="ban">封禁拦截</option></select></div>
+          <div class="f-item"><label>攻击分类</label><select id="logCat"><option value="">全部类型</option><option value="web">Web 攻击</option><option value="acl">访问控制 ACL</option><option value="cc">CC 限流</option><option value="brute">登录爆破</option><option value="scanner">恶意扫描</option><option value="geo">地域拦截</option><option value="autoban">自动封禁</option><option value="ban">封禁拦截</option><option value="cripc">CRIPC 风险 IP</option></select></div>
           <div class="f-item"><label>来源 IP</label><input type="text" id="logIp" placeholder="如 1.2.3.4" onkeydown="if(event.key==='Enter')loadEvents()"></div>
           <div class="f-item"><label>关键词</label><input type="text" id="logKw" placeholder="输入关键字回车或点击查询" onkeydown="if(event.key==='Enter')loadEvents()"></div>
           <div class="f-item"><label>显示条数</label><select id="logLimit"><option value="100">100 条</option><option value="300" selected>300 条</option><option value="1000">1000 条</option></select></div>
@@ -2565,7 +2616,7 @@ function switchTab(tab){
   else if (tab === 'sites') loadSites();
   else if (tab === 'rules') { loadRules(); loadSettingsQuiet(); }
   else if (tab === 'fp') loadFpTab(currentFpSub);
-  else if (tab === 'bans') { loadBans(); loadWhitelistQuiet(); loadBlockCidrsQuiet(); }
+  else if (tab === 'bans') { loadBans(); loadWhitelistQuiet(); loadBlockCidrsQuiet(); loadCripStatus(); }
   else if (tab === 'acl') loadAclTab();
   else if (tab === 'logs') loadEvents();
   else if (tab === 'tools') loadReportSummary();
@@ -3071,6 +3122,107 @@ async function deletePatch(id){
   var r = await api('delete_virtual_patch', {id: id}, 60000);
   toast(r.msg, r.status ? 'ok' : 'err');
   loadRules();
+}
+
+function fmtCripTime(ts){
+  if (!ts) return '-';
+  var d = new Date(ts * 1000);
+  function p(n){ return n < 10 ? '0' + n : '' + n; }
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+}
+async function loadCripStatus(){
+  var line = document.getElementById('cripcStatusLine');
+  if (!line) return;
+  var r = await api('get_crip_status', {}, 25000);
+  if (!r.status) { line.textContent = 'CRIPC 状态读取失败：' + (r.msg || '未知错误'); return; }
+  document.getElementById('cripcEnabled').checked = !!r.enabled;
+  document.getElementById('cripcProfile').value = r.profile || 'balanced';
+  var iv = String(r.sync_interval_sec || 90);
+  var sel = document.getElementById('cripcSyncInterval');
+  var foundOpt = false;
+  for (var i = 0; i < sel.options.length; i++) { if (sel.options[i].value === iv) { foundOpt = true; break; } }
+  if (!foundOpt) {
+    var o = document.createElement('option'); o.value = iv; o.textContent = iv + ' 秒'; sel.appendChild(o);
+  }
+  sel.value = iv;
+  var cats = r.categories || [];
+  document.querySelectorAll('.cripcCat').forEach(function(el){ el.checked = cats.indexOf(el.value) !== -1; });
+
+  var stateMap = {disabled: '未启用', idle: '待同步', syncing: '同步中', ok: '同步正常', error: '同步异常'};
+  var stName = stateMap[r.state] || (r.state || '-');
+  line.innerHTML = '状态：<b>' + esc(stName) + '</b> · 快照序号 seq=<b>' + (r.seq || 0) + '</b> · 最近成功同步：' + (r.last_sync_at ? fmtCripTime(r.last_sync_at) : '尚未同步') +
+    ' · 累计拦截 ' + (r.block_total || 0) + ' 次 / 观察 ' + (r.observe_total || 0) + ' / 标签加权 ' + (r.tag_total || 0) +
+    (r.last_error ? ' · <span style="color:#d93026">错误：' + esc(r.last_error) + '</span>' : '');
+
+  var counts = r.counts || {};
+  var catLabels = {webattack: 'Web 攻击', c2: '僵尸网络 C2', scanner: '扫描器', 'drop-cidr': 'DROP 网段', 'tor-exit': 'Tor 出口'};
+  var chips = Object.keys(catLabels).map(function(k){
+    return '<span class="badge b-blue" title="本地内存快照条数">' + catLabels[k] + '：' + (counts[k] || 0) + '</span>';
+  });
+  if (r.pubkey_id) chips.push('<span class="small" style="align-self:center" title="CRIPC 官方 Ed25519 公钥指纹">验签公钥指纹 ' + esc(r.pubkey_id.slice(0, 16)) + '…</span>');
+  document.getElementById('cripcStatsRow').innerHTML = chips.join('');
+
+  var body = document.getElementById('cripcHitsBody');
+  var hits = r.recent_hits || [];
+  if (!hits.length) {
+    body.innerHTML = '<tr><td colspan="6" class="empty">' + (r.enabled ? '当前内存环形缓冲暂无 CRIPC 命中记录' : 'CRIPC 未启用（开启后默认均衡档，对正常访客零影响）') + '</td></tr>';
+    return;
+  }
+  var actMap = {block: ['b-red', '已拦截 403'], observe: ['b-amber', '观察记录'], cc_tighten: ['b-amber', '收紧 CC 频率'], tag: ['b-blue', '风险标签']};
+  body.innerHTML = hits.map(function(h){
+    var am = actMap[h.action] || ['b-blue', h.action];
+    var srcText = h.sources ? ('来源: ' + h.sources) : (h.category || '');
+    return '<tr><td class="small" style="white-space:nowrap">' + esc(h.time || fmtCripTime(h.unix)) + '</td>' +
+      '<td class="mono"><b>' + esc(h.ip) + '</b></td>' +
+      '<td class="small">' + esc(h.host || '-') + '</td>' +
+      '<td class="small"><span title="' + esc(h.evidence || '') + '">' + esc(h.summary || '-') + '</span><div class="sub" style="max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(srcText) + '</div></td>' +
+      '<td><span class="badge ' + am[0] + '">' + am[1] + '</span></td>' +
+      '<td><button class="btn btn-sm" onclick="whitelistCripIp(\'' + esc(h.ip) + '\')">一键加白</button></td></tr>';
+  }).join('');
+}
+async function saveCripConfig(){
+  var cats = [];
+  document.querySelectorAll('.cripcCat:checked').forEach(function(el){ cats.push(el.value); });
+  var payload = {
+    enabled: document.getElementById('cripcEnabled').checked,
+    profile: document.getElementById('cripcProfile').value,
+    categories: cats,
+    sync_interval_sec: parseInt(document.getElementById('cripcSyncInterval').value || '90', 10)
+  };
+  var r = await api('save_crip_config', {payload: JSON.stringify(payload)}, 70000);
+  toast(r.msg || (r.status ? 'CRIPC 配置已保存' : '保存失败'), r.status ? 'ok' : 'err');
+  if (r.status) loadCripStatus();
+}
+async function syncCripNow(){
+  var btn = document.getElementById('btnCripSync');
+  if (btn) { btn.disabled = true; btn.textContent = '同步中...'; }
+  try {
+    var r = await api('sync_crip', {}, 170000);
+    toast(r.msg || (r.status ? 'CRIPC 情报同步完成' : '同步失败'), r.status ? 'ok' : 'err');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '立即同步情报'; }
+    loadCripStatus();
+  }
+}
+async function lookupCrip(){
+  var ip = document.getElementById('cripcLookupIp').value.trim();
+  var out = document.getElementById('cripcLookupResult');
+  if (!ip) { toast('请输入要查询的 IP', 'err'); return; }
+  out.textContent = '查询中...';
+  var r = await api('lookup_crip', {ip: ip}, 20000);
+  if (!r.status) { out.textContent = '查询失败：' + (r.msg || ''); return; }
+  if (!r.found) {
+    out.textContent = ip + ' 未命中本地 CRIPC 情报库' + (r.whitelisted_locally ? '（本地白名单内）' : '');
+    return;
+  }
+  var parts = (r.entries || []).map(function(e){ return e.category + '(' + e.score + '分, ' + (e.sources || []).join('/') + ')'; });
+  out.textContent = '命中：' + parts.join('；') + ' → ' + (r.block_in_local_profile ? '按当前档位将拦截（白名单/蜘蛛除外）' : '标签/收紧 CC 层，不直接拦截');
+}
+async function whitelistCripIp(ip){
+  if (!confirm('确定将 IP ' + ip + ' 加入 KWAF 全局白名单吗？加白后该 IP 豁免所有检测。')) return;
+  var r = await api('whitelist_crip_ip', {ip: ip}, 45000);
+  toast(r.msg || (r.status ? '已加白' : '加白失败'), r.status ? 'ok' : 'err');
+  if (r.status) { loadCripStatus(); loadWhitelistQuiet(); }
 }
 
 async function loadBans(){

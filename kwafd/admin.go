@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -358,6 +360,109 @@ func (a *App) handleAdmin(w http.ResponseWriter, r *http.Request) {
 				"scanner_block":       cfg.ScannerBlock,
 			},
 		})
+		return
+
+	case path == "/api/cripc/status" && r.Method == "GET":
+		jsonResponse(w, 200, a.getCRIPC().Status(a))
+		return
+
+	case path == "/api/cripc/config" && r.Method == "POST":
+		b, _ := io.ReadAll(io.LimitReader(r.Body, 64*1024))
+		next := cloneConfig(a.getConfig())
+		var patchMap map[string]interface{}
+		if err := json.Unmarshal(b, &patchMap); err != nil || len(patchMap) == 0 {
+			jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": "无效的 CRIPC 配置 JSON"})
+			return
+		}
+		baseBytes, _ := json.Marshal(next.CRIPC)
+		var m map[string]interface{}
+		_ = json.Unmarshal(baseBytes, &m)
+		for k, v := range patchMap {
+			m[k] = v
+		}
+		mergedBytes, _ := json.Marshal(m)
+		var cc CRIPCConfig
+		if err := json.Unmarshal(mergedBytes, &cc); err != nil {
+			jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": "配置字段类型错误: " + err.Error()})
+			return
+		}
+		if err := cc.normalize(); err != nil {
+			jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": err.Error()})
+			return
+		}
+		next.CRIPC = cc
+		res, err := a.applyNewConfigWithRollout(next, "CRIPC 风险 IP 库配置更新")
+		if err != nil {
+			jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": err.Error()})
+			return
+		}
+		res["msg"] = "CRIPC 配置已热生效"
+		if cc.Enabled {
+			a.getCRIPC().TriggerSync()
+		}
+		jsonResponse(w, 200, res)
+		return
+
+	case path == "/api/cripc/sync" && r.Method == "POST":
+		cfgNow := a.getConfig().CRIPC
+		if !cfgNow.Enabled {
+			jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": "CRIPC 尚未启用，请先开启并保存后再执行同步"})
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 150*time.Second)
+		defer cancel()
+		m := a.getCRIPC()
+		if err := m.SyncNow(ctx, cfgNow); err != nil {
+			code := 400
+			if err == ErrCRIpcSyncBusy {
+				code = 409
+			}
+			jsonResponse(w, code, map[string]interface{}{"ok": false, "error": err.Error()})
+			return
+		}
+		res := m.Status(a)
+		res["msg"] = "CRIPC 情报同步完成"
+		jsonResponse(w, 200, res)
+		return
+
+	case path == "/api/cripc/lookup" && r.Method == "GET":
+		jsonResponse(w, 200, a.getCRIPC().Lookup(a, r.URL.Query().Get("ip")))
+		return
+
+	case path == "/api/cripc/whitelist" && r.Method == "POST":
+		var req struct {
+			IP string `json:"ip"`
+		}
+		if err := readBodyJSON(r, &req); err != nil {
+			jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": err.Error()})
+			return
+		}
+		addr, err := netip.ParseAddr(strings.TrimSpace(req.IP))
+		if err != nil {
+			jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": "无效的 IP 地址"})
+			return
+		}
+		canon := addr.Unmap().String()
+		next := cloneConfig(a.getConfig())
+		already := false
+		for _, w := range next.Whitelist {
+			if strings.TrimSpace(w) == canon {
+				already = true
+				break
+			}
+		}
+		if !already {
+			next.Whitelist = append(next.Whitelist, canon)
+			res, err := a.applyNewConfigWithRollout(next, "CRIPC 命中 IP 一键加白")
+			if err != nil {
+				jsonResponse(w, 400, map[string]interface{}{"ok": false, "error": err.Error()})
+				return
+			}
+			res["msg"] = canon + " 已加入全局白名单并热生效"
+			jsonResponse(w, 200, res)
+			return
+		}
+		jsonResponse(w, 200, map[string]interface{}{"ok": true, "msg": canon + " 已在白名单中"})
 		return
 
 	case path == "/api/config" && r.Method == "GET":

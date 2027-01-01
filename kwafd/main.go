@@ -36,8 +36,10 @@ type App struct {
 	conflicts     *ConflictManager
 	conflictsOnce sync.Once
 
-	advOnce sync.Once
-	adv     *AdvancedModules
+	advOnce   sync.Once
+	adv       *AdvancedModules
+	cripcOnce sync.Once
+	cripc     *CRIPCManager
 
 	metricsOnce sync.Once
 	metrics     *kwafMetrics
@@ -146,6 +148,7 @@ func main() {
 		log.Fatalf("[kwafd] 启动管理接口失败: %v", err)
 	}
 	a.getMetrics().Apply(cfg)
+	go a.getCRIPC().Run(a)
 
 	go a.clusterSyncLoop()
 	go func() {

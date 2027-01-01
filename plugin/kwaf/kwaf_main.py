@@ -1006,6 +1006,59 @@ class kwaf_main(object):
         res = _call_daemon("/api/config", "POST", {"whitelist": clean}, timeout=30)
         return _wrap(res, "白名单已保存并热生效")
 
+    def get_crip_status(self, get=None):
+        return _wrap(_call_daemon("/api/cripc/status", "GET", timeout=20), "已获取 CRIPC 状态")
+
+    def save_crip_config(self, get=None):
+        raw = _get(get, "payload", "")
+        try:
+            patch = json.loads(raw) if isinstance(raw, str) else (raw or {})
+        except Exception as e:
+            return {"status": False, "msg": "参数 JSON 解析失败：%s" % e}
+        if not isinstance(patch, dict) or not patch:
+            return {"status": False, "msg": "没有需要保存的 CRIPC 配置项"}
+        clean = {}
+        for k in ("enabled", "profile", "categories", "feed_url", "sync_interval_sec", "pubkey_hex"):
+            if k in patch:
+                clean[k] = patch[k]
+        if "enabled" in clean:
+            clean["enabled"] = _to_bool(clean["enabled"])
+        if "profile" in clean:
+            clean["profile"] = str(clean["profile"]).strip()
+            if clean["profile"] not in ("balanced", "strict", "observe"):
+                return {"status": False, "msg": "CRIPC 档位仅支持 balanced / strict / observe"}
+        if "categories" in clean:
+            if isinstance(clean["categories"], str):
+                items = [x.strip() for x in re.split(r"[,\s]+", clean["categories"]) if x.strip()]
+            elif isinstance(clean["categories"], list):
+                items = [str(x).strip() for x in clean["categories"]]
+            else:
+                return {"status": False, "msg": "categories 应为数组"}
+            valid = ("webattack", "c2", "drop-cidr", "scanner", "tor-exit")
+            clean["categories"] = [x for x in dict.fromkeys(items) if x in valid]
+        if "sync_interval_sec" in clean:
+            clean["sync_interval_sec"] = max(60, min(86400, _to_int(clean["sync_interval_sec"], 90)))
+        if "feed_url" in clean:
+            clean["feed_url"] = str(clean["feed_url"]).strip()
+            if not (clean["feed_url"].startswith("https://") or clean["feed_url"].startswith("http://")):
+                return {"status": False, "msg": "情报源地址需以 https:// 或 http:// 开头"}
+        return _wrap(_call_daemon("/api/cripc/config", "POST", clean, timeout=60), "CRIPC 配置已保存并热生效")
+
+    def sync_crip(self, get=None):
+        return _wrap(_call_daemon("/api/cripc/sync", "POST", {}, timeout=160), "CRIPC 情报同步完成")
+
+    def lookup_crip(self, get=None):
+        ip = str(_get(get, "ip", "")).strip()
+        if not ip:
+            return {"status": False, "msg": "请输入要查询的 IP 地址"}
+        return _wrap(_call_daemon("/api/cripc/lookup?ip=" + urllib.parse.quote(ip), "GET", timeout=15), "查询完成")
+
+    def whitelist_crip_ip(self, get=None):
+        ip = str(_get(get, "ip", "")).strip()
+        if not ip:
+            return {"status": False, "msg": "缺少要加白的 IP 地址"}
+        return _wrap(_call_daemon("/api/cripc/whitelist", "POST", {"ip": ip}, timeout=30), "已加入白名单")
+
     def save_acl_config(self, get=None):
         payload = _get(get, "payload", "")
         try:
