@@ -1118,7 +1118,7 @@ rm -f /tmp/kwaf_uninstall_clean.sh
                 logf.close()
         except Exception as e:
             return {"status": False, "msg": "启动菜单修复任务失败：%s" % str(e)[:160]}
-        return {"status": True, "msg": "已在后台执行菜单重注入并开启自愈保护，宝塔面板将自动重启，请约 15 秒后刷新浏览器"}
+        return {"status": True, "msg": "已在后台执行菜单重注入并开启自愈保护；仅当服务端路由或菜单模板实际变化时才重启面板，完成后刷新页面即可"}
 
     def update_crs_rules(self, get=None):
         raw_ver = str(_get(get, "version", "")).strip()

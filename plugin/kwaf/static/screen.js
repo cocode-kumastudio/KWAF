@@ -85,8 +85,8 @@
     overlay.innerHTML =
       '<div class="bs-head">' +
         '<div class="bs-brand">' +
-          '<div class="bs-logo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5 4 5.6v6c0 5.1 3.4 9.4 8 10.9 4.6-1.5 8-5.8 8-10.9v-6L12 2.5Z"/><path d="m8.3 12.2 2.4 2.4 4.8-4.9"/></svg></div>' +
-          '<div><div class="bs-title">KWAF 全球网络安全态势防护大屏</div><div class="bs-sub">REAL-TIME GLOBAL THREAT DEFENSE &amp; SITUATIONAL AWARENESS</div></div>' +
+          '<img class="bs-logo-img" src="/kwaf/static/brand_logo_dark.png" alt="KWAF">' +
+          '<div><div class="bs-title">全球网络安全态势防护大屏</div><div class="bs-sub">REAL-TIME GLOBAL THREAT DEFENSE &amp; SITUATIONAL AWARENESS</div></div>' +
         '</div>' +
         '<div class="bs-head-right">' +
           '<span class="bs-pill"><i class="bs-dot" id="bsEngineDot"></i><span id="bsEngineTxt">引擎正常</span></span>' +

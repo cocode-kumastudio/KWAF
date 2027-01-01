@@ -330,11 +330,155 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
 .tab-pane:not(#pane-overview) .acl-chips{max-height:290px}
 @media(max-width:1180px){.filter-bar{grid-template-columns:1fr 1fr 1fr}.grid-4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.filter-bar{grid-template-columns:1fr 1fr}.grid-4{grid-template-columns:1fr}.save-bar{position:static}}
+
+/* ===== 界面整洁度统一：层级收敛、密度对齐、嵌套去重 ===== */
+:root{--radius:var(--kwaf-card-radius,12px)}
+body{padding:10px 12px 20px;font-size:13px}
+.topbar{padding:13px 18px;margin-bottom:10px;border:1px solid var(--line);box-shadow:none;border-radius:12px;gap:12px}
+.brand{gap:11px}
+.brand-badge{width:36px;height:36px;border-radius:9px}
+.brand-badge svg{width:21px;height:21px}
+.brand h1{font-size:18px;gap:8px}
+.brand p{font-size:12px;margin-top:3px}
+.top-status{gap:7px}
+.top-status .btn{height:31px;font-size:12px}
+.sidenav{position:sticky;top:6px;z-index:80;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;gap:3px;padding:5px 7px;margin-bottom:12px;border-radius:10px;border:1px solid var(--line);box-shadow:none}
+.sidenav button{height:33px;padding:0 11px;font-size:13px;gap:6px;flex-shrink:0;border-radius:7px;font-weight:500}
+.sidenav .ico svg{width:16px;height:16px}
+.grid-stats{gap:12px;margin-bottom:12px}
+.stat-card{border:1px solid var(--line);box-shadow:none;border-radius:12px;padding:15px 17px}
+.stat-head{height:22px;min-height:22px}
+.stat-title{font-size:13.5px;font-weight:500;color:var(--muted)}
+.stat-card .num{font-size:28px;letter-spacing:-.4px}
+.stat-main{margin-top:9px}
+.stat-foot{font-size:12px;padding-top:9px}
+.ratio-line{font-size:12px;line-height:18px}
+.ratio-line b{font-size:14px}
+.stat-ratio{margin-top:8px}
+.overview-2col{gap:12px;margin-bottom:12px}
+.grid-3eq{gap:12px;margin-bottom:12px}
+.card{border:1px solid var(--line);box-shadow:none;border-radius:12px;padding:15px 18px;margin-bottom:12px}
+.card-h{min-height:0;padding-bottom:10px;margin-bottom:12px;border-bottom:1px solid var(--line);gap:10px}
+.card-h h3{font-size:15px;font-weight:600}
+.card-h .sub{font-size:12px;margin-top:4px;line-height:1.55;max-width:860px}
+.tab-pane:not(#pane-overview) .card{padding:15px 18px;margin-bottom:12px;border:1px solid var(--line);box-shadow:none;border-radius:12px}
+.tab-pane:not(#pane-overview) .card-h{padding-bottom:10px;margin-bottom:12px;min-height:0}
+.tab-pane:not(#pane-overview) .card-h h3{font-size:15px}
+.tab-pane:not(#pane-overview) .card-h .sub{font-size:12px;max-width:860px}
+.card .card{background:var(--th-bg);border:1px solid var(--line);box-shadow:none;border-radius:9px;padding:12px 14px;margin-bottom:10px}
+.card .card:last-child{margin-bottom:0}
+.card .card .card-h{border-bottom:none;padding-bottom:0;margin-bottom:9px}
+.card .card .card-h h3{font-size:13.5px}
+.tab-pane:not(#pane-overview) .page-head{margin:2px 0 11px;padding:0 2px;align-items:center;gap:12px}
+.tab-pane:not(#pane-overview) .page-head h2{font-size:17px}
+.tab-pane:not(#pane-overview) .page-head p{font-size:12px;margin-top:3px;line-height:1.5;max-width:920px}
+.tab-pane:not(#pane-overview) .subnav{display:flex;flex-wrap:wrap;gap:2px;padding:3px;background:var(--th-bg);border:1px solid var(--line);border-radius:9px;box-shadow:none;margin-bottom:12px}
+.tab-pane:not(#pane-overview) .subnav button{height:30px;padding:0 14px;font-size:12.5px;border-radius:6px;font-weight:500;color:var(--muted)}
+.tab-pane:not(#pane-overview) .subnav button:hover{background:var(--hover-bg);color:var(--text)}
+.tab-pane:not(#pane-overview) .subnav button.active{background:var(--card);color:var(--green);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.form-row{gap:12px 14px;margin-bottom:12px}
+.form-item label{font-size:12px;font-weight:500;margin-bottom:5px;color:var(--muted)}
+input,select{height:33px;padding:4px 10px;font-size:12.5px;border-radius:7px}
+input[type="checkbox"],input[type="radio"]{width:15px;height:15px;padding:0;border-radius:3px;vertical-align:middle}
+.switch-line{gap:7px;font-size:12.5px;font-weight:500;min-height:33px;padding-top:0}
+.switch-line input[type="checkbox"]{width:15px;height:15px;margin:0}
+textarea{font-size:12.5px;padding:7px 10px}
+.btn{height:32px;padding:4px 12px;font-size:12.5px;border-radius:7px}
+.btn-sm{height:28px;padding:3px 9px;font-size:12px;border-radius:6px}
+.actions{gap:7px}
+.tab-pane:not(#pane-overview) .form-row{gap:12px 14px;margin-bottom:12px}
+.tab-pane:not(#pane-overview) .form-item label{font-size:12px;margin-bottom:5px}
+.tab-pane:not(#pane-overview) .switch-line{font-size:12.5px;min-height:33px}
+.table-wrap{border-radius:8px}
+.card .table-wrap{border:1px solid var(--line)}
+.tab-pane:not(#pane-overview) .scroll-table{border:1px solid var(--line);border-radius:8px}
+table{font-size:12.5px}
+th{font-size:12px;padding:9px 10px}
+td{padding:9px 10px}
+.compact-table th,.compact-table td{padding:8px 7px}
+.badge{font-size:11.5px;padding:1px 7px;line-height:18px}
+.alert{border-radius:8px;padding:9px 12px;font-size:12px;line-height:1.6;margin-bottom:12px}
+.modal{border-radius:12px;padding:20px 22px}
+details.help-details{margin:0 0 12px;padding:8px 12px;background:var(--th-bg);border:1px solid var(--line);border-radius:8px;font-size:12px;color:var(--muted)}
+details.help-details summary{cursor:pointer;font-weight:500;color:var(--text);outline:none;user-select:none}
+details.help-details[open] summary{margin-bottom:6px;color:var(--green)}
+details.help-details .form-help{margin-top:4px;font-size:12px;line-height:1.6}
+@media(max-width:760px){.sidenav{position:static;flex-wrap:nowrap;overflow-x:auto}.topbar{padding:12px}.brand p{display:none}}
+
+
+/* ===== 7 个核心页面整体布局重写：摘要小卡片 + 弹窗设置 ===== */
+.switch-line input[type="checkbox"]{margin-right:6px}
+.pane-lead{margin:0 0 12px;padding:0 2px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.pane-lead-l{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.pane-lead h2{font-size:17px;margin:0;font-weight:600}
+.pane-lead p{margin:0;font-size:12px;color:var(--muted)}
+.pane-lead .page-actions{margin-left:auto}
+.tile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:12px}
+.tile-grid.cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.set-tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:15px 17px;display:flex;flex-direction:column;gap:8px;box-shadow:none;min-height:132px;margin-bottom:0}
+.set-tile.danger{border-color:var(--err-border)}
+.set-tile-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.set-tile-title{font-size:14px;font-weight:600;color:var(--text)}
+.set-tile-desc{font-size:12px;color:var(--muted);line-height:1.55;margin:0}
+.set-tile-meta{display:flex;flex-wrap:wrap;gap:5px 8px;align-items:center;font-size:12px;color:var(--muted);line-height:1.5}
+.set-tile-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:auto;padding-top:9px;border-top:1px dashed var(--line);font-size:11.5px;color:var(--muted)}
+.set-tile-foot .btn{flex-shrink:0}
+.mgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;margin-bottom:12px}
+.mgrid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 14px;margin-bottom:12px}
+.mgrid .full,.mgrid-3 .full{grid-column:1 / -1}
+.mgrid .form-item,.mgrid-3 .form-item{margin-bottom:0}
+.mgrid .form-help,.mgrid-3 .form-help{font-size:11.5px;line-height:1.45}
+.modal{padding:18px 20px}
+.modal-h{padding-bottom:11px;margin-bottom:13px;border-bottom:1px solid var(--line);min-height:0}
+.modal-h h3{font-size:16px}
+.modal-body-scroll{max-height:64vh;overflow-y:auto;padding-right:3px}
+.modal-f{margin-top:14px;padding-top:12px}
+.status-strip{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px 15px;background:var(--card);border:1px solid var(--line);border-radius:10px;margin-bottom:12px;font-size:12.5px;color:var(--muted)}
+.status-strip #crsInfoLine{margin:0;padding:0;border:none;background:none;font-size:12.5px}
+.mini-stat-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:12px}
+.mini-stat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:11px 15px;display:flex;align-items:center;justify-content:space-between;font-size:12.5px;color:var(--muted)}
+.mini-stat b{font-size:20px;font-weight:700;color:var(--text)}
+.sample-chip-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:2px}
+.sample-chip-grid .btn{width:100%;justify-content:center}
+.export-btn-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.export-btn-grid .btn{width:100%;justify-content:center}
+#aclGeoModal .acl-chips{max-height:240px}
+#aclGeoModal #aclBlockedTags{max-height:96px;overflow-y:auto}
+#toolSimModal #simResult{max-height:220px;overflow-y:auto}
+#conflictScanResult{max-height:260px;overflow-y:auto}
+@media(max-width:1100px){.tile-grid.cols-3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.tile-grid,.tile-grid.cols-3,.mgrid,.mgrid-3,.mini-stat-row{grid-template-columns:1fr}.sample-chip-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+.brand{gap:14px}
+.brand-logo-box{display:flex;align-items:center;flex-shrink:0}
+.brand-logo{height:50px;width:auto;display:block}
+.brand-logo-dark{display:none}
+html.dark .brand-logo-light,html[data-theme="dark"] .brand-logo-light{display:none}
+html.dark .brand-logo-dark,html[data-theme="dark"] .brand-logo-dark{display:block}
+.brand-side{display:flex;align-items:center;gap:8px}
+@media(max-width:980px){.brand-logo{height:42px}}
+@media(max-width:760px){.brand-logo{height:36px}.brand-side{display:none}}
 </style>
 <link rel="stylesheet" href="/kwaf/static/screen.css?v=__KWAF_VERSION__">
 </head>
 <body>
 <div class="toast-box" id="toastBox"></div>
+
+<div class="topbar">
+  <div class="brand">
+    <div class="brand-logo-box">
+      <img class="brand-logo brand-logo-light" src="/kwaf/static/brand_logo_light.png" alt="KWAF 网站防火墙 · 出品 酷码工作室 cocode">
+      <img class="brand-logo brand-logo-dark" src="/kwaf/static/brand_logo_dark.png" alt="KWAF 网站防火墙 · 出品 酷码工作室 cocode">
+    </div>
+    <div class="brand-side"><span class="ver-pill">v__KWAF_VERSION__</span></div>
+  </div>
+  <div class="top-status">
+    <span class="pill pill-on-dark" id="pillEngine">引擎检测中...</span>
+    <span class="pill pill-on-dark" id="pillProxy">代理未接管</span>
+    <button class="btn btn-primary" onclick="openBigScreen()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>防护大屏</button>
+    <button class="btn" onclick="refreshAll()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>刷新数据</button>
+  </div>
+</div>
 
 <div class="layout">
   <div class="sidenav" id="sideNav">
@@ -348,8 +492,6 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
     <button data-tab="tools" onclick="switchTab('tools')"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4.5 4.5 0 0 0-6 5.7L3 17.7 6.3 21l5.7-5.7a4.5 4.5 0 0 0 5.7-6L14.5 12l-2.5-2.5 2.7-3.2Z"/></svg></span>安全工具箱</button>
     <button data-tab="advanced" onclick="switchTab('advanced')"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.6 4.2 5.6v5.9c0 4.9 3.3 9 7.8 10.6 4.5-1.6 7.8-5.7 7.8-10.6V5.6L12 2.6Z"/><path d="M12 8v4"/><path d="M12 15.5h.01"/></svg></span>高级防护</button>
     <button data-tab="settings" onclick="switchTab('settings')"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></span>全局设置</button>
-    <span class="nav-sep"></span>
-    <button type="button" class="nav-screen" onclick="openBigScreen()"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><ellipse cx="12" cy="12" rx="4" ry="9"/></svg></span>防护大屏</button>
   </div>
 
   <div class="main">
@@ -435,18 +577,23 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
 
     <div class="tab-pane" id="pane-sites">
       <div class="page-head">
-        <div><h2>站点防护</h2><p>管理宝塔站点的 KWAF 接入与防护模式，开启防护自动备份原配置并接管 80/443</p></div>
+        <div><h2>站点防护</h2><p>一键接入或切换站点防护模式；配置写入自动备份，Nginx 校验失败自动回滚</p></div>
         <div class="page-actions">
           <button class="btn btn-primary" onclick="openSitePromptModal()">一键开启全部站点</button>
           <button class="btn" onclick="reconcilePorts()">同步新站点端口</button>
-          <button class="btn" onclick="loadSites()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>刷新列表</button>
+          <button class="btn" onclick="loadSites()">刷新列表</button>
         </div>
       </div>
+      <div class="mini-stat-row" id="sitesModeStats">
+        <div class="mini-stat"><span>拦截模式站点</span><b id="siteStatBlock">-</b></div>
+        <div class="mini-stat"><span>观察模式站点</span><b id="siteStatObs">-</b></div>
+        <div class="mini-stat"><span>未接入 / 已关闭</span><b id="siteStatOff">-</b></div>
+      </div>
       <div id="sitesWarnings"></div>
-      <div class="alert alert-info" style="margin-bottom:14px;line-height:1.6">新站点默认以<strong>拦截模式</strong>接入，命中攻击返回 403 并支持自动封禁；接入后可在列表中随时一键切换「观察」或「关闭防护」。配置写入前自动备份，<code>nginx -t</code> 校验失败会自动回滚。</div>
       <div class="card">
         <div class="card-h">
-          <div><h3>宝塔站点防护列表</h3><div class="sub" id="sitesSummary">正在读取...</div></div>
+          <div><h3>宝塔站点列表</h3><div class="sub" id="sitesSummary">正在读取...</div></div>
+          <button class="btn btn-sm" onclick="loadSites()">刷新</button>
         </div>
         <div class="table-wrap scroll-table" style="max-height:600px">
           <table>
@@ -459,40 +606,28 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
 
     <div class="tab-pane" id="pane-rules">
       <div class="page-head">
-        <div><h2>规则与补丁</h2><p>Coraza + OWASP CRS 规则引擎状态，以及针对特定漏洞的自定义虚拟补丁</p></div>
+        <div><h2>规则与补丁</h2><p>管理自定义虚拟补丁与 CRS 规则库更新</p></div>
         <div class="page-actions">
-          <button class="btn btn-primary" onclick="openPatchModal()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>新增虚拟补丁</button>
+          <button class="btn" onclick="openModal('crsCenterModal');pollCrsUpdateStatus(false)">规则库更新与预检</button>
+          <button class="btn btn-primary" onclick="openPatchModal()">+ 新增虚拟补丁</button>
         </div>
       </div>
-      <div class="card">
-        <div class="card-h"><h3>规则引擎运行状态</h3><span class="small">支持 SQLi / XSS / RCE / LFI / 文件上传 / 反序列化 / CMS 漏洞规则族</span></div>
-        <div id="crsInfoLine" class="alert alert-ok small">加载中...</div>
-        <div class="actions mt12" style="margin-top:10px">
-          <button class="btn btn-sm" onclick="runRulesPrecheckUI()">测试当前规则库正常流量回放预检</button>
-          <button class="btn btn-sm" onclick="switchTab('advanced')">配置回放预检阈值</button>
-        </div>
-        <div id="rulesPrecheckLine" class="small" style="margin-top:8px"></div>
-        <div style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)">
-          <div class="form-row" style="grid-template-columns:1fr auto auto;align-items:end;margin-bottom:0">
-            <div class="form-item" style="margin-bottom:0"><label>OWASP CRS 在线更新</label><input type="text" id="crsTargetVer" placeholder="留空自动获取最新正式版，或输入指定版本如 4.19.0" class="mono"></div>
-            <button class="btn btn-primary" id="btnCrsUpdate" onclick="startCrsUpdateUI()">在线更新并热加载</button>
-            <button class="btn" onclick="pollCrsUpdateStatus(true)">刷新状态</button>
-          </div>
-          <div id="crsUpdateStatusLine" class="small" style="margin-top:8px;color:var(--muted)">更新前自动执行正常业务流量回放预检，误报超标或编译失败将自动回滚原 CRS 规则文件。</div>
-        </div>
+      <div class="status-strip">
+        <span class="badge b-green">CRS 引擎</span>
+        <div id="crsInfoLine">加载中...</div>
       </div>
       <div class="card">
         <div class="card-h">
-          <div><h3>虚拟补丁规则列表</h3><div class="sub">用 SecLang 编写精准拦截规则，保存前自动全量试编译，语法错误不会生效</div></div>
+          <div><h3>虚拟补丁规则列表</h3><div class="sub">保存前自动全量试编译，语法错误不会生效</div></div>
         </div>
         <div class="tpl-bar">
-          <span class="lbl">快速创建模板：</span>
+          <span class="lbl">快速模板：</span>
           <div class="actions">
             <button class="btn btn-sm" onclick="fillExample('jndi')">Log4j JNDI 注入</button>
             <button class="btn btn-sm" onclick="fillExample('thinkphp')">ThinkPHP 路由 RCE</button>
             <button class="btn btn-sm" onclick="fillExample('backup')">敏感备份文件下载</button>
           </div>
-          <span class="small" style="margin-left:auto">点击模板自动打开编辑框，可直接保存</span>
+          <span class="small" style="margin-left:auto">点击模板自动打开编辑框</span>
         </div>
         <div class="table-wrap scroll-table">
           <table>
@@ -505,89 +640,67 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
 
     <div class="tab-pane" id="pane-bans">
       <div class="page-head">
-        <div><h2>封禁与白名单</h2><p>查看和管理临时/永久封禁 IP，配置豁免检测的白名单与永久拦截的黑名单网段</p></div>
-      </div>
-      <div class="subnav">
-        <button class="active" onclick="switchSub(this,'banListPane')">IP 封禁名单</button>
-        <button onclick="switchSub(this,'banAclPane')">IP 黑白名单网段</button>
-      </div>
-
-      <div class="subpane active" id="banListPane">
-        <div class="card">
-          <div class="card-h">
-            <div><h3>封禁 IP 列表</h3><div class="sub">包含手动封禁与智能自动封禁；白名单 IP 优先豁免</div></div>
-            <button class="btn btn-sm" onclick="loadBans()">刷新</button>
-          </div>
-          <div class="add-ban-bar">
-            <span class="small" style="font-weight:600;color:var(--text)">手动封禁</span>
-            <input type="text" id="banIpInput" placeholder="输入 IP，如 1.2.3.4" style="width:210px" onkeydown="if(event.key==='Enter')addBan()">
-            <select id="banSecSelect">
-              <option value="600">封禁 10 分钟</option>
-              <option value="1800" selected>封禁 30 分钟</option>
-              <option value="3600">封禁 1 小时</option>
-              <option value="86400">封禁 24 小时</option>
-              <option value="-1">永久封禁</option>
-            </select>
-            <button class="btn btn-danger" onclick="addBan()">添加封禁</button>
-          </div>
-          <div class="toolbar clean">
-            <input type="text" id="banFilterKw" class="filter-input" placeholder="搜索 IP / 归属地 / 原因" oninput="renderBansTable()" style="width:230px">
-            <select id="banFilterType" onchange="renderBansTable()">
-              <option value="">全部封禁类型</option><option value="manual">仅手动封禁</option><option value="autoban">智能自动封禁</option><option value="cc">CC 自动封禁</option><option value="brute">爆破自动封禁</option>
-            </select>
-            <span class="small" id="bansSummaryLine" style="margin-left:auto"></span>
-            <button class="btn btn-sm" onclick="clearBansByMode('auto')">清理自动临时封禁</button>
-            <button class="btn btn-sm" onclick="exportBansTxt()">导出 TXT</button>
-          </div>
-          <div class="table-wrap scroll-table">
-            <table>
-              <thead><tr><th>IP 地址</th><th>归属地</th><th>类型</th><th>原因</th><th>剩余时间</th><th>拦截次数</th><th>操作</th></tr></thead>
-              <tbody id="bansBody"><tr><td colspan="7" class="empty">加载中...</td></tr></tbody>
-            </table>
-          </div>
+        <div><h2>封禁与白名单</h2><p>管理当前封禁 IP，维护全局豁免白名单与拦截网段</p></div>
+        <div class="page-actions">
+          <button class="btn" onclick="exportBansTxt()">导出封禁 TXT</button>
+          <button class="btn" onclick="loadBans()">刷新</button>
         </div>
       </div>
-
-      <div class="subpane" id="banAclPane">
-        <div class="grid-2 flush">
-          <div class="card">
-            <div class="card-h"><h3>IP / CIDR 白名单</h3><span class="badge b-green">豁免一切检测</span></div>
-            <p class="small" style="margin-top:0">白名单内的 IP 将<strong>跳过</strong> WAF 规则检测、CC 限流和封禁拦截，适合放行办公出口 IP 或监控探针。</p>
-            <textarea id="whitelistInput" rows="8" class="mono" style="width:100%" placeholder="每行一个 IP 或网段，例如：&#10;127.0.0.1/32&#10;1.2.3.4"></textarea>
-            <div class="small mt8">建议保留 <code>127.0.0.1/32</code> 与 <code>::1/128</code> 以保证本机健康检查。</div>
-            <button class="btn btn-primary mt12" onclick="saveWhitelist()">保存白名单并热生效</button>
+      <div class="tile-grid">
+        <div class="set-tile">
+          <div class="set-tile-top"><span class="set-tile-title">IP / CIDR 白名单</span><span class="badge b-green">豁免一切检测</span></div>
+          <div class="set-tile-meta" id="whiteListTileMeta">正在读取...</div>
+          <div class="set-tile-foot"><span>适合办公出口 IP、监控探针</span><button class="btn btn-sm btn-primary" onclick="openBanWhiteModal()">设置白名单</button></div>
+        </div>
+        <div class="set-tile">
+          <div class="set-tile-top"><span class="set-tile-title">IP / CIDR 黑名单网段</span><span class="badge b-red">按站点模式拦截</span></div>
+          <div class="set-tile-meta" id="cidrTileMeta">正在读取...</div>
+          <div class="set-tile-foot"><span>支持整段恶意机房网段封禁</span><button class="btn btn-sm" onclick="openBanCidrModal()">设置黑名单网段</button></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-h">
+          <div><h3>当前封禁 IP 列表</h3><div class="sub" id="bansSummaryLine">加载中...</div></div>
+          <div class="actions">
+            <button class="btn btn-sm btn-primary" onclick="openModal('banAddModal')">+ 手动封禁 IP</button>
+            <button class="btn btn-sm" onclick="clearBansByMode('auto')">清理自动临时封禁</button>
           </div>
-          <div class="card">
-            <div class="card-h"><h3>IP / CIDR 黑名单网段</h3><span class="badge b-red">按站点模式拦截</span></div>
-            <p class="small" style="margin-top:0">支持单个 IP 或 CIDR 网段（如 <code>45.137.0.0/24</code>），命中后按站点模式拦截或记录，<strong>白名单优先豁免</strong>。</p>
-            <textarea id="blockCidrsInput" rows="8" class="mono" style="width:100%" placeholder="每行一个 IP 或网段，例如：&#10;45.137.0.0/24&#10;203.0.113.66"></textarea>
-            <div class="small mt8">支持网段批量封禁，适合封禁整段恶意机房来源。</div>
-            <button class="btn btn-danger-o mt12" onclick="saveBlockCidrs()">保存黑名单网段</button>
-          </div>
+        </div>
+        <div class="toolbar clean">
+          <input type="text" id="banFilterKw" class="filter-input" placeholder="搜索 IP / 归属地 / 原因" oninput="renderBansTable()" style="width:240px">
+          <select id="banFilterType" onchange="renderBansTable()">
+              <option value="">全部封禁类型</option><option value="manual">仅手动封禁</option><option value="autoban">智能自动封禁</option><option value="cc">CC 自动封禁</option><option value="brute">爆破自动封禁</option>
+            </select>
+          <button class="btn btn-sm" onclick="renderBansTable()">筛选</button>
+        </div>
+        <div class="table-wrap scroll-table">
+          <table>
+            <thead><tr><th>IP 地址</th><th>归属地</th><th>类型</th><th>原因</th><th>剩余时间</th><th>拦截次数</th><th>操作</th></tr></thead>
+            <tbody id="bansBody"><tr><td colspan="7" class="empty">加载中...</td></tr></tbody>
+          </table>
         </div>
       </div>
     </div>
 
     <div class="tab-pane" id="pane-logs">
       <div class="page-head">
-        <div><h2>攻击日志</h2><p>仅记录拦截、限流、封禁与观察命中事件，敏感参数自动打码，不记录明文密码</p></div>
+        <div><h2>攻击日志</h2><p>拦截、限流、封禁与观察事件明细（敏感参数已自动打码）</p></div>
         <div class="page-actions">
-          <label class="ck-inline"><input type="checkbox" id="autoRefreshLogs" onchange="toggleLogTimer()" style="width:auto;margin:0"> 5 秒自动刷新</label>
+          <label class="ck-inline"><input type="checkbox" id="autoRefreshLogs" onchange="toggleLogTimer()" style="width:15px;height:15px;margin:0"> 5 秒自动刷新</label>
           <button class="btn" onclick="loadEvents()">刷新</button>
           <button class="btn" onclick="exportLogsCsv()">导出 CSV</button>
         </div>
       </div>
       <div class="card">
-        <div class="card-h"><h3>日志查询</h3><span class="small">支持多条件组合筛选，导出 CSV 时沿用当前筛选条件</span></div>
-        <div class="filter-bar">
+        <div class="filter-bar" style="margin-bottom:12px">
           <div class="f-item"><label>处置动作</label><select id="logAction"><option value="">全部动作</option><option value="403">拦截 (403)</option><option value="429">限流 (429)</option><option value="ban">封禁 (ban)</option><option value="observe">观察命中</option><option value="log">仅记录</option></select></div>
           <div class="f-item"><label>攻击分类</label><select id="logCat"><option value="">全部类型</option><option value="web">Web 攻击</option><option value="acl">访问控制 ACL</option><option value="cc">CC 限流</option><option value="brute">登录爆破</option><option value="scanner">恶意扫描</option><option value="geo">地域拦截</option><option value="autoban">自动封禁</option><option value="ban">封禁拦截</option></select></div>
           <div class="f-item"><label>来源 IP</label><input type="text" id="logIp" placeholder="如 1.2.3.4" onkeydown="if(event.key==='Enter')loadEvents()"></div>
-          <div class="f-item"><label>关键词（URI / 域名 / 说明 / UA）</label><input type="text" id="logKw" placeholder="输入关键字回车或点击查询" onkeydown="if(event.key==='Enter')loadEvents()"></div>
+          <div class="f-item"><label>关键词</label><input type="text" id="logKw" placeholder="输入关键字回车或点击查询" onkeydown="if(event.key==='Enter')loadEvents()"></div>
           <div class="f-item"><label>显示条数</label><select id="logLimit"><option value="100">100 条</option><option value="300" selected>300 条</option><option value="1000">1000 条</option></select></div>
-          <button class="btn btn-primary" style="height:34px" onclick="loadEvents()">查询</button>
+          <button class="btn btn-primary" style="height:32px" onclick="loadEvents()">查询</button>
         </div>
-        <div class="table-wrap scroll-table" style="max-height:560px">
+        <div class="table-wrap scroll-table" style="max-height:600px">
           <table>
             <thead><tr><th>时间</th><th>来源 IP</th><th>归属地</th><th>域名</th><th>URI</th><th>分类</th><th>动作</th><th>规则 ID</th><th>命中说明</th><th>操作</th></tr></thead>
             <tbody id="logsBody"><tr><td colspan="10" class="empty">加载中...</td></tr></tbody>
@@ -599,19 +712,19 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
 
     <div class="tab-pane" id="pane-fp">
       <div class="page-head">
-        <div><h2>误报治理与性能优化</h2><p>精准加白（不误伤全站）· 历史误报回归门禁 · 新规则影子观察 · 自检延迟曲线 · Mirror 零风险接入评估 · 多机主控下发</p></div>
+        <div><h2>误报治理与性能优化</h2><p>最小范围误报豁免与自动回归样本回放，配合新规则影子观察、性能指标与接入评估降低误报风险</p></div>
         <div class="page-actions"><button class="btn" onclick="loadFpTab(currentFpSub)">刷新当前面板</button></div>
       </div>
       <div class="subnav">
-        <button class="active" data-fp-sub="fpExcPane" onclick="switchFpSub('fpExcPane')">精准加白与样本库</button>
-        <button data-fp-sub="fpShadowPane" onclick="switchFpSub('fpShadowPane')">影子模式管理</button>
-        <button data-fp-sub="fpPerfPane" onclick="switchFpSub('fpPerfPane')">性能与延迟指标</button>
-        <button data-fp-sub="fpMirrorPane" onclick="switchFpSub('fpMirrorPane')">Mirror 旁路评估</button>
+        <button class="active" data-fp-sub="fpExcPane" onclick="switchFpSub('fpExcPane')">精准加白</button>
+        <button data-fp-sub="fpShadowPane" onclick="switchFpSub('fpShadowPane')">影子模式</button>
+        <button data-fp-sub="fpPerfPane" onclick="switchFpSub('fpPerfPane')">性能指标</button>
+        <button data-fp-sub="fpMirrorPane" onclick="switchFpSub('fpMirrorPane')">Mirror 旁路</button>
         <button data-fp-sub="fpMasterPane" onclick="switchFpSub('fpMasterPane')">多机主控</button>
       </div>
 
       <div class="subpane active" id="fpExcPane">
-        <div class="alert alert-info" style="margin-bottom:14px">精准加白只在「指定域名 / 路径前缀 / 单个参数」内豁免特定规则 ID，其余站点、路径和参数仍受完整保护。每次加白自动留存脱敏样本到误报样本库，后续 <strong>CRS 在线更新、虚拟补丁保存都会自动回放这些样本</strong>，一旦发现会再次误拦即自动阻止上线。</div>
+        <div class="alert alert-info">精准加白仅在指定「域名 / 路径前缀 / 参数」内豁免目标规则，不影响其余业务；每次加白自动留存脱敏样本，后续 CRS 更新与虚拟补丁保存会强制回放校验。</div>
         <div class="card">
           <div class="card-h"><h3>精准加白规则列表</h3><span class="small" id="excFpCount">历史误报样本：-</span></div>
           <div class="actions" style="margin-bottom:12px">
@@ -665,7 +778,7 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
       <div class="subpane" id="fpMirrorPane">
         <div class="card">
           <div class="card-h"><h3>Nginx Mirror 旁路观察（零风险试跑）</h3><span class="small">不接管 80/443、不改动回源链路，把真实流量镜像副本交给 KWAF 评估「若开启拦截会怎样」</span></div>
-          <div class="form-help" style="margin-top:0">工作原理：在站点 Nginx server 块中插入带标记的 mirror 配置，Nginx 异步发送子请求到 KWAF 回环监听口（默认 127.0.0.1:18081）后立即返回 204，<strong>完全不占用用户请求耗时</strong>。操作前自动备份 vhost 并执行 nginx -t，失败自动回滚。适合在正式接管某站点前评估拦截率与误报规则。</div>
+          <details class="help-details" style="margin-top:0"><summary>查看工作原理与自动回滚保障说明</summary><div class="form-help">在站点 Nginx server 块中插入带标记的 mirror 配置，Nginx 异步发送子请求到 KWAF 回环监听口（默认 127.0.0.1:18081）后立即返回 204，<strong>完全不占用用户请求耗时</strong>。操作前自动备份 vhost 并执行 nginx -t，失败自动回滚。适合在正式接管某站点前评估拦截率与误报规则。</div></details>
           <div class="form-row" style="align-items:flex-end;margin-top:12px">
             <div class="form-item" style="flex:2;margin-bottom:0"><label>选择要配置 Mirror 的宝塔站点（vhost）</label><select id="mirrorSiteSelect"><option value="">加载站点列表中...</option></select></div>
             <div class="form-item" style="margin-bottom:0"><label>Mirror 回环监听</label><input type="text" id="mirrorListenInput" class="mono" value="127.0.0.1:18081" placeholder="127.0.0.1:18081"></div>
@@ -714,127 +827,61 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
 
     <div class="tab-pane" id="pane-acl">
       <div class="page-head">
-        <div><h2>访问控制</h2><p>基于来源国家/地区、URL 路径、User-Agent 与 HTTP 方法的精细化准入控制</p></div>
+        <div><h2>访问控制</h2><p>按地域、URL、User-Agent 与请求方法精细准入；点击卡片在弹窗中设置</p></div>
+        <div class="page-actions"><button class="btn" onclick="loadAclTab()">刷新配置</button></div>
       </div>
-      <div class="subnav">
-        <button class="active" onclick="switchSub(this,'aclGeoPane')">地域访问控制</button>
-        <button onclick="switchSub(this,'aclRulesPane')">URL / UA / 方法规则</button>
-      </div>
-
-      <div class="subpane active" id="aclGeoPane">
-        <div class="card">
-          <div class="card-h">
-            <div><h3>国家 / 地区拦截名单</h3><div class="sub">点击国家标签勾选或取消，保存后热生效；也可在大屏悬停国家后直接发起地域拦截</div></div>
-            <button class="btn btn-primary" onclick="saveAclGeo()">保存地域拦截策略</button>
-          </div>
-          <div class="toolbar clean" style="gap:22px">
-            <label class="switch-line"><input type="checkbox" id="aclChinaOnly"> 仅放行中国大陆 IP（其他国家来源按站点模式处理）</label>
-            <label class="switch-line"><input type="checkbox" id="aclBlockEmptyUA"> 拦截空 User-Agent 请求</label>
-          </div>
-          <div class="sub-title">当前已拦截国家 / 地区（点击 × 移除）</div>
-          <div id="aclBlockedTags" style="min-height:34px;padding:2px 0"><span class="small">未指定单独拦截国家</span></div>
-          <div class="toolbar clean mt8">
-            <input type="text" id="aclCountryKw" class="filter-input" placeholder="搜索国家中文名或两位代码（如 美国 / US）" oninput="renderAclCountryGrid()" style="width:300px">
-            <button class="btn btn-sm" onclick="addCommonRiskCountries()">勾选常见高风险国家</button>
-            <button class="btn btn-sm" onclick="aclSelectedCC.clear();renderAclSelectedTags();renderAclCountryGrid();">清空勾选</button>
-            <span class="small" id="aclCountryCountHint" style="margin-left:auto"></span>
-          </div>
-          <div class="acl-chips" id="aclCountryGrid"><div class="small" style="padding:10px">正在加载全球国家列表...</div></div>
-          <div class="small mt12">规则遵循站点模式：拦截模式返回阻断页，观察模式仅记录日志；白名单 IP 始终豁免。修改后需点击右上角「保存地域策略」。</div>
+      <div class="tile-grid">
+        <div class="set-tile">
+          <div class="set-tile-top"><span class="set-tile-title">国家 / 地区拦截名单</span><span class="badge b-blue">地域准入</span></div>
+          <div class="set-tile-meta" id="aclGeoTileMeta">正在读取地域策略...</div>
+          <div class="set-tile-foot"><span>支持仅放行中国大陆、高风险国家勾选</span><button class="btn btn-sm btn-primary" onclick="openAclGeoModal()">设置地域拦截</button></div>
         </div>
-      </div>
-
-      <div class="subpane" id="aclRulesPane">
-        <div class="card">
-          <div class="card-h">
-            <div><h3>URL 黑白名单与自定义 UA 拦截</h3><div class="sub">大小写不敏感匹配；URL 黑名单匹配完整 RequestURI，URL 白名单按路径前缀安全匹配</div></div>
-          </div>
-          <div class="form-row" style="grid-template-columns:repeat(3,minmax(0,1fr))">
-            <div class="form-item">
-              <label>URL 黑名单（每行一个关键字）</label>
-              <textarea id="aclBlockURIs" rows="8" class="mono" placeholder="例如：&#10;/.env&#10;/.git/&#10;wp-config.php.bak"></textarea>
-              <div class="form-help">适合封禁敏感备份文件、特定漏洞路径</div>
-            </div>
-            <div class="form-item">
-              <label>URL 白名单（每行一个路径前缀）</label>
-              <textarea id="aclAllowURIs" rows="8" class="mono" placeholder="例如：&#10;/api/pay/callback&#10;/webhook/github"></textarea>
-              <div class="form-help">解决支付/第三方回调误拦；支持末尾 * 通配，仍受 CC 与封禁约束</div>
-            </div>
-            <div class="form-item">
-              <label>自定义 UA 黑名单（每行一个子串）</label>
-              <textarea id="aclBlockUAs" rows="8" class="mono" placeholder="例如：&#10;python-requests&#10;curl/&#10;Go-http-client"></textarea>
-              <div class="form-help">叠加在内置扫描器指纹库（sqlmap/nuclei 等）之上</div>
-            </div>
-          </div>
+        <div class="set-tile">
+          <div class="set-tile-top"><span class="set-tile-title">URL 黑白名单</span><span class="badge b-blue">路径准入</span></div>
+          <div class="set-tile-meta" id="aclUrlTileMeta">正在读取...</div>
+          <div class="set-tile-foot"><span>放行支付回调 / 封禁敏感路径</span><button class="btn btn-sm btn-primary" onclick="openModal('aclUrlModal')">设置 URL 名单</button></div>
         </div>
-        <div class="card">
-          <div class="card-h"><h3>HTTP 请求方法管控</h3><span class="small">勾选需要禁用的高风险方法，常规网站一般只需 GET / POST / HEAD</span></div>
-          <div id="aclMethodsBox" class="actions" style="gap:10px"></div>
-          <div class="alert alert-warn small mt12" style="margin-bottom:0">RESTful API、WebDAV 或跨域前端（CORS 预检 OPTIONS）若使用 PUT / DELETE / PATCH / OPTIONS，请勿勾选对应方法。</div>
+        <div class="set-tile">
+          <div class="set-tile-top"><span class="set-tile-title">User-Agent 黑名单</span><span class="badge b-blue">客户端识别</span></div>
+          <div class="set-tile-meta" id="aclUaTileMeta">正在读取...</div>
+          <div class="set-tile-foot"><span>叠加内置扫描器指纹库之上</span><button class="btn btn-sm btn-primary" onclick="openModal('aclUaModal')">设置 UA 拦截</button></div>
         </div>
-        <div class="save-bar">
-          <span class="small">以上 URL / UA 与 HTTP 方法策略统一保存后立即生效</span>
-          <button class="btn btn-primary" onclick="saveAclAll()">保存 URL / UA / 方法策略</button>
+        <div class="set-tile">
+          <div class="set-tile-top"><span class="set-tile-title">HTTP 请求方法管控</span><span class="badge b-blue">方法过滤</span></div>
+          <div class="set-tile-meta" id="aclMethodTileMeta">正在读取...</div>
+          <div class="set-tile-foot"><span>常规网站一般只需 GET / POST / HEAD</span><button class="btn btn-sm btn-primary" onclick="openModal('aclMethodModal')">设置请求方法</button></div>
         </div>
       </div>
     </div>
 
     <div class="tab-pane" id="pane-tools">
       <div class="page-head">
-        <div><h2>安全工具箱</h2><p>使用真实规则引擎进行攻击样本沙盒演练，或导出安全运营报告</p></div>
+        <div><h2>安全工具箱</h2><p>使用真实规则引擎验证拦截效果，或导出安全运营报告与数据</p></div>
       </div>
-      <div class="subnav">
-        <button class="active" onclick="switchSub(this,'toolSimPane')">攻击样本演练</button>
-        <button onclick="switchSub(this,'toolReportPane')">运营报告与导出</button>
-      </div>
-
-      <div class="subpane active" id="toolSimPane">
-        <div class="card">
-          <div class="card-h">
-            <div><h3>规则沙盒演练</h3><div class="sub">使用真实 CRS + 虚拟补丁 + ACL 配置评估结果，<strong>不写入攻击日志、不触发封禁</strong></div></div>
-            <button class="btn btn-primary" onclick="runSimulation()">开始演练</button>
-          </div>
-          <div class="tpl-bar" style="flex-wrap:wrap">
-            <span class="lbl">快速填入样本：</span>
-            <div class="actions">
-              <button class="btn btn-sm" onclick="fillSimSample('sqli')">SQL 注入</button>
-              <button class="btn btn-sm" onclick="fillSimSample('xss')">XSS 跨站</button>
-              <button class="btn btn-sm" onclick="fillSimSample('rce')">命令注入</button>
-              <button class="btn btn-sm" onclick="fillSimSample('lfi')">路径穿越</button>
-              <button class="btn btn-sm" onclick="fillSimSample('jndi')">Log4j JNDI</button>
-              <button class="btn btn-sm" onclick="fillSimSample('postbody')">POST 注入</button>
-              <button class="btn btn-sm" onclick="fillSimSample('scanner')">扫描器 UA</button>
-              <button class="btn btn-sm" onclick="fillSimSample('normal')">正常对照</button>
-            </div>
-          </div>
-          <div class="form-row" style="grid-template-columns:130px 1fr 1.2fr">
-            <div class="form-item"><label>请求方法</label><select id="simMethod"><option value="GET">GET</option><option value="POST">POST</option><option value="PUT">PUT</option><option value="DELETE">DELETE</option><option value="TRACE">TRACE</option></select></div>
-            <div class="form-item"><label>模拟来源 IP（测试黑白名单）</label><input id="simIP" class="mono" placeholder="默认 198.51.100.77"></div>
-            <div class="form-item"><label>请求 Host 域名</label><input id="simHost" class="mono" placeholder="example.com"></div>
-          </div>
-          <div class="form-row" style="grid-template-columns:1.3fr 1fr">
-            <div class="form-item"><label>请求 URI（含查询参数）</label><input id="simUri" class="mono" placeholder="/index.php?id=1%27%20OR%201=1"></div>
-            <div class="form-item"><label>User-Agent</label><input id="simUA" class="mono" value="Mozilla/5.0 (Windows NT 10.0; Win64; x64) KWAF-Test"></div>
-          </div>
-          <div class="form-item"><label>POST 请求体（可选）</label><textarea id="simBody" rows="3" class="mono" placeholder="username=admin&password=1' OR '1'='1"></textarea></div>
-          <div class="sub-title">演练结果</div>
-          <div id="simResult"><div class="small">尚未执行演练，可点击上方样本快速填入后点击「开始演练」。</div></div>
+      <div class="tile-grid">
+        <div class="set-tile">
+          <div class="set-tile-top"><span class="set-tile-title">规则沙盒演练</span><span class="badge b-green">零副作用</span></div>
+          <p class="set-tile-desc">自定义请求方法、URI、IP、UA 与 POST 请求体，评估真实 CRS 与虚拟补丁判定；不写入攻击日志、不触发封禁。</p>
+          <div class="set-tile-foot"><span>支持完整请求参数自定义</span><button class="btn btn-sm btn-primary" onclick="openModal('toolSimModal')">打开沙盒演练</button></div>
         </div>
-      </div>
-
-      <div class="subpane" id="toolReportPane">
-        <div class="card">
-          <div class="card-h">
-            <div><h3>安全运营报告与数据导出</h3><div class="sub">报表可用于运维日报、安全汇报或归档留证</div></div>
-            <button class="btn btn-sm" onclick="loadReportSummary()">刷新摘要</button>
+        <div class="set-tile">
+          <div class="set-tile-top"><span class="set-tile-title">一键攻击样本复测</span><span class="badge b-blue">快捷测试</span></div>
+          <div class="sample-chip-grid"><button class="btn btn-sm" onclick="quickSimSample('sqli')">SQL 注入</button><button class="btn btn-sm" onclick="quickSimSample('xss')">XSS 跨站</button><button class="btn btn-sm" onclick="quickSimSample('rce')">命令注入</button><button class="btn btn-sm" onclick="quickSimSample('lfi')">路径穿越</button><button class="btn btn-sm" onclick="quickSimSample('jndi')">Log4j JNDI</button><button class="btn btn-sm" onclick="quickSimSample('postbody')">POST 注入</button><button class="btn btn-sm" onclick="quickSimSample('scanner')">扫描器 UA</button><button class="btn btn-sm" onclick="quickSimSample('normal')">正常对照</button></div>
+          <div class="set-tile-foot"><span>点击样本自动打开沙盒并执行检测</span></div>
+        </div>
+        <div class="set-tile">
+          <div class="set-tile-top"><span class="set-tile-title">运营报告摘要</span><span class="badge b-blue">运维汇报</span></div>
+          <p class="set-tile-desc">汇总引擎状态、累计拦截量、当前封禁 IP、Top 攻击来源与 Top 攻击类型，可直接复制到运维日报。</p>
+          <div class="set-tile-foot"><span id="reportTileMeta">点击查看最新运行摘要</span><button class="btn btn-sm btn-primary" onclick="openReportModal()">查看报告摘要</button></div>
+        </div>
+        <div class="set-tile">
+          <div class="set-tile-top"><span class="set-tile-title">数据导出中心</span><span class="badge b-gray">本地归档</span></div>
+          <div class="export-btn-grid">
+            <button class="btn btn-sm" onclick="exportLogsCsv()">导出攻击日志 CSV</button>
+            <button class="btn btn-sm" onclick="exportSecurityReportHtml()">下载 HTML 安全报告</button>
+            <button class="btn btn-sm" onclick="copySecuritySummary()">复制文本摘要</button>
+            <button class="btn btn-sm" onclick="exportBansTxt()">导出封禁名单 TXT</button>
           </div>
-          <div class="actions" style="margin-bottom:14px">
-            <button class="btn btn-primary" onclick="exportLogsCsv()">导出攻击日志 CSV</button>
-            <button class="btn" onclick="exportSecurityReportHtml()">下载 HTML 安全报告</button>
-            <button class="btn" onclick="copySecuritySummary()">复制文本摘要</button>
-            <button class="btn" onclick="exportBansTxt()">导出封禁名单 TXT</button>
-          </div>
-          <pre id="reportPreview" class="mono" style="margin:0;padding:14px;background:var(--th-bg);border:1px solid var(--line);border-radius:8px;white-space:pre-wrap;font-size:12.5px;line-height:1.7;max-height:380px;overflow:auto">正在加载运行摘要...</pre>
         </div>
       </div>
     </div>
@@ -846,6 +893,7 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
       </div>
       <div class="subnav">
         <button class="active" onclick="advSwitchSub(this,'advRolloutPane')">灰度与熔断回滚</button>
+        <button onclick="advSwitchSub(this,'advOpsPane')">运行保障与预检</button>
         <button onclick="advSwitchSub(this,'advShieldPane')">独家主动防护</button>
         <button onclick="advSwitchSub(this,'advPatchPane')">虚拟补丁工厂</button>
         <button onclick="advSwitchSub(this,'advEdgePane')">源站防漏与证书</button>
@@ -884,6 +932,7 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
         </div>
       </div>
 
+      <div class="subpane" id="advOpsPane">
         <div class="card">
           <div class="card-h">
             <div><h3>网站连续运行保护（外部看门狗 + 一键直通 Nginx）</h3><div class="sub">看门狗每 5 秒巡检核心进程、健康接口与 80/443 端口：一旦核心崩溃、OOM 或卡死，自动交还 Nginx 直连，宁可临时无 WAF 也绝不让网站打不开</div></div>
@@ -911,6 +960,7 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
           </div>
           <div id="advPrecheckResult" class="small" style="margin-top:10px"></div>
         </div>
+      </div>
 
       <div class="subpane" id="advShieldPane">
         <div class="card">
@@ -1124,16 +1174,16 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
             <div><h3>开源签名规则包与公开 JSON 规则</h3><div class="sub">规则包只做 Ed25519 签名防篡改，不做内容加密、不绑定机器码、不设到期时间；所有规则明文完全公开可审计，永远免费</div></div>
             <button class="btn btn-sm" onclick="loadAdvLicenseStatus()">刷新规则包状态</button>
           </div>
-          <div class="form-item"><label>规则包验签公钥（pack_vendor_pubkey，base64 或 hex；导入 .kwafpack 签名包前填写）</label><input id="advPackPubkey" class="mono" placeholder="由 kwafd pack-keygen 生成的 vendor_public.key 内容；直接导入 .json 明文规则无需公钥"></div>
-          <div class="actions"><button class="btn btn-primary" onclick="saveAdvPackPubkey()">保存验签公钥</button></div>
-          <div style="margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)">
-            <div class="form-row" style="margin-bottom:6px">
+          <div class="form-row" style="grid-template-columns:minmax(0,1fr) auto;align-items:end;margin-bottom:12px">
+            <div class="form-item" style="margin-bottom:0"><label>规则包验签公钥（pack_vendor_pubkey，base64 或 hex；导入签名包前填写）</label><input id="advPackPubkey" class="mono" placeholder="由 kwafd pack-keygen 生成的 vendor_public.key 内容；直接导入 .json 明文规则无需公钥"></div>
+            <div style="padding-bottom:1px"><button class="btn btn-primary" onclick="saveAdvPackPubkey()">保存验签公钥</button></div>
+          </div>
+          <div style="margin-top:4px;padding-top:12px;border-top:1px dashed var(--line)">
+            <div class="form-row" style="grid-template-columns:minmax(0,1fr) auto;align-items:end;margin-bottom:8px">
               <div class="form-item" style="margin-bottom:0"><label>历史 KWPK1 加密包解密密钥 LicenseKey（用于解开旧版 0.6 系列加密包）</label><input type="password" id="advPackLicenseKey" class="mono" placeholder="至少 8 位；留空则使用已保存密钥，填写新值后导入/解密时自动生效"></div>
+              <div style="padding-bottom:1px"><button class="btn btn-primary" onclick="saveAdvPackLicenseKey()">保存解密密钥</button></div>
             </div>
-            <div class="actions">
-              <button class="btn btn-sm" onclick="saveAdvPackLicenseKey()">保存解密密钥</button>
-              <label class="small" style="display:flex;align-items:center;gap:6px;margin:0"><input type="checkbox" id="advPackRecoverPlain"> 导入 KWPK1 时直接恢复为明文补丁（写入规则与补丁列表并导出 .decrypted.json）</label>
-            </div>
+            <label class="switch-line" style="font-weight:400;font-size:12px"><input type="checkbox" id="advPackRecoverPlain"> 导入 KWPK1 时直接恢复为明文补丁（写入规则与补丁列表并导出 .decrypted.json）</label>
           </div>
           <div class="form-help" style="margin-top:8px">快捷方式：直接把规则整理为 JSON 文件（数组或含 patches 字段的对象）在下方选择导入，规则会进入「规则与补丁」列表，支持逐条查看、编辑、停用和删除，无需任何密钥。</div>
         </div>
@@ -1149,7 +1199,7 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
             <div class="form-item"><label>&nbsp;</label><button class="btn btn-primary" onclick="importAdvPack(false)">导入并激活规则</button></div>
             <div class="form-item"><label>&nbsp;</label><button class="btn" onclick="decryptLocalPackToJson()">解密恢复为明文 JSON（仅下载不入库）</button></div>
           </div>
-          <div id="advPackSummary" class="small" style="margin-bottom:8px">尚未读取状态</div>
+          <div id="advPackSummary" class="small" style="margin-bottom:10px;line-height:2.1">尚未读取状态</div>
           <div id="advPackErrors"></div>
           <div style="overflow-x:auto"><table>
             <thead><tr><th>文件名</th><th>规则包名称</th><th>规则数</th><th>格式与状态</th><th>操作</th></tr></thead>
@@ -1177,180 +1227,70 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
 
     <div class="tab-pane" id="pane-settings">
       <div class="page-head">
-        <div><h2>全局设置</h2><p>调整全局防护策略、自动封禁阈值与系统维护选项，修改后统一保存热生效</p></div>
+        <div><h2>全局设置</h2><p>按功能分类集中管理，点击卡片打开设置窗口；保存后热生效，不重启服务</p></div>
+        <div class="page-actions"><button class="btn" onclick="loadSettings()">重新读取配置</button></div>
       </div>
-      <div class="subnav">
-        <button class="active" onclick="switchSub(this,'setBasicPane')">防护与 CC 限速</button>
-        <button onclick="switchSub(this,'setAutoBanPane')">自动封禁与地域</button>
-        <button onclick="switchSub(this,'setBrutePane')">登录爆破防护</button>
-        <button onclick="switchSub(this,'setConflictPane')">冲突检测</button>
-        <button onclick="switchSub(this,'setSysPane')">大屏定位与系统维护</button>
-      </div>
-
-      <div class="subpane active" id="setBasicPane">
-        <div class="card">
-          <div class="card-h"><h3>Web 基础防护</h3><span class="small">对所有已接入站点生效</span></div>
-          <div class="grid-4" style="grid-template-columns:1fr 1fr 1.4fr;margin-bottom:0">
-            <div class="form-item"><label>Web 攻击拦截状态码</label><select id="cfgWebBlockStatus"><option value="403">403 Forbidden（推荐）</option><option value="429">429 Too Many Requests</option><option value="406">406 Not Acceptable</option></select></div>
-            <div class="form-item"><label>请求体检测上限（KB）</label><input type="number" id="cfgBodyLimitKB" min="64" max="65536" step="64"></div>
-            <div class="form-item"><label>扫描器防护</label><div class="switch-line"><input type="checkbox" id="cfgScannerBlock"> 拦截常见扫描器 UA（sqlmap/nuclei 等）</div></div>
-          </div>
-          <div class="form-help" style="margin-top:8px">请求体超出上限部分仍会完整转发给网站，仅检测前 N KB，保护大文件上传。</div>
+      <div class="tile-grid cols-3">
+        <div class="set-tile">
+          <div class="set-tile-top"><span class="set-tile-title">Web 基础与请求体策略</span><span class="badge b-blue">基础</span></div>
+          <div class="set-tile-meta" id="stSumWeb">加载中...</div>
+          <div class="set-tile-foot"><span>拦截码、Body 上限与超限处置</span><button class="btn btn-sm btn-primary" onclick="openSettingModal('setWebModal')">设置</button></div>
         </div>
-        <div class="card">
-          <div class="card-h"><h3>请求体超限策略、回源超时与规则影子</h3><span class="small">v26.4 新增 · 保存后热生效</span></div>
-          <div class="grid-4">
-            <div class="form-item"><label>请求体超出检测上限时</label><select id="cfgBodyLimitAction"><option value="process_partial">继续转发，仅检测前 N KB（默认）</option><option value="reject">拒绝上传，返回 HTTP 413</option><option value="pass_log">完整放行并记录 body 策略日志</option></select></div>
-            <div class="form-item"><label>全局回源首字节超时（秒）</label><input type="number" id="cfgUpstreamHeaderTimeoutSec" min="10" max="3600" placeholder="120"></div>
-            <div class="form-item"><label>启用规则影子模式</label><div class="switch-line"><input type="checkbox" id="cfgShadowEnabled"> 新规则先观察不拦截</div></div>
-            <div class="form-item"><label>影子自动转正窗口（小时）</label><input type="number" id="cfgShadowAutoPromoteHours" min="0" max="720" placeholder="24"><div class="form-help" style="margin-top:2px">满窗口且回放预检 0 误报才自动转正；填 0 表示仅手动转正。</div></div>
-          </div>
-          <div class="form-row" style="margin-bottom:0">
-            <div class="form-item" style="flex:2"><label>放入影子观察的 CRS 规则 ID（逗号分隔）</label><input type="text" id="cfgShadowRuleIDs" class="mono" placeholder="例如：941100, 920170 — 这些规则命中只记录到影子统计，不拦截线上请求"></div>
-            <div class="form-item"><label>Prometheus 指标监听地址（仅回环）</label><input type="text" id="cfgMetricsListen" class="mono" placeholder="127.0.0.1:19190"></div>
-          </div>
+        <div class="set-tile">
+          <div class="set-tile-top"><span class="set-tile-title">CC 频率限制（防刷）</span><span class="badge b-blue">防刷</span></div>
+          <div class="set-tile-meta" id="stSumCC">加载中...</div>
+          <div class="set-tile-foot"><span>按 IP + 域名令牌桶限速</span><button class="btn btn-sm btn-primary" onclick="openSettingModal('setCcModal')">设置</button></div>
         </div>
-        <div class="card">
-          <div class="card-h"><h3>CC 频率限制（防刷）</h3><span class="small">按「来源 IP + 站点域名」令牌桶限速</span></div>
-          <div class="grid-4">
-            <div class="form-item"><label>CC 防护开关</label><div class="switch-line"><input type="checkbox" id="cfgCCEnabled"> 启用 CC 频率限制</div></div>
-            <div class="form-item"><label>窗口内最大请求数</label><input type="number" id="cfgCCMax" min="1" max="100000"></div>
-            <div class="form-item"><label>CC 窗口时长（秒）</label><input type="number" id="cfgCCWindow" min="1" max="86400"></div>
-            <div class="form-item"><label>超限后的处置</label><select id="cfgCCAction" onchange="toggleCCBanSec()"><option value="429">返回 429 限流（推荐）</option><option value="ban">直接临时封禁 IP</option></select></div>
-          </div>
-          <div class="grid-4" style="margin-bottom:0">
-            <div class="form-item"><label>CC 封禁时长（秒）</label><input type="number" id="cfgCCBanSec" min="60" max="864000"></div>
-            <div class="form-item"><label>单接口细分限速</label><div class="switch-line"><input type="checkbox" id="cfgCCPerURI"> 开启按 IP+URI 限速</div></div>
-            <div class="form-item"><label>单 IP+路径最大请求数</label><input type="number" id="cfgCCPerURIMax" min="1" max="100000"></div>
-            <div class="form-item"></div>
-          </div>
+        <div class="set-tile">
+          <div class="set-tile-top"><span class="set-tile-title">智能自动封禁</span><span class="badge b-blue">封禁</span></div>
+          <div class="set-tile-meta" id="stSumAutoBan">加载中...</div>
+          <div class="set-tile-foot"><span>多次命中攻击自动拉黑 IP</span><button class="btn btn-sm btn-primary" onclick="openSettingModal('setAutoBanModal')">设置</button></div>
         </div>
-        <div class="card">
-          <div class="card-h"><h3>OWASP CRS 误报治理与严格度</h3><span class="small">热加载生效，无需重启服务</span></div>
-          <div class="form-row" style="margin-bottom:0">
-            <div class="form-item"><label>Paranoia Level（严格度等级）</label><select id="cfgCRSParanoiaLevel"><option value="1">1 — 默认级别（推荐，误报最低）</option><option value="2">2 — 更严格（误报明显增加）</option><option value="3">3 — 高严格度</option><option value="4">4 — 极高严格度</option></select></div>
-            <div class="form-item" style="flex:2"><label>需要关闭的 CRS 误报规则 ID（逗号或换行分隔）</label><textarea id="cfgCRSDisabledRules" rows="3" class="mono" placeholder="留空表示不禁用任何 CRS 规则，例如误报排查后可填：920170, 941120"></textarea></div>
-          </div>
-          <div class="form-help" style="margin-top:8px">排查方法：在「攻击日志」查看真实业务请求命中的具体规则 ID 与说明，确认误报后再把该规则 ID 填到此处移除。仅移除所选 CRS 规则，不影响自定义虚拟补丁与社区专杀规则。</div>
+        <div class="set-tile">
+          <div class="set-tile-top"><span class="set-tile-title">登录爆破防护</span><span class="badge b-blue">防爆破</span></div>
+          <div class="set-tile-meta" id="stSumBrute">加载中...</div>
+          <div class="set-tile-foot"><span>支持状态码与失败关键字判定</span><button class="btn btn-sm btn-primary" onclick="openSettingModal('setBruteModal')">设置</button></div>
         </div>
-        <div class="card">
-          <div class="card-h"><h3>真实客户端 IP（可信代理）与回源 TLS</h3><span class="small">配置不当会影响封禁与地域判断，请按实际网络架构填写</span></div>
-          <div class="form-row" style="grid-template-columns:1fr 1fr;margin-bottom:0">
-            <div class="form-item"><label>可信代理 IP / CIDR（每行一个或逗号分隔）</label><textarea id="cfgTrustedProxies" rows="3" class="mono" placeholder="127.0.0.0/8&#10;::1/128"></textarea><div class="form-help" style="margin-top:4px">只有直连来源属于这些地址时才解析 X-Forwarded-For 作为真实 IP。若接入了 CDN，请填入 CDN 官方回源网段；<strong>切勿填 0.0.0.0/0</strong>（任何人可伪造 XFF 绕过封禁）。留空回退到本机回环默认值。</div></div>
-            <div>
-              <div class="form-item"><label>回源 HTTPS 自定义 CA 证书路径（PEM，可留空）</label><input type="text" id="cfgUpstreamCAFile" class="mono" placeholder="/www/server/kwaf/ca/internal-ca.pem"></div>
-              <div class="form-item" style="margin-bottom:0"><div class="switch-line"><input type="checkbox" id="cfgUpstreamTLSInsecure"> 回源 HTTPS 跳过证书校验</div><div class="form-help" style="margin-top:4px">本机回环回源（127.0.0.1:18443）未指定 CA 时默认兼容宝塔自签证书；非本机上游或指定了 CA 时默认严格校验。</div></div>
-            </div>
-          </div>
+        <div class="set-tile">
+          <div class="set-tile-top"><span class="set-tile-title">地域与 UA 基础限制</span><span class="badge b-blue">准入</span></div>
+          <div class="set-tile-meta" id="stSumGeo">加载中...</div>
+          <div class="set-tile-foot"><span>国家勾选也可去「访问控制」设置</span><button class="btn btn-sm btn-primary" onclick="openSettingModal('setGeoModal')">设置</button></div>
         </div>
-      </div>
-
-      <div class="subpane" id="setAutoBanPane">
-        <div class="card">
-          <div class="card-h"><h3>智能自动封禁</h3><span class="small">仅拦截模式下自动执行封禁，白名单 IP 始终豁免</span></div>
-          <div class="grid-4" style="margin-bottom:0">
-            <div class="form-item"><label>功能开关</label><div class="switch-line"><input type="checkbox" id="cfgAutoBanEnabled"> 启用智能自动封禁</div></div>
-            <div class="form-item"><label>触发阈值（拦截次数）</label><input type="number" id="cfgAutoBanThreshold" min="2" max="10000"></div>
-            <div class="form-item"><label>统计窗口（秒）</label><input type="number" id="cfgAutoBanWindow" min="10"></div>
-            <div class="form-item"><label>封禁时长（秒）</label><input type="number" id="cfgAutoBanSec" min="60"></div>
-          </div>
-          <div class="form-help" style="margin-top:8px">单 IP 在统计窗口内被拦截次数达到阈值后自动加入临时封禁名单。</div>
+        <div class="set-tile">
+          <div class="set-tile-top"><span class="set-tile-title">CRS 严格度与误报规则</span><span class="badge b-blue">规则库</span></div>
+          <div class="set-tile-meta" id="stSumCrs">加载中...</div>
+          <div class="set-tile-foot"><span>Paranoia Level 与关闭规则 ID</span><button class="btn btn-sm btn-primary" onclick="openSettingModal('setCrsModal')">设置</button></div>
         </div>
-        <div class="card">
-          <div class="card-h"><h3>地域与 UA 基础限制</h3><span class="small">更详细的国家勾选请在「访问控制 → 地域访问控制」中配置</span></div>
-          <div class="grid-4" style="margin-bottom:0">
-            <div class="form-item"><label>地域准入</label><div class="switch-line"><input type="checkbox" id="cfgChinaOnly"> 仅放行中国大陆 IP</div></div>
-            <div class="form-item"><label>UA 校验</label><div class="switch-line"><input type="checkbox" id="cfgBlockEmptyUA"> 拦截空 User-Agent</div></div>
-            <div class="form-item" style="grid-column:span 2"><label>指定国家/地区拦截代码（ISO 两位代码，逗号分隔）</label><input type="text" id="cfgBlockCountries" placeholder="如 US,IN,BR,RU,NL" class="mono"></div>
-          </div>
-          <div class="form-help" style="margin-top:8px">开启「仅放行中国大陆」前建议先将办公出口 IP 加入白名单，避免自身被误拦。</div>
+        <div class="set-tile">
+          <div class="set-tile-top"><span class="set-tile-title">可信代理与回源 TLS</span><span class="badge b-blue">网络</span></div>
+          <div class="set-tile-meta" id="stSumProxy">加载中...</div>
+          <div class="set-tile-foot"><span>CDN 回源 XFF 与证书校验</span><button class="btn btn-sm btn-primary" onclick="openSettingModal('setProxyModal')">设置</button></div>
         </div>
-      </div>
-
-      <div class="subpane" id="setBrutePane">
-        <div class="card">
-          <div class="card-h"><h3>登录爆破防护</h3><span class="small">仅检查下列登录路径的 POST 请求，支持状态码与关键字双判定</span></div>
-          <div class="grid-4">
-            <div class="form-item"><label>功能开关</label><div class="switch-line"><input type="checkbox" id="cfgBruteEnabled"> 启用登录爆破检测</div></div>
-            <div class="form-item"><label>窗口内最大失败次数</label><input type="number" id="cfgBruteMax" min="1" max="1000"></div>
-            <div class="form-item"><label>统计窗口（秒）</label><input type="number" id="cfgBruteWindow" min="10"></div>
-            <div class="form-item"><label>封禁时长（秒）</label><input type="number" id="cfgBruteBanSec" min="60"></div>
-          </div>
-          <div class="form-row" style="grid-template-columns:1fr 1fr">
-            <div class="form-item"><label>登录接口路径（每行一个）</label><textarea id="cfgBrutePaths" rows="5" class="mono"></textarea></div>
-            <div class="form-item"><label>失败判定关键字（每行一个，兼容返回 200 的 CMS）</label><textarea id="cfgBruteKeywords" rows="5" class="mono"></textarea></div>
-          </div>
-          <div class="form-item" style="max-width:320px;margin-top:14px"><label>判定失败的后端状态码（逗号分隔）</label><input type="text" id="cfgBruteCodes" placeholder="401" class="mono"></div>
+        <div class="set-tile">
+          <div class="set-tile-top"><span class="set-tile-title">回源超时与规则影子</span><span class="badge b-blue">运行</span></div>
+          <div class="set-tile-meta" id="stSumRuntime">加载中...</div>
+          <div class="set-tile-foot"><span>超时阈值、影子观察与指标监听</span><button class="btn btn-sm btn-primary" onclick="openSettingModal('setRuntimeModal')">设置</button></div>
         </div>
-      </div>
-
-      <div class="subpane" id="setConflictPane">
-        <div class="card">
-          <div class="card-h"><h3>宝塔官方 WAF（btwaf）与运行环境冲突检测</h3><span class="badge b-amber">含实验性隔离功能</span></div>
-          <div class="form-help" style="margin-top:0">说明：官方 WAF 在宝塔面板里点「关闭」，只会把 <code>config.json</code> 的 <code>open</code> 改为 <code>false</code>，<strong>Nginx 里的 Lua 钩子、init 阶段与共享字典仍然加载</strong>。本工具区分「仅目录残留（不冲突）」与「Nginx 钩子仍挂载（冲突）」，不再误报。</div>
-          <div id="conflictBtwafSummary" style="margin-top:12px"></div>
-          <div class="actions" style="flex-wrap:wrap;margin-top:12px">
-            <button class="btn" onclick="loadConflicts(false)">快速扫描</button>
-            <button class="btn btn-primary" id="btnConflictDeep" onclick="loadConflicts(true)">深度扫描（含 nginx -t / 端口占用）</button>
-            <button class="btn btn-blue" id="btnQuarantineBtwaf" onclick="openBtwafConfirmModal('quarantine')">隔离并备份官方 WAF（实验性）</button>
-            <button class="btn" id="btnRestoreBtwaf" onclick="openBtwafConfirmModal('restore')">恢复官方 WAF</button>
-            <button class="btn" onclick="toggleManualBox()">手动处理命令教程</button>
-          </div>
-          <div class="switch-line" style="margin-top:12px"><input type="checkbox" id="chkQuarantineTotal"> <span class="small">同时处理宝塔 <code>total</code> 日志统计钩子（默认不勾选：total 仅做日志统计，通常不与 KWAF 冲突）</span></div>
-          <div class="form-help" style="margin-top:8px">
-            隔离原理：备份后把纯 <code>btwaf*.conf</code> 钩子文件移入 <code>/www/server/kwaf/backups/conflicts/&lt;编号&gt;/</code>，对其他文件中夹杂的 btwaf 语句只注释对应语句；随后执行 <code>nginx -t</code> 与平滑重载，任何失败自动回滚。<br>
-            绝不删除 <code>/www/server/btwaf</code> 数据目录与宝塔插件目录，不改动 crontab / systemd。隔离与恢复都必须在弹窗中手动输入确认口令。
-          </div>
-          <div id="conflictOpMsg" style="margin-top:12px"></div>
-          <pre id="btwafManualBox" class="mono" style="display:none;white-space:pre-wrap;background:var(--bg-soft,rgba(127,127,127,.08));padding:12px;border-radius:8px;font-size:12px;line-height:1.6;overflow:auto;margin-top:10px"></pre>
+        <div class="set-tile">
+          <div class="set-tile-top"><span class="set-tile-title">运行环境冲突检测</span><span class="badge b-amber">btwaf</span></div>
+          <div class="set-tile-meta" id="stSumConflict"><span class="small">检测官方 WAF 钩子、端口与配置冲突</span></div>
+          <div class="set-tile-foot"><span>支持实验性隔离备份与恢复</span><button class="btn btn-sm" onclick="openConflictSettingsModal()">扫描与处理</button></div>
         </div>
-        <div class="card">
-          <div class="card-h"><h3>检测明细</h3><span class="small" id="conflictScanMeta">尚未加载扫描结果</span></div>
-          <div id="conflictScanResult"><div class="alert alert-info small">切换到本页会自动执行一次快速扫描；深度扫描会额外执行 <code>nginx -t</code> 与端口占用进程识别。</div></div>
+        <div class="set-tile">
+          <div class="set-tile-top"><span class="set-tile-title">大屏定位与菜单集成</span><span class="badge b-gray">显示</span></div>
+          <div class="set-tile-meta" id="stSumScreen">加载中...</div>
+          <div class="set-tile-foot"><span>服务器坐标标注与左侧菜单自愈</span><button class="btn btn-sm" onclick="openScreenMenuModal()">设置</button></div>
         </div>
-      </div>
-
-      <div class="subpane" id="setSysPane">
-        <div class="card">
-          <div class="card-h"><h3>大屏服务器位置标注</h3><span class="small">仅用于防护大屏上的服务器定位标签与攻击弧线起点</span></div>
-          <div class="form-row" style="margin-bottom:0">
-            <div class="form-item"><label>所在地名称</label><input type="text" id="cfgServerLabel" placeholder="中国香港"></div>
-            <div class="form-item"><label>纬度（正北负南）</label><input type="number" id="cfgServerLat" step="0.0001" min="-90" max="90"></div>
-            <div class="form-item"><label>经度（正东负西）</label><input type="number" id="cfgServerLon" step="0.0001" min="-180" max="180"></div>
-          </div>
+        <div class="set-tile">
+          <div class="set-tile-top"><span class="set-tile-title">守护进程与应急恢复</span><span class="badge b-amber">运维</span></div>
+          <p class="set-tile-desc">重启核心服务、一键应急释放 80/443 恢复 Nginx 直连，或查看用户协议。</p>
+          <div class="set-tile-foot"><span>应急关闭不影响网站直连</span><button class="btn btn-sm" onclick="openModal('setMaintModal')">维护工具</button></div>
         </div>
-        <div class="card">
-          <div class="card-h"><h3>宝塔左侧菜单集成与自愈</h3><span class="small">宝塔面板升级覆盖前端文件后自动重注入</span></div>
-          <div id="menuIntegrationLine" class="alert alert-info small">尚未读取菜单集成状态</div>
-          <div class="actions" style="margin-top:10px">
-            <button class="btn" onclick="loadMenuIntegration(true)">刷新菜单状态</button>
-            <button class="btn btn-primary" id="btnRepairMenu" onclick="repairMenuUI()">修复菜单并开启自愈保护</button>
-          </div>
-          <div class="form-help" style="margin-top:8px">自愈机制：外部看门狗每 3 分钟检测一次菜单、前端路由、图标与后端路由标记；若因宝塔升级覆盖丢失，会自动重注入并重启面板服务。若您主动执行过移除菜单（restore）或卸载，则不会自动恢复。手动修复也会重启面板，请点击后约 15 秒刷新浏览器。</div>
+        <div class="set-tile danger">
+          <div class="set-tile-top"><span class="set-tile-title" style="color:var(--err-fg)">卸载 KWAF</span><span class="badge b-red">危险</span></div>
+          <p class="set-tile-desc">交还 80/443 端口、恢复 Nginx 原配置并移除系统服务、菜单与数据目录。</p>
+          <div class="set-tile-foot"><span>宝塔网站文件与数据库不受影响</span><button class="btn btn-sm btn-danger-o" onclick="openModal('setUninstallModal')">卸载选项...</button></div>
         </div>
-        <div class="card">
-          <div class="card-h"><h3>守护进程与应急恢复</h3><span class="small">核心服务异常或需要立即恢复网站直连时使用</span></div>
-          <div class="actions">
-            <button class="btn" onclick="serviceCtrl('restart')">重启 KWAF 核心服务</button>
-            <button class="btn" onclick="serviceCtrl('start')">启动 KWAF 核心服务</button>
-            <button class="btn-danger-o btn" onclick="confirmEmergency()">一键应急关闭并恢复 Nginx</button>
-            <button class="btn" onclick="openAgreementView()">查看用户协议</button>
-          </div>
-          <div class="form-help" style="margin-top:10px">应急关闭会立即释放 80/443 端口、从备份恢复所有 Nginx 原配置并平滑 reload，KWAF 管理服务仍驻留供后续开启。</div>
-          <div class="form-help" style="margin-top:8px">终端快捷管理：在服务器 SSH 终端输入 <code>kwaf</code> 可打开交互菜单（支持 <code>kwaf status</code> / <code>kwaf restart</code> / <code>kwaf emergency</code> 等快捷子命令）。</div>
-        </div>
-        <div class="card" style="border-color:var(--err-border)">
-          <div class="card-h"><h3 style="color:var(--err-fg)">卸载 KWAF</h3><span class="badge b-red">危险操作 · 不可撤销</span></div>
-          <p class="small" style="margin-top:0">卸载会先交还 80/443 端口并恢复 Nginx 原始配置（自动 <code>nginx -t</code> 校验与平滑 reload），随后移除系统服务、左侧菜单、插件目录与 <code>/www/server/kwaf</code> 数据目录。<strong>宝塔面板、网站文件与数据库不受影响。</strong></p>
-          <div class="switch-line" style="margin:10px 0 6px"><input type="checkbox" id="chkUninstallRestoreConflicts" checked> <span class="small" id="uninstallRestoreLabel">卸载时恢复已隔离的官方 WAF（btwaf）钩子（推荐）</span></div>
-          <div class="form-help" id="uninstallConflictHint" style="margin-bottom:12px">勾选后：若恢复官方 WAF 失败会<strong>中止卸载</strong>并完整保留备份，防止丢失原配置。即使不勾选，也会先把隔离备份转存到 <code>/root/kwaf_conflict_backups_*</code> 目录，不会被一并删除。</div>
-          <button class="btn-danger btn" id="btnUninstallKwaf" onclick="confirmUninstallKWAF()">一键卸载 KWAF</button>
-        </div>
-      </div>
-
-      <div class="save-bar">
-        <span class="small">各防护策略页中的配置修改可一次性统一保存，热加载生效，不重启服务</span>
-        <button class="btn btn-primary" onclick="saveSettings()">保存全部全局策略</button>
       </div>
     </div>
   </div>
@@ -1545,23 +1485,342 @@ html.dark .tab-pane:not(#pane-overview) .page-head p,html[data-theme="dark"] .ta
   </div>
 </div>
 
-<div class="topbar topbar-bottom">
-  <div class="brand">
-    <div class="brand-badge">
-      <svg viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.6 4.2 5.6v5.9c0 4.9 3.3 9 7.8 10.6 4.5-1.6 7.8-5.7 7.8-10.6V5.6L12 2.6Z"/><path d="m8.4 12.1 2.4 2.4 4.8-4.9"/></svg>
-    </div>
-    <div>
-      <h1>KWAF <span class="ver-pill">v__KWAF_VERSION__</span></h1>
-      <p>宝塔原生集成 Web 应用防火墙 · SQLi/XSS/RCE/上传 · CC 限流 · 爆破封禁 · CVE 虚拟补丁</p>
-    </div>
-  </div>
-  <div class="top-status">
-    <span class="pill pill-on-dark" id="pillEngine">引擎检测中...</span>
-    <span class="pill pill-on-dark" id="pillProxy">代理未接管</span>
-    <button class="btn btn-primary" onclick="openBigScreen()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>防护大屏</button>
-    <button class="btn" onclick="refreshAll()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>刷新数据</button>
+<div class="modal-mask" id="crsCenterModal">
+  <div class="modal" style="width:720px">
+    <div class="modal-h"><h3>OWASP CRS 在线更新与回放预检</h3><button type="button" class="modal-x" onclick="closeSettingModal('crsCenterModal')" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+    <div class="modal-body-scroll">
+  <div class="form-item"><label>目标 CRS 版本</label><input type="text" id="crsTargetVer" placeholder="留空自动获取最新正式版，或输入指定版本如 4.19.0" class="mono"><div class="form-help">留空自动获取 GitHub 最新正式版；更新前自动回放正常业务流量，误报超标或编译失败自动回滚原规则文件。</div></div>
+  <div class="actions" style="margin-bottom:10px"><button class="btn btn-primary" id="btnCrsUpdate" onclick="startCrsUpdateUI()">在线更新并热加载</button><button class="btn" onclick="pollCrsUpdateStatus(true)">刷新更新状态</button></div>
+  <div id="crsUpdateStatusLine" class="alert alert-info small" style="margin-bottom:12px">正在读取更新状态...</div>
+  <div style="border-top:1px dashed var(--line);padding-top:12px">
+    <div class="small" style="font-weight:600;margin-bottom:8px">正常流量回放预检</div>
+    <div class="actions"><button class="btn btn-sm" onclick="runRulesPrecheckUI()">立即测试当前规则库回放预检</button><button class="btn btn-sm" onclick="closeModal('crsCenterModal');openAdvancedSub('advOpsPane')">配置预检阈值</button></div>
+    <div id="rulesPrecheckLine" class="small" style="margin-top:8px"></div>
   </div>
 </div>
+    <div class="modal-f"><button class="btn" onclick="closeModal('crsCenterModal')">关闭</button></div>
+  </div>
+</div>
+
+<div class="modal-mask" id="banWhiteModal">
+  <div class="modal" style="width:620px">
+    <div class="modal-h"><h3>设置 IP / CIDR 白名单</h3><button type="button" class="modal-x" onclick="closeSettingModal('banWhiteModal')" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+    <div class="modal-body-scroll">
+  <div class="alert alert-info small">白名单内的 IP 跳过 WAF 规则、CC 限流与封禁拦截。建议保留 <code>127.0.0.1/32</code> 与 <code>::1/128</code> 以保证本机健康检查。</div>
+  <div class="form-item" style="margin-bottom:0"><label>白名单列表（每行一个 IP 或 CIDR 网段）</label><textarea id="whitelistInput" rows="8" class="mono" style="width:100%" placeholder="每行一个 IP 或网段，例如：&#10;127.0.0.1/32&#10;1.2.3.4"></textarea></div>
+</div>
+    <div class="modal-f"><button class="btn" onclick="closeModal('banWhiteModal')">取消</button><button class="btn btn-primary" onclick="saveWhitelistModal()">保存白名单并生效</button></div>
+  </div>
+</div>
+
+<div class="modal-mask" id="banCidrModal">
+  <div class="modal" style="width:620px">
+    <div class="modal-h"><h3>设置 IP / CIDR 黑名单网段</h3><button type="button" class="modal-x" onclick="closeSettingModal('banCidrModal')" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+    <div class="modal-body-scroll">
+  <div class="form-item" style="margin-bottom:0"><label>黑名单 IP / 网段（每行一个，白名单优先豁免）</label><textarea id="blockCidrsInput" rows="8" class="mono" style="width:100%" placeholder="每行一个 IP 或网段，例如：&#10;45.137.0.0/24&#10;203.0.113.66"></textarea><div class="form-help">支持单个 IP 或 CIDR 网段（如 <code>45.137.0.0/24</code>），命中后按各站点的防护模式拦截或观察。</div></div>
+</div>
+    <div class="modal-f"><button class="btn" onclick="closeModal('banCidrModal')">取消</button><button class="btn btn-danger" onclick="saveBlockCidrsModal()">保存黑名单网段</button></div>
+  </div>
+</div>
+
+<div class="modal-mask" id="banAddModal">
+  <div class="modal" style="width:480px">
+    <div class="modal-h"><h3>手动封禁 IP</h3><button type="button" class="modal-x" onclick="closeSettingModal('banAddModal')" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+    <div class="modal-body-scroll">
+  <div class="mgrid">
+    <div class="form-item"><label>IP 地址</label><input type="text" id="banIpInput" placeholder="输入 IP，如 1.2.3.4" style="width:100%" onkeydown="if(event.key==='Enter')addBan()"></div>
+    <div class="form-item"><label>封禁时长</label><select id="banSecSelect">
+              <option value="600">封禁 10 分钟</option>
+              <option value="1800" selected>封禁 30 分钟</option>
+              <option value="3600">封禁 1 小时</option>
+              <option value="86400">封禁 24 小时</option>
+              <option value="-1">永久封禁</option>
+            </select></div>
+  </div>
+</div>
+    <div class="modal-f"><button class="btn" onclick="closeModal('banAddModal')">取消</button><button class="btn btn-danger" onclick="addBan()">确认封禁</button></div>
+  </div>
+</div>
+
+<div class="modal-mask" id="aclGeoModal">
+  <div class="modal" style="width:860px">
+    <div class="modal-h"><h3>国家 / 地区拦截名单设置</h3><button type="button" class="modal-x" onclick="closeSettingModal('aclGeoModal')" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+    <div class="modal-body-scroll">
+  <div class="mgrid" style="margin-bottom:10px">
+    <div class="form-item" style="margin-bottom:0"><label>地域准入策略</label><label class="switch-line" style="font-weight:400"><input type="checkbox" id="aclChinaOnly"><span>仅放行中国大陆 IP</span></label><div class="form-help" style="margin-top:2px">开启后仅放行中国大陆 IP，开启前请先把办公 IP 加入白名单。</div></div>
+    <div class="form-item" style="margin-bottom:0"><label>空 UA 过滤</label><label class="switch-line" style="font-weight:400"><input type="checkbox" id="aclBlockEmptyUA"><span>拦截空 User-Agent 请求</span></label><div class="form-help" style="margin-top:2px">拦截未携带 User-Agent 的请求。</div></div>
+  </div>
+  <div class="sub-title" style="margin-top:8px">已勾选拦截的国家 / 地区（点击 × 移除）</div>
+  <div id="aclBlockedTags" style="min-height:34px;padding:2px 0"><span class="small">未指定单独拦截国家</span></div>
+  <div class="toolbar clean mt8">
+    <input type="text" id="aclCountryKw" class="filter-input" placeholder="搜索国家中文名或两位代码（如 美国 / US）" oninput="renderAclCountryGrid()">
+    <button class="btn btn-sm" onclick="addCommonRiskCountries()">勾选常见高风险国家</button>
+    <button class="btn btn-sm" onclick="aclSelectedCC.clear();renderAclSelectedTags();renderAclCountryGrid();">清空勾选</button>
+    <span class="small" id="aclCountryCountHint" style="margin-left:auto"></span>
+  </div>
+  <div class="acl-chips" id="aclCountryGrid"><div class="small" style="padding:10px">正在加载全球国家列表...</div></div>
+</div>
+    <div class="modal-f"><button class="btn" onclick="closeModal('aclGeoModal');loadAclTab()">取消</button><button class="btn btn-primary" onclick="saveAclGeoModal()">保存地域拦截策略</button></div>
+  </div>
+</div>
+
+<div class="modal-mask" id="aclUrlModal">
+  <div class="modal" style="width:700px">
+    <div class="modal-h"><h3>URL 黑白名单设置</h3><button type="button" class="modal-x" onclick="closeSettingModal('aclUrlModal')" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+    <div class="modal-body-scroll">
+  <div class="mgrid">
+    <div class="form-item"><label>URL 黑名单（每行一个关键字）</label><textarea id="aclBlockURIs" rows="8" class="mono" placeholder="例如：&#10;/.env&#10;/.git/&#10;wp-config.php.bak"></textarea><div class="form-help">大小写不敏感匹配完整 RequestURI，适合封禁敏感备份文件或漏洞路径。</div></div>
+    <div class="form-item"><label>URL 白名单（每行一个路径前缀）</label><textarea id="aclAllowURIs" rows="8" class="mono" placeholder="例如：&#10;/api/pay/callback&#10;/webhook/github"></textarea><div class="form-help">解决支付/第三方回调误拦；支持末尾 * 通配，仍受 CC 与封禁约束。</div></div>
+  </div>
+</div>
+    <div class="modal-f"><button class="btn" onclick="closeModal('aclUrlModal');loadAclTab()">取消</button><button class="btn btn-primary" onclick="saveAclAllModal('aclUrlModal')">保存 URL 名单</button></div>
+  </div>
+</div>
+
+<div class="modal-mask" id="aclUaModal">
+  <div class="modal" style="width:580px">
+    <div class="modal-h"><h3>User-Agent 黑名单设置</h3><button type="button" class="modal-x" onclick="closeSettingModal('aclUaModal')" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+    <div class="modal-body-scroll">
+  <div class="form-item" style="margin-bottom:0"><label>自定义 UA 拦截子串（每行一个，大小写不敏感）</label><textarea id="aclBlockUAs" rows="8" class="mono" placeholder="例如：&#10;python-requests&#10;curl/&#10;Go-http-client"></textarea><div class="form-help">例如 <code>python-requests</code>、<code>curl/</code>、<code>Go-http-client</code>；叠加在内置扫描器指纹库（sqlmap/nuclei 等）之上。</div></div>
+</div>
+    <div class="modal-f"><button class="btn" onclick="closeModal('aclUaModal');loadAclTab()">取消</button><button class="btn btn-primary" onclick="saveAclAllModal('aclUaModal')">保存 UA 规则</button></div>
+  </div>
+</div>
+
+<div class="modal-mask" id="aclMethodModal">
+  <div class="modal" style="width:560px">
+    <div class="modal-h"><h3>HTTP 请求方法管控</h3><button type="button" class="modal-x" onclick="closeSettingModal('aclMethodModal')" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+    <div class="modal-body-scroll">
+  <p class="small" style="margin:0 0 10px">勾选需要禁用的方法（常规网站一般只需 GET / POST / HEAD）：</p>
+  <div id="aclMethodsBox" class="actions" style="gap:10px"></div>
+  <div class="alert alert-warn small" style="margin-top:12px;margin-bottom:0">RESTful API、WebDAV 或跨域前端（CORS 预检 OPTIONS）若使用 PUT / DELETE / PATCH / OPTIONS，请勿勾选对应方法。</div>
+</div>
+    <div class="modal-f"><button class="btn" onclick="closeModal('aclMethodModal');loadAclTab()">取消</button><button class="btn btn-primary" onclick="saveAclAllModal('aclMethodModal')">保存方法管控</button></div>
+  </div>
+</div>
+
+<div class="modal-mask" id="toolSimModal">
+  <div class="modal" style="width:840px">
+    <div class="modal-h"><h3>规则沙盒演练</h3><button type="button" class="modal-x" onclick="closeSettingModal('toolSimModal')" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+    <div class="modal-body-scroll">
+  <div class="tpl-bar" style="margin-bottom:12px"><span class="lbl">样本：</span><div class="actions" style="flex-wrap:wrap"><button class="btn btn-sm" onclick="fillSimSample('sqli')">SQL 注入</button><button class="btn btn-sm" onclick="fillSimSample('xss')">XSS 跨站</button><button class="btn btn-sm" onclick="fillSimSample('rce')">命令注入</button><button class="btn btn-sm" onclick="fillSimSample('lfi')">路径穿越</button><button class="btn btn-sm" onclick="fillSimSample('jndi')">Log4j JNDI</button><button class="btn btn-sm" onclick="fillSimSample('postbody')">POST 注入</button><button class="btn btn-sm" onclick="fillSimSample('scanner')">扫描器 UA</button><button class="btn btn-sm" onclick="fillSimSample('normal')">正常对照</button></div></div>
+  <div class="mgrid-3">
+    <div class="form-item"><label>请求方法</label><select id="simMethod"><option value="GET">GET</option><option value="POST">POST</option><option value="PUT">PUT</option><option value="DELETE">DELETE</option><option value="TRACE">TRACE</option></select></div>
+    <div class="form-item"><label>模拟来源 IP</label><input id="simIP" class="mono" placeholder="默认 198.51.100.77"></div>
+    <div class="form-item"><label>Host 域名</label><input id="simHost" class="mono" placeholder="example.com"></div>
+  </div>
+  <div class="mgrid">
+    <div class="form-item"><label>请求 URI（含查询参数）</label><input id="simUri" class="mono" placeholder="/index.php?id=1%27%20OR%201=1"></div>
+    <div class="form-item"><label>User-Agent</label><input id="simUA" class="mono" value="Mozilla/5.0 (Windows NT 10.0; Win64; x64) KWAF-Test"></div>
+  </div>
+  <div class="form-item"><label>POST 请求体（可选）</label><textarea id="simBody" rows="3" class="mono" placeholder="username=admin&password=1' OR '1'='1"></textarea></div>
+  <div class="sub-title">演练结果</div>
+  <div id="simResult"><div class="small">尚未执行演练，可点击上方样本快速填入后点击「开始演练」。</div></div>
+</div>
+    <div class="modal-f"><button class="btn" onclick="closeModal('toolSimModal')">关闭</button><button class="btn btn-primary" onclick="runSimulation()">开始演练</button></div>
+  </div>
+</div>
+
+<div class="modal-mask" id="toolReportModal">
+  <div class="modal" style="width:780px">
+    <div class="modal-h"><h3>安全运营报告摘要</h3><button type="button" class="modal-x" onclick="closeSettingModal('toolReportModal')" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+    <div class="modal-body-scroll"><pre id="reportPreview" class="mono" style="margin:0;padding:14px;background:var(--th-bg);border:1px solid var(--line);border-radius:8px;white-space:pre-wrap;font-size:12.5px;line-height:1.7;max-height:380px;overflow:auto">正在加载运行摘要...</pre></div>
+    <div class="modal-f"><button class="btn" onclick="loadReportSummary()">刷新摘要</button><button class="btn btn-primary" onclick="exportSecurityReportHtml()">下载 HTML 安全报告</button></div>
+  </div>
+</div>
+
+<div class="modal-mask" id="setWebModal">
+  <div class="modal" style="width:680px">
+    <div class="modal-h"><h3>Web 基础与请求体策略</h3><button type="button" class="modal-x" onclick="closeSettingModal('setWebModal')" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+    <div class="modal-body-scroll">
+  <div class="mgrid-3">
+    <div class="form-item"><label>Web 攻击拦截状态码</label><select id="cfgWebBlockStatus"><option value="403">403 Forbidden（推荐）</option><option value="429">429 Too Many Requests</option><option value="406">406 Not Acceptable</option></select></div>
+    <div class="form-item"><label>请求体检测上限（KB）</label><input type="number" id="cfgBodyLimitKB" min="64" max="65536" step="64"><div class="form-help">超出部分仍转发给网站</div></div>
+    <div class="form-item"><label>扫描器防护</label><div class="switch-line" style="display:block"><label class="switch-line" style="font-weight:400;width:100%"><input type="checkbox" id="cfgScannerBlock"><span>拦截常见扫描器 UA</span></label></div></div>
+  </div>
+  <div class="form-item"><label>请求体超出检测上限时的处置</label><select id="cfgBodyLimitAction"><option value="process_partial">继续转发，仅检测前 N KB（默认）</option><option value="reject">拒绝上传，返回 HTTP 413</option><option value="pass_log">完整放行并记录 body 策略日志</option></select><div class="form-help">选择「拒绝上传」返回 HTTP 413；选择「完整放行」仅记录策略日志。</div></div>
+</div>
+    <div class="modal-f"><button class="btn" onclick="closeSettingModal('setWebModal')">取消</button><button class="btn btn-primary" onclick="saveSettingsModal('setWebModal')">保存设置</button></div>
+  </div>
+</div>
+
+<div class="modal-mask" id="setCcModal">
+  <div class="modal" style="width:760px">
+    <div class="modal-h"><h3>CC 频率限制（防刷）</h3><button type="button" class="modal-x" onclick="closeSettingModal('setCcModal')" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+    <div class="modal-body-scroll">
+  <div class="mgrid-3">
+    <div class="form-item"><label>功能开关</label><div class="switch-line" style="display:block"><label class="switch-line" style="font-weight:400;width:100%"><input type="checkbox" id="cfgCCEnabled"><span>启用 CC 频率限制</span></label></div></div>
+    <div class="form-item"><label>窗口内最大请求数</label><input type="number" id="cfgCCMax" min="1" max="100000"></div>
+    <div class="form-item"><label>CC 窗口时长（秒）</label><input type="number" id="cfgCCWindow" min="1" max="86400"></div>
+    <div class="form-item"><label>超限后的处置</label><select id="cfgCCAction" onchange="toggleCCBanSec()"><option value="429">返回 429 限流（推荐）</option><option value="ban">直接临时封禁 IP</option></select></div>
+    <div class="form-item"><label>CC 封禁时长（秒）</label><input type="number" id="cfgCCBanSec" min="60" max="864000"></div>
+    <div class="form-item"><label>单接口细分限速</label><div class="switch-line" style="display:block"><label class="switch-line" style="font-weight:400;width:100%"><input type="checkbox" id="cfgCCPerURI"><span>开启按 IP+URI 限速</span></label></div></div>
+    <div class="form-item"><label>单 IP+路径最大请求数</label><input type="number" id="cfgCCPerURIMax" min="1" max="100000"><div class="form-help">需先开启上方「单接口细分限速」</div></div>
+  </div>
+</div>
+    <div class="modal-f"><button class="btn" onclick="closeSettingModal('setCcModal')">取消</button><button class="btn btn-primary" onclick="saveSettingsModal('setCcModal')">保存设置</button></div>
+  </div>
+</div>
+
+<div class="modal-mask" id="setAutoBanModal">
+  <div class="modal" style="width:560px">
+    <div class="modal-h"><h3>智能自动封禁</h3><button type="button" class="modal-x" onclick="closeSettingModal('setAutoBanModal')" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+    <div class="modal-body-scroll">
+  <div class="mgrid">
+    <div class="form-item full"><div class="switch-line" style="display:block"><label class="switch-line" style="font-weight:500;width:100%"><input type="checkbox" id="cfgAutoBanEnabled"><span>启用智能自动封禁</span></label></div></div>
+    <div class="form-item"><label>触发阈值（窗口内拦截次数）</label><input type="number" id="cfgAutoBanThreshold" min="2" max="10000"></div>
+    <div class="form-item"><label>统计窗口（秒）</label><input type="number" id="cfgAutoBanWindow" min="10"></div>
+    <div class="form-item"><label>封禁时长（秒）</label><input type="number" id="cfgAutoBanSec" min="60"><div class="form-help">仅拦截模式下自动封禁，白名单 IP 始终豁免</div></div>
+  </div>
+</div>
+    <div class="modal-f"><button class="btn" onclick="closeSettingModal('setAutoBanModal')">取消</button><button class="btn btn-primary" onclick="saveSettingsModal('setAutoBanModal')">保存设置</button></div>
+  </div>
+</div>
+
+<div class="modal-mask" id="setBruteModal">
+  <div class="modal" style="width:720px">
+    <div class="modal-h"><h3>登录爆破防护</h3><button type="button" class="modal-x" onclick="closeSettingModal('setBruteModal')" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+    <div class="modal-body-scroll">
+  <div class="mgrid">
+    <div class="form-item full"><div class="switch-line" style="display:block"><label class="switch-line" style="font-weight:500;width:100%"><input type="checkbox" id="cfgBruteEnabled"><span>启用登录爆破检测</span></label></div></div>
+    <div class="form-item"><label>窗口内最大失败次数</label><input type="number" id="cfgBruteMax" min="1" max="1000"></div>
+    <div class="form-item"><label>统计窗口（秒）</label><input type="number" id="cfgBruteWindow" min="10"></div>
+    <div class="form-item"><label>封禁时长（秒）</label><input type="number" id="cfgBruteBanSec" min="60"></div>
+    <div class="form-item"><label>判定失败的后端状态码（逗号分隔）</label><input type="text" id="cfgBruteCodes" placeholder="401" class="mono"></div>
+    <div class="form-item"><label>登录接口路径（每行一个）</label><textarea id="cfgBrutePaths" rows="5" class="mono"></textarea></div>
+    <div class="form-item"><label>失败判定关键字（每行一个）</label><textarea id="cfgBruteKeywords" rows="5" class="mono"></textarea><div class="form-help">用于兼容返回 200 的 CMS</div></div>
+  </div>
+</div>
+    <div class="modal-f"><button class="btn" onclick="closeSettingModal('setBruteModal')">取消</button><button class="btn btn-primary" onclick="saveSettingsModal('setBruteModal')">保存设置</button></div>
+  </div>
+</div>
+
+<div class="modal-mask" id="setGeoModal">
+  <div class="modal" style="width:660px">
+    <div class="modal-h"><h3>地域与 UA 基础限制</h3><button type="button" class="modal-x" onclick="closeSettingModal('setGeoModal')" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+    <div class="modal-body-scroll">
+  <div class="mgrid">
+    <div><label class="switch-line" style="font-weight:400"><input type="checkbox" id="cfgChinaOnly"><span>仅放行中国大陆 IP</span></label></div>
+    <div><label class="switch-line" style="font-weight:400"><input type="checkbox" id="cfgBlockEmptyUA"><span>拦截空 User-Agent</span></label></div>
+  </div>
+  <div class="form-item"><label>指定国家/地区拦截代码（ISO 两位代码，逗号分隔）</label><input type="text" id="cfgBlockCountries" placeholder="如 US,IN,BR,RU,NL" class="mono"><div class="form-help">例如 <code>US,IN,BR,RU,NL</code>。需要按国家中文名勾选或查看已选标签，建议前往「访问控制 → 国家 / 地区拦截名单」。</div></div>
+</div>
+    <div class="modal-f"><button class="btn" onclick="closeModal('setGeoModal');switchTab('acl')">去访问控制精细勾选</button><button class="btn" onclick="closeSettingModal('setGeoModal')">取消</button><button class="btn btn-primary" onclick="saveSettingsModal('setGeoModal')">保存设置</button></div>
+  </div>
+</div>
+
+<div class="modal-mask" id="setCrsModal">
+  <div class="modal" style="width:640px">
+    <div class="modal-h"><h3>CRS 严格度与误报规则</h3><button type="button" class="modal-x" onclick="closeSettingModal('setCrsModal')" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+    <div class="modal-body-scroll">
+  <div class="form-item"><label>Paranoia Level（严格度等级）</label><select id="cfgCRSParanoiaLevel"><option value="1">1 — 默认级别（推荐，误报最低）</option><option value="2">2 — 更严格（误报明显增加）</option><option value="3">3 — 高严格度</option><option value="4">4 — 极高严格度</option></select><div class="form-help">默认 1 级误报最低；提高等级会显著增加误报。</div></div>
+  <div class="form-item" style="margin-bottom:0"><label>需要关闭的 CRS 误报规则 ID（逗号或换行分隔）</label><textarea id="cfgCRSDisabledRules" rows="3" class="mono" placeholder="留空表示不禁用任何 CRS 规则，例如误报排查后可填：920170, 941120"></textarea><div class="form-help">请在「攻击日志」确认具体误报规则 ID 后再填写；仅关闭所选 CRS 规则，不影响自定义虚拟补丁。更小范围的误报建议用「误报与优化 → 精准加白」。</div></div>
+</div>
+    <div class="modal-f"><button class="btn" onclick="closeSettingModal('setCrsModal')">取消</button><button class="btn btn-primary" onclick="saveSettingsModal('setCrsModal')">保存设置</button></div>
+  </div>
+</div>
+
+<div class="modal-mask" id="setProxyModal">
+  <div class="modal" style="width:680px">
+    <div class="modal-h"><h3>可信代理与回源 TLS</h3><button type="button" class="modal-x" onclick="closeSettingModal('setProxyModal')" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+    <div class="modal-body-scroll">
+  <div class="form-item"><label>可信代理 IP / CIDR（每行一个或逗号分隔）</label><textarea id="cfgTrustedProxies" rows="3" class="mono" placeholder="127.0.0.0/8&#10;::1/128"></textarea><div class="form-help">仅当直连来源属于这些地址时才解析 X-Forwarded-For。接入 CDN 时填 CDN 官方回源网段；<strong>切勿填 0.0.0.0/0</strong>。留空回退本机回环。</div></div>
+  <div class="mgrid" style="margin-bottom:0">
+    <div class="form-item"><label>回源 HTTPS 自定义 CA 证书路径（PEM，可留空）</label><input type="text" id="cfgUpstreamCAFile" class="mono" placeholder="/www/server/kwaf/ca/internal-ca.pem"></div>
+    <div class="form-item"><label>自签证书兼容</label><div class="switch-line" style="display:block"><label class="switch-line" style="font-weight:400;width:100%"><input type="checkbox" id="cfgUpstreamTLSInsecure"><span>跳过回源证书校验</span></label></div><div class="form-help">本机回环回源默认兼容宝塔自签证书</div></div>
+  </div>
+</div>
+    <div class="modal-f"><button class="btn" onclick="closeSettingModal('setProxyModal')">取消</button><button class="btn btn-primary" onclick="saveSettingsModal('setProxyModal')">保存设置</button></div>
+  </div>
+</div>
+
+<div class="modal-mask" id="setRuntimeModal">
+  <div class="modal" style="width:780px">
+    <div class="modal-h"><h3>回源超时与规则影子</h3><button type="button" class="modal-x" onclick="closeSettingModal('setRuntimeModal')" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+    <div class="modal-body-scroll">
+  <div class="mgrid-3">
+    <div class="form-item"><label>全局回源首字节超时（秒）</label><input type="number" id="cfgUpstreamHeaderTimeoutSec" min="10" max="3600" placeholder="120"></div>
+    <div class="form-item"><label>规则影子模式</label><div class="switch-line" style="display:block"><label class="switch-line" style="font-weight:400;width:100%"><input type="checkbox" id="cfgShadowEnabled"><span>新规则先影子观察不拦截</span></label></div></div>
+    <div class="form-item"><label>影子自动转正窗口（小时）</label><input type="number" id="cfgShadowAutoPromoteHours" min="0" max="720" placeholder="24"><div class="form-help">满窗口且回放 0 误报自动转正；0 为仅手动</div></div>
+  </div>
+  <div class="mgrid" style="margin-bottom:0">
+    <div class="form-item"><label>放入影子观察的 CRS 规则 ID（逗号分隔）</label><input type="text" id="cfgShadowRuleIDs" class="mono" placeholder="例如：941100, 920170 — 这些规则命中只记录到影子统计，不拦截线上请求"><div class="form-help">命中只记录到影子统计，不拦截线上请求</div></div>
+    <div class="form-item"><label>Prometheus 指标监听地址（仅回环）</label><input type="text" id="cfgMetricsListen" class="mono" placeholder="127.0.0.1:19190"></div>
+  </div>
+</div>
+    <div class="modal-f"><button class="btn" onclick="closeSettingModal('setRuntimeModal')">取消</button><button class="btn btn-primary" onclick="saveSettingsModal('setRuntimeModal')">保存设置</button></div>
+  </div>
+</div>
+
+<div class="modal-mask" id="setConflictModal">
+  <div class="modal" style="width:840px">
+    <div class="modal-h"><h3>运行环境冲突检测（btwaf 与端口配置）</h3><button type="button" class="modal-x" onclick="closeSettingModal('setConflictModal')" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+    <div class="modal-body-scroll">
+  <div id="conflictBtwafSummary"></div>
+  <div class="actions" style="flex-wrap:wrap;margin:10px 0">
+    <button class="btn btn-sm" onclick="loadConflicts(false)">快速扫描</button>
+    <button class="btn btn-primary" id="btnConflictDeep" onclick="loadConflicts(true)">深度扫描（含 nginx -t / 端口占用）</button>
+    <button class="btn btn-blue" id="btnQuarantineBtwaf" onclick="openBtwafConfirmModal('quarantine')">隔离并备份官方 WAF（实验性）</button>
+    <button class="btn" id="btnRestoreBtwaf" onclick="openBtwafConfirmModal('restore')">恢复官方 WAF</button>
+    <button class="btn btn-sm" onclick="toggleManualBox()">手动处理命令教程</button>
+  </div>
+  <div class="switch-line" style="margin-bottom:8px"><label style="margin:0;font-weight:400"><input type="checkbox" id="chkQuarantineTotal"><span class="small">同时处理 total 日志统计钩子（通常不冲突，默认不勾）</span></label></div>
+  <details class="help-details"><summary>查看隔离原理与安全回滚说明</summary><div class="form-help">官方 WAF 在宝塔里点「关闭」不会移除 Nginx Lua 钩子。隔离会备份后把纯 <code>btwaf*.conf</code> 移入 <code>/www/server/kwaf/backups/conflicts/</code>，执行 <code>nginx -t</code> 与平滑重载，失败自动回滚；绝不删除 <code>/www/server/btwaf</code> 数据目录。</div></details>
+  <div id="conflictOpMsg" style="margin-top:12px"></div>
+  <pre id="btwafManualBox" class="mono" style="display:none;white-space:pre-wrap;background:var(--bg-soft,rgba(127,127,127,.08));padding:12px;border-radius:8px;font-size:12px;line-height:1.6;overflow:auto;margin-top:10px"></pre>
+  <div class="card-h" style="margin-top:12px;padding-bottom:8px;margin-bottom:10px"><h3 style="font-size:14px">检测明细</h3><span class="small" id="conflictScanMeta">尚未加载扫描结果</span></div>
+  <div id="conflictScanResult"><div class="alert alert-info small">切换到本页会自动执行一次快速扫描；深度扫描会额外执行 <code>nginx -t</code> 与端口占用进程识别。</div></div>
+</div>
+    <div class="modal-f"><button class="btn btn-primary" onclick="closeModal('setConflictModal')">完成</button></div>
+  </div>
+</div>
+
+<div class="modal-mask" id="setScreenMenuModal">
+  <div class="modal" style="width:680px">
+    <div class="modal-h"><h3>大屏定位与菜单集成</h3><button type="button" class="modal-x" onclick="closeSettingModal('setScreenMenuModal')" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+    <div class="modal-body-scroll">
+  <div class="mgrid-3">
+    <div class="form-item"><label>所在地名称</label><input type="text" id="cfgServerLabel" placeholder="中国香港"></div>
+    <div class="form-item"><label>纬度（正北负南）</label><input type="number" id="cfgServerLat" step="0.0001" min="-90" max="90"></div>
+    <div class="form-item"><label>经度（正东负西）</label><input type="number" id="cfgServerLon" step="0.0001" min="-180" max="180"></div>
+  </div>
+  <div class="sub-title">宝塔左侧菜单集成与自愈</div>
+  <div id="menuIntegrationLine" class="alert alert-info small">尚未读取菜单集成状态</div>
+  <div class="actions"><button class="btn btn-sm" onclick="loadMenuIntegration(true)">刷新菜单状态</button><button class="btn btn-primary" id="btnRepairMenu" onclick="repairMenuUI()">修复菜单并开启自愈保护</button></div>
+  <div class="form-help" style="margin-top:8px">自愈机制：看门狗每 3 分钟检测一次菜单与路由标记，若被宝塔升级覆盖则自动重注入并重启面板服务（约 15 秒后刷新浏览器）。</div>
+</div>
+    <div class="modal-f"><button class="btn" onclick="closeSettingModal('setScreenMenuModal')">取消</button><button class="btn btn-primary" onclick="saveSettingsModal('setScreenMenuModal')">保存设置</button></div>
+  </div>
+</div>
+
+<div class="modal-mask" id="setMaintModal">
+  <div class="modal" style="width:620px">
+    <div class="modal-h"><h3>守护进程与应急恢复</h3><button type="button" class="modal-x" onclick="closeSettingModal('setMaintModal')" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+    <div class="modal-body-scroll">
+  <div class="mgrid">
+    <div class="form-item"><label>核心服务控制</label><div class="actions"><button class="btn btn-sm" onclick="serviceCtrl('restart')">重启 KWAF 核心服务</button><button class="btn btn-sm" onclick="serviceCtrl('start')">启动 KWAF 核心服务</button></div></div>
+    <div class="form-item"><label>查看条款</label><div class="actions"><button class="btn btn-sm" onclick="openAgreementView()">查看用户协议</button></div></div>
+  </div>
+  <div class="alert alert-warn small"><b>应急关闭并恢复 Nginx：</b>立即释放 80/443 端口、从备份恢复所有 Nginx 原配置并平滑 reload，KWAF 管理服务仍驻留供后续开启。点击右上角更多菜单或下方按钮执行。</div>
+  <div class="actions"><button class="btn btn-danger-o" onclick="confirmEmergency()">一键应急关闭并恢复 Nginx</button></div>
+  <div class="form-help" style="margin-top:10px">终端快捷管理：在 SSH 输入 <code>kwaf</code> 打开交互菜单（支持 <code>kwaf status</code> / <code>kwaf restart</code> / <code>kwaf emergency</code>）。</div>
+</div>
+    <div class="modal-f"><button class="btn" onclick="closeModal('setMaintModal')">关闭</button></div>
+  </div>
+</div>
+
+<div class="modal-mask" id="setUninstallModal">
+  <div class="modal" style="width:620px">
+    <div class="modal-h"><h3>卸载 KWAF</h3><button type="button" class="modal-x" onclick="closeSettingModal('setUninstallModal')" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+    <div class="modal-body-scroll">
+  <div class="alert alert-danger small">卸载会先交还 80/443 端口并恢复 Nginx 原始配置（自动 <code>nginx -t</code> 校验），随后移除系统服务、左侧菜单、插件目录与 <code>/www/server/kwaf</code> 数据目录。<strong>宝塔面板、网站文件与数据库不受影响。</strong></div>
+  <div class="switch-line" style="margin:10px 0 6px"><input type="checkbox" id="chkUninstallRestoreConflicts" checked><span class="small" id="uninstallRestoreLabel">卸载时恢复已隔离的官方 WAF（btwaf）钩子（推荐）</span></span></div>
+  <div class="form-help" style="margin-bottom:6px" id="uninstallConflictHint">勾选后：若恢复官方 WAF 失败会<strong>中止卸载</strong>并完整保留备份，防止丢失原配置。即使不勾选，也会先把隔离备份转存到 <code>/root/kwaf_conflict_backups_*</code> 目录，不会被一并删除。</div>
+</div>
+    <div class="modal-f"><button class="btn" onclick="closeModal('setUninstallModal')">取消</button><button class="btn-danger btn" id="btnUninstallKwaf" onclick="confirmUninstallKWAF()">一键卸载 KWAF</button></div>
+  </div>
+</div>
+
 
 <script>
 window.KWAF_CSRF = "__KWAF_CSRF__";
@@ -1855,6 +2114,97 @@ function api(method, params, timeoutMs){
     });
   });
 }
+
+function updateSitesMiniStats(){
+  var b = 0, o = 0, off = 0;
+  (currentSites || []).forEach(function(x){
+    if (x.kwaf_mode === 'block') b++;
+    else if (x.kwaf_mode === 'observe') o++;
+    else off++;
+  });
+  var eb = document.getElementById('siteStatBlock'), eo = document.getElementById('siteStatObs'), ef = document.getElementById('siteStatOff');
+  if (eb) eb.textContent = b;
+  if (eo) eo.textContent = o;
+  if (ef) ef.textContent = off;
+}
+function renderBanAclSummaries(){
+  var wv = (document.getElementById('whitelistInput').value || '').split('\n').map(function(s){return s.trim();}).filter(Boolean);
+  var cv = (document.getElementById('blockCidrsInput').value || '').split(/[\s,;]+/).map(function(s){return s.trim();}).filter(Boolean);
+  var wm = document.getElementById('whiteListTileMeta'), cm = document.getElementById('cidrTileMeta');
+  if (wm) wm.innerHTML = wv.length
+    ? '<span class="badge b-green">已配置 ' + wv.length + ' 条</span><span class="mono">' + esc(wv.slice(0, 3).join('、')) + (wv.length > 3 ? ' ...' : '') + '</span>'
+    : '<span class="badge b-gray">尚未配置</span><span>建议添加办公出口 IP</span>';
+  if (cm) cm.innerHTML = cv.length
+    ? '<span class="badge b-red">已配置 ' + cv.length + ' 条</span><span class="mono">' + esc(cv.slice(0, 3).join('、')) + (cv.length > 3 ? ' ...' : '') + '</span>'
+    : '<span class="badge b-gray">未配置网段黑名单</span>';
+}
+async function openBanWhiteModal(){ openModal('banWhiteModal'); await loadWhitelistQuiet(); }
+async function openBanCidrModal(){ openModal('banCidrModal'); await loadBlockCidrsQuiet(); }
+async function saveWhitelistModal(){ var r = await saveWhitelist(); if (r && r.status) closeModal('banWhiteModal'); }
+async function saveBlockCidrsModal(){ var r = await saveBlockCidrs(); if (r && r.status) closeModal('banCidrModal'); }
+
+function lineCount(v){ return String(v || '').split(/[\n,;]+/).map(function(s){return s.trim();}).filter(Boolean); }
+function updateAclTileSummaries(){
+  var cn = document.getElementById('aclChinaOnly');
+  if (!cn) return;
+  var ccs = (typeof aclSelectedCC !== 'undefined' && aclSelectedCC) ? Array.from(aclSelectedCC) : [];
+  var gm = document.getElementById('aclGeoTileMeta');
+  if (gm) gm.innerHTML =
+    (ccs.length ? '<span class="badge b-red">已拦截 ' + ccs.length + ' 个国家/地区</span>' : '<span class="badge b-gray">未单独指定国家</span>') +
+    '<span>仅中国大陆：' + (cn.checked ? '<b>开</b>' : '关') + '</span> · <span>空 UA 拦截：' + (document.getElementById('aclBlockEmptyUA').checked ? '<b>开</b>' : '关') + '</span>';
+  var ub = lineCount(document.getElementById('aclBlockURIs').value), ua = lineCount(document.getElementById('aclAllowURIs').value);
+  var um = document.getElementById('aclUrlTileMeta');
+  if (um) um.innerHTML = '<span class="badge b-red">黑名单 ' + ub.length + ' 条</span><span class="badge b-green">白名单 ' + ua.length + ' 条</span>' +
+    (ub.length ? '<span class="mono">' + esc(ub.slice(0,2).join('、')) + (ub.length>2?' ...':'') + '</span>' : '');
+  var uas = lineCount(document.getElementById('aclBlockUAs').value);
+  var uam = document.getElementById('aclUaTileMeta');
+  if (uam) uam.innerHTML = uas.length
+    ? '<span class="badge b-red">已拦截 ' + uas.length + ' 个 UA 特征</span><span class="mono">' + esc(uas.slice(0,3).join('、')) + (uas.length>3?' ...':'') + '</span>'
+    : '<span class="badge b-gray">仅使用内置扫描器指纹库</span>';
+  var ms = getCheckedAclMethods();
+  var mm = document.getElementById('aclMethodTileMeta');
+  if (mm) mm.innerHTML = ms.length
+    ? '<span class="badge b-red">已禁用 ' + ms.length + ' 个方法</span>' + ms.map(function(m){ return '<span class="mono">' + esc(m) + '</span>'; }).join(' ')
+    : '<span class="badge b-green">未额外禁用方法</span><span>按默认规则放行</span>';
+}
+function openAclGeoModal(){ openModal('aclGeoModal'); loadAclTab(); }
+async function saveAclGeoModal(){ var r = await saveAclGeo(); if (r && r.status) { updateAclTileSummaries(); closeModal('aclGeoModal'); } }
+async function saveAclAllModal(mid){ var r = await saveAclAll(); if (r && r.status) { updateAclTileSummaries(); closeModal(mid); } }
+
+function quickSimSample(k){ openModal('toolSimModal'); fillSimSample(k); }
+function openReportModal(){ openModal('toolReportModal'); loadReportSummary(); }
+
+function badgeOn(on, onTxt, offTxt){ return on ? '<span class="badge b-green">' + onTxt + '</span>' : '<span class="badge b-gray">' + offTxt + '</span>'; }
+function refreshSettingSummaries(){
+  var el = function(id){ return document.getElementById(id); };
+  if (!el('cfgWebBlockStatus')) return;
+  el('stSumWeb').innerHTML = '<span class="badge b-blue">拦截码 ' + esc(el('cfgWebBlockStatus').value) + '</span><span>Body ' + esc(el('cfgBodyLimitKB').value || '-') + ' KB</span>' + badgeOn(el('cfgScannerBlock').checked, '扫描器拦截开', '扫描器拦截关');
+  el('stSumCC').innerHTML = badgeOn(el('cfgCCEnabled').checked, '已开启 CC 限速', '未开启') + '<span>' + esc(el('cfgCCMax').value) + ' 次 / ' + esc(el('cfgCCWindow').value) + ' 秒</span>';
+  el('stSumAutoBan').innerHTML = badgeOn(el('cfgAutoBanEnabled').checked, '已开启自动封禁', '未开启') + '<span>' + esc(el('cfgAutoBanThreshold').value) + ' 次 / ' + esc(el('cfgAutoBanWindow').value) + 's · 封 ' + esc(el('cfgAutoBanSec').value) + 's</span>';
+  el('stSumBrute').innerHTML = badgeOn(el('cfgBruteEnabled').checked, '已开启爆破防护', '未开启') + '<span>' + esc(el('cfgBruteMax').value) + ' 次 / ' + esc(el('cfgBruteWindow').value) + 's · 路径 ' + lineCount(el('cfgBrutePaths').value).length + ' 个</span>';
+  var bcc = lineCount(el('cfgBlockCountries').value).length;
+  el('stSumGeo').innerHTML = badgeOn(el('cfgChinaOnly').checked, '仅放行中国大陆', '未限制地域') + '<span>指定拦截代码 ' + bcc + ' 个 · 空 UA ' + (el('cfgBlockEmptyUA').checked ? '拦截' : '放行') + '</span>';
+  var dis = lineCount(el('cfgCRSDisabledRules').value).length;
+  el('stSumCrs').innerHTML = '<span class="badge b-blue">Paranoia L' + esc(el('cfgCRSParanoiaLevel').value) + '</span><span>已手动关闭 CRS 规则 ' + dis + ' 条</span>';
+  var tp = lineCount(el('cfgTrustedProxies').value).length;
+  el('stSumProxy').innerHTML = '<span class="badge b-blue">可信代理 ' + tp + ' 段</span><span>' + (el('cfgUpstreamTLSInsecure').checked ? '<b style="color:var(--warn-fg)">跳过回源证书校验</b>' : '严格校验回源证书') + '</span>';
+  el('stSumRuntime').innerHTML = '<span>回源超时 ' + esc(el('cfgUpstreamHeaderTimeoutSec').value) + 's</span>' + badgeOn(el('cfgShadowEnabled').checked, '影子模式开', '影子模式关');
+  el('stSumScreen').innerHTML = '<span class="badge b-gray">' + esc(el('cfgServerLabel').value || '-') + '</span><span>' + esc(el('cfgServerLat').value) + ', ' + esc(el('cfgServerLon').value) + '</span>';
+}
+function openSettingModal(mid){ openModal(mid); loadSettings(); }
+function closeSettingModal(mid){
+  closeModal(mid);
+  if (mid.indexOf('set') === 0 && mid !== 'setConflictModal' && mid !== 'setMaintModal' && mid !== 'setUninstallModal') {
+    loadSettings();
+  }
+}
+async function saveSettingsModal(mid){ var r = await saveSettings(); if (r && r.status) { closeModal(mid); refreshSettingSummaries(); } }
+function openConflictSettingsModal(){
+  openModal('setConflictModal');
+  if (!lastConflictScan) loadConflicts(false);
+}
+function openScreenMenuModal(){ openSettingModal('setScreenMenuModal'); loadMenuIntegration(false); }
+
 function closeModal(id){ document.getElementById(id).classList.remove('show'); }
 function openModal(id){ document.getElementById(id).classList.add('show'); }
 
@@ -1874,7 +2224,7 @@ function switchTab(tab){
   if (tab === 'overview') loadOverview();
   else if (tab === 'sites') loadSites();
   else if (tab === 'rules') { loadRules(); loadSettingsQuiet(); }
-  else if (tab === 'fp') loadFpTab('fpExcPane');
+  else if (tab === 'fp') loadFpTab(currentFpSub);
   else if (tab === 'bans') { loadBans(); loadWhitelistQuiet(); loadBlockCidrsQuiet(); }
   else if (tab === 'acl') loadAclTab();
   else if (tab === 'logs') loadEvents();
@@ -2056,6 +2406,7 @@ async function loadSites(){
   var r = await api('get_sites', {}, 20000);
   if (!r.status) { toast(r.msg || '读取站点失败', 'err'); return; }
   currentSites = r.sites || [];
+  updateSitesMiniStats();
   var activeCnt = currentSites.filter(function(s){ return s.kwaf_mode === 'block' || s.kwaf_mode === 'observe'; }).length;
   document.getElementById('sitesSummary').textContent = '共检测到 ' + currentSites.length + ' 个站点 · 已接入 KWAF ' + activeCnt + ' 个 · 全局代理监听：' + (r.proxy_enabled ? '开启' : '未开启');
 
@@ -2328,19 +2679,22 @@ async function loadBlockCidrsQuiet(){
   if (c && document.getElementById('blockCidrsInput')) {
     document.getElementById('blockCidrsInput').value = (c.block_cidrs || []).join('\n');
   }
+  renderBanAclSummaries();
 }
 async function saveBlockCidrs(){
   var raw = document.getElementById('blockCidrsInput').value;
   var items = raw.split(/[\s,;]+/).map(function(s){ return s.trim(); }).filter(Boolean);
   var r = await api('save_acl_config', {payload: JSON.stringify({block_cidrs: items})}, 45000);
   toast(r.msg || (r.status ? '已保存' : '保存失败'), r.status ? 'ok' : 'err');
+  if (r.status) renderBanAclSummaries();
+  return r;
 }
 async function addBan(){
   var ip = document.getElementById('banIpInput').value.trim();
   var sec = parseInt(document.getElementById('banSecSelect').value, 10);
   var r = await api('add_ban', {ip: ip, seconds: sec, reason: '管理员在控制台手动封禁'});
   toast(r.msg, r.status ? 'ok' : 'err');
-  if (r.status) { document.getElementById('banIpInput').value = ''; loadBans(); }
+  if (r.status) { document.getElementById('banIpInput').value = ''; closeModal('banAddModal'); loadBans(); }
 }
 async function removeBan(ip){
   var r = await api('remove_ban', {ip: ip});
@@ -2356,6 +2710,7 @@ async function quickBan(ip){
 async function loadWhitelistQuiet(){
   var cfgR = await fetchSettingsRaw();
   if (cfgR) document.getElementById('whitelistInput').value = (cfgR.whitelist || []).join('\n');
+  renderBanAclSummaries();
 }
 async function fetchSettingsRaw(){
   var r = await api('get_full_config', {});
@@ -2366,6 +2721,8 @@ async function saveWhitelist(){
   if (!lines.length) { toast('白名单不能为空，至少保留 127.0.0.1/32', 'err'); return; }
   var r = await api('save_whitelist', {whitelist: lines.join(',')}, 40000);
   toast(r.msg || (r.status ? '白名单已保存' : '保存失败'), r.status ? 'ok' : 'err');
+  if (r.status) renderBanAclSummaries();
+  return r;
 }
 
 async function loadEvents(silent){
@@ -2460,6 +2817,7 @@ async function loadSettings(){
   document.getElementById('cfgShadowAutoPromoteHours').value = (c.shadow_auto_promote_hours === undefined || c.shadow_auto_promote_hours === null) ? 24 : c.shadow_auto_promote_hours;
   document.getElementById('cfgMetricsListen').value = c.metrics_listen || '127.0.0.1:19190';
   toggleCCBanSec();
+  refreshSettingSummaries();
   loadUninstallConflictHint();
   loadMenuIntegration(false);
   pollCrsUpdateStatus(false);
@@ -2514,6 +2872,8 @@ async function saveSettings(){
   };
   var r = await api('update_settings', {payload: JSON.stringify(patch)}, 60000);
   toast(r.msg, r.status ? 'ok' : 'err');
+  if (r.status) refreshSettingSummaries();
+  return r;
 }
 
 var crsPollTimer = null;
@@ -2619,13 +2979,8 @@ function renderConflictAlert(r, page){
 
 function gotoConflictPane(showManual){
   switchTab('settings');
-  var btn = null;
-  document.querySelectorAll('#pane-settings .subnav button').forEach(function(b){
-    if ((b.getAttribute('onclick') || '').indexOf('setConflictPane') >= 0) btn = b;
-  });
-  switchSub(btn, 'setConflictPane');
-  loadConflicts(false);
-  if (showManual) toggleManualBox(true);
+  openConflictSettingsModal();
+  loadConflicts(false).then(function(){ if (showManual) toggleManualBox(true); });
 }
 
 function toggleManualBox(forceOpen){
@@ -2675,6 +3030,7 @@ function renderConflicts(r){
     '<div class="form-item" style="margin:0"><label>本次耗时 / 检查项</label><div style="font-size:22px;font-weight:700">' + Number(r.duration_ms || 0) + '<span style="font-size:12px;font-weight:400"> ms / ' + Number(r.checks_total || 0) + ' 项</span></div></div>' +
     '</div>';
   document.getElementById('conflictBtwafSummary').innerHTML = sumHtml;
+  var stc = document.getElementById('stSumConflict'); if (stc) stc.innerHTML = statusBadge + '<span class="small">阻断 ' + Number(r.blocker_count||0) + ' · 警告 ' + Number(r.warning_count||0) + '</span>';
   document.getElementById('btnQuarantineBtwaf').disabled = !b.hooks_active && !b.total_stats_active && !(document.getElementById('chkQuarantineTotal') && document.getElementById('chkQuarantineTotal').checked);
 
   var items = r.items || [];
@@ -2836,6 +3192,8 @@ function renderAclMethodBoxes(){
   box.innerHTML = ACL_METHODS.map(function(m){
     return '<label class="ck-inline"><input type="checkbox" data-acl-method="' + m + '" style="accent-color:var(--green)"> <span class="mono">' + m + '</span></label>';
   }).join('');
+
+  updateAclTileSummaries();
 }
 
 function getCheckedAclMethods(){
@@ -2854,6 +3212,7 @@ async function loadAclTab(){
   document.getElementById('aclBlockUAs').value = (c.block_uas || []).join('\n');
   var methods = c.block_methods || [];
   document.querySelectorAll('#aclMethodsBox input[data-acl-method]').forEach(function(i){ i.checked = methods.indexOf(i.getAttribute('data-acl-method')) >= 0; });
+  updateAclTileSummaries();
   ensureCountryData(function(list){
     if (list && list.length) {
       var seenCC = {};
@@ -2891,6 +3250,8 @@ function renderAclSelectedTags(){
   box.innerHTML = ccs.sort().map(function(cc){
     return '<span class="acl-tag"><b>' + esc(cc) + '</b> ' + esc(nameOf(cc)) + '<button type="button" onclick="toggleAclCountry(\'' + esc(cc) + '\')" title="移除">×</button></span>';
   }).join('');
+
+  updateAclTileSummaries();
 }
 
 function renderAclCountryGrid(){
@@ -2935,6 +3296,8 @@ async function saveAclGeo(){
   if (patch.china_only && !confirm('确认开启「仅放行中国大陆 IP」？拦截模式下将拒绝其他国家和地区来源，白名单 IP 不受影响。')) return;
   var r = await api('update_settings', {payload: JSON.stringify(patch)}, 60000);
   toast(r.msg || (r.status ? '地域策略已保存' : '保存失败'), r.status ? 'ok' : 'err');
+  if (r.status) updateAclTileSummaries();
+  return r;
 }
 
 async function saveAclAll(){
@@ -2946,6 +3309,8 @@ async function saveAclAll(){
   };
   var r = await api('save_acl_config', {payload: JSON.stringify(payload)}, 60000);
   toast(r.msg || (r.status ? '已保存并热生效' : '保存失败'), r.status ? 'ok' : 'err');
+  if (r.status) updateAclTileSummaries();
+  return r;
 }
 
 var SIM_SAMPLES = {
@@ -3020,6 +3385,7 @@ async function loadReportSummary(){
   var rules = (st.top_rules || []).slice(0, 5).map(function(x){ return (x.label || x.msg || x.rule_id) + '(' + x.count + ')'; });
   lines.push('Top 攻击类型：' + (rules.join('、') || '暂无'));
   document.getElementById('reportPreview').textContent = lines.join('\n');
+  var rtm = document.getElementById('reportTileMeta'); if (rtm) rtm.textContent = '累计拦截 ' + ((st.blocked||0) + (st.observed||0)) + ' · 当前封禁 ' + (st.active_bans||0) + ' IP';
   return r;
 }
 function copySecuritySummary(){
@@ -3084,18 +3450,25 @@ function advSwitchSub(btn, subId){
   loadAdvSub(subId);
 }
 function loadAdvSub(subId){
-  if (subId === 'advRolloutPane') { loadAdvRollout(); loadAdvConfigOnly(); refreshBypassPanel(); loadAdvPrecheckStatus(); }
+  if (subId === 'advRolloutPane') { loadAdvRollout(); loadAdvConfigOnly(); }
+  else if (subId === 'advOpsPane') { refreshBypassPanel(); loadAdvPrecheckStatus(); }
   else if (subId === 'advShieldPane') { loadAdvConfigOnly(); loadAdvParamStatus(); }
   else if (subId === 'advPatchPane') { loadAdvPatchSamples(); loadAdvFactoryPatches(); }
   else if (subId === 'advEdgePane') { loadAdvCfStatus(); loadAdvConfigOnly(); runAdvSslPrecheck(); }
   else if (subId === 'advClusterPane') { loadAdvCluster(); }
   else if (subId === 'advPackPane') { loadAdvLicenseStatus(); }
 }
-function loadAdvancedTab(force){
+function loadAdvancedTab(force){ loadAdvSub(currentAdvancedSubId()); }
+function currentAdvancedSubId(){
   var active = document.querySelector('#pane-advanced .subpane.active');
-  var subId = active ? active.id : 'advRolloutPane';
-  if (subId === 'advRolloutPane') { loadAdvRollout(); loadAdvConfigOnly(); refreshBypassPanel(); loadAdvPrecheckStatus(); }
-  else loadAdvSub(subId);
+  return active ? active.id : 'advRolloutPane';
+}
+function openAdvancedSub(subId){
+  switchTab('advanced');
+  var btns = document.querySelectorAll('#pane-advanced .subnav button');
+  for (var i = 0; i < btns.length; i++) {
+    if ((btns[i].getAttribute('onclick') || '').indexOf(subId) >= 0) { advSwitchSub(btns[i], subId); return; }
+  }
 }
 function advVal(id){ return document.getElementById(id).value; }
 function advChk(id){ return document.getElementById(id).checked; }
@@ -3694,7 +4067,7 @@ function bootKwafMain(){
   loadSites();
   (function(){
     var m = (location.hash || '').match(/^#tab-([a-z]+)$/);
-    var valid = ['overview','sites','rules','bans','acl','logs','tools','settings','advanced'];
+    var valid = ['overview','sites','rules','fp','bans','acl','logs','tools','settings','advanced'];
     if (m && valid.indexOf(m[1]) >= 0 && m[1] !== 'overview') switchTab(m[1]);
   })();
 }

@@ -2,6 +2,7 @@
 """KWAF 26.0.0 稳定性功能单元测试（全部 mock 外部进程/网络/系统路径，不触碰真实宝塔与系统）。"""
 import importlib.util
 import json
+import re
 import tempfile
 import time
 import types
@@ -148,6 +149,7 @@ class MenuSelfHealTests(unittest.TestCase):
         self.clean_main = 'var r="./router.js?v=1";e.innerHTML = `<symbol id="icon-home"></symbol>`;'
         self._write_clean_state()
 
+        self.orig_restart_panel = MENU.restart_panel
         patchers = [
             mock.patch.object(MENU, "restart_panel", return_value=None),
             mock.patch.object(MENU.subprocess, "run", return_value=types.SimpleNamespace(returncode=0, stdout="", stderr="")),
@@ -208,6 +210,73 @@ class MenuSelfHealTests(unittest.TestCase):
         self.assertTrue(res["skipped"])
         self.assertFalse(res["healed"])
         self.assertFalse(MENU.status()["menu.json"])
+
+    def test_repeated_apply_preserves_cache_keys_and_skips_restart(self):
+        """二次 apply 不得改写任何 ?v= 缓存键，也不得重启面板。"""
+        MENU.apply(restart=False)
+        tracked = ["MENU_JSON", "ROUTER_JS", "INDEX_JS", "MAIN_JS", "INDEX_HTML", "INIT_PY"]
+        snapshot = {k: Path(self.p[k]).read_text(encoding="utf-8") for k in tracked}
+        with mock.patch.object(MENU, "restart_panel", return_value=True) as rp:
+            MENU.apply(restart=True)
+            MENU.apply(restart=True)
+            rp.assert_not_called()
+        after = {k: Path(self.p[k]).read_text(encoding="utf-8") for k in tracked}
+        self.assertEqual(snapshot, after)
+
+    def test_frontend_only_heal_does_not_restart_panel(self):
+        """router.js 前端注入丢失时自愈只改前端文件，不重启面板进程。"""
+        MENU.apply(restart=False)
+        # 只破坏前端 router.js（模拟宝塔升级覆盖了前端路由文件，但后端文件未动）
+        Path(self.p["ROUTER_JS"]).write_text(self.clean_router, encoding="utf-8")
+        with mock.patch.object(MENU, "restart_panel", return_value=True) as rp:
+            res = MENU.ensure(restart=True)
+            self.assertTrue(res["healed"])
+            rp.assert_not_called()
+
+    def test_boot_placeholder_inserted_and_removed(self):
+        Path(self.p["INDEX_HTML"]).write_text('<div id=root></div><script src="./static/js/index.js?v=1"></script>', encoding="utf-8")
+        MENU.apply(restart=False)
+        html = Path(self.p["INDEX_HTML"]).read_text(encoding="utf-8")
+        self.assertIn(MENU.BOOT_BEGIN, html)
+        self.assertEqual(html.count("<div id=root>"), 1)
+        MENU.restore(restart=False)
+        html2 = Path(self.p["INDEX_HTML"]).read_text(encoding="utf-8")
+        self.assertNotIn(MENU.BOOT_BEGIN, html2)
+
+    def test_modulepreload_matches_import_urls_and_restores_cleanly(self):
+        js_dir = Path(self.p["MAIN_JS"]).parent
+        (js_dir / "element-plus-lib.js").write_text("console.log('el')", encoding="utf-8")
+        Path(self.p["MAIN_JS"]).write_text(
+            self.clean_main + 'from"./element-plus-lib.js?v=el123";import(`./router.js?v=oldr`);',
+            encoding="utf-8",
+        )
+        Path(self.p["ROUTER_JS"]).write_text(
+            self.clean_router + 'from"./vue-lib.js?v=vue1";import(`./panel-view-home.js?v=home1`)',
+            encoding="utf-8",
+        )
+        (js_dir / "vue-lib.js").write_text("", encoding="utf-8")
+        (js_dir / "panel-view-home.js").write_text("", encoding="utf-8")
+        MENU.apply(restart=False)
+        html = Path(self.p["INDEX_HTML"]).read_text(encoding="utf-8")
+        self.assertIn(MENU.PRELOAD_BEGIN, html)
+        self.assertIn('href="./static/js/element-plus-lib.js?v=el123"', html)
+        # router.js 版本键应为内容哈希而非 main.js 中过期的 v=oldr
+        m = re.search(r'href="(\./static/js/router\.js\?v=[^"]+)"', html)
+        self.assertIsNotNone(m)
+        self.assertIn(m.group(1).split("?v=")[1], Path(self.p["MAIN_JS"]).read_text(encoding="utf-8"))
+        self.assertNotIn("panel-view-ai", html)
+        html1 = html
+        MENU.apply(restart=False)
+        self.assertEqual(Path(self.p["INDEX_HTML"]).read_text(encoding="utf-8"), html1)
+        MENU.restore(restart=False)
+        self.assertNotIn(MENU.PRELOAD_BEGIN, Path(self.p["INDEX_HTML"]).read_text(encoding="utf-8"))
+
+    def test_restart_panel_health_retry(self):
+        with mock.patch.object(MENU.subprocess, "run", return_value=types.SimpleNamespace(returncode=0)) as run, \
+                mock.patch.object(MENU, "_wait_panel_ready", side_effect=[False, True]) as ready:
+            self.assertTrue(self.orig_restart_panel())
+            self.assertEqual(run.call_count, 2)
+            self.assertEqual(ready.call_count, 2)
 
 
 if __name__ == "__main__":

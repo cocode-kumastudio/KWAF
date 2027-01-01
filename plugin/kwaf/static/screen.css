@@ -6,6 +6,8 @@
 .bs-brand{display:flex;align-items:center;gap:12px;flex-shrink:0;white-space:nowrap}
 .bs-logo{width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,#0ea5e9,#2563eb);display:flex;align-items:center;justify-content:center;box-shadow:0 0 20px rgba(14,165,233,.45);flex:none}
 .bs-logo svg{width:23px;height:23px}
+.bs-logo-img{height:52px;width:auto;display:block}
+@media (max-width:1500px){.bs-logo-img{height:44px}}
 .bs-title{font-size:21px;font-weight:800;letter-spacing:2px;background:linear-gradient(90deg,#f8fafc,#7dd3fc);-webkit-background-clip:text;background-clip:text;color:transparent;white-space:nowrap}
 .bs-sub{font-size:10px;letter-spacing:3px;color:#60a5fa;opacity:.8;margin-top:2px}
 .bs-head-right{display:flex;align-items:center;gap:10px;flex-wrap:nowrap}
