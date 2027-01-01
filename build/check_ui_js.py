@@ -16,6 +16,8 @@ REQUIRED_IDS = [
     "cfgBodyLimitAction", "cfgUpstreamHeaderTimeoutSec", "cfgShadowEnabled", "cfgShadowRuleIDs",
     "cfgShadowAutoPromoteHours", "cfgMetricsListen", "vpShadow", "shadowBody", "shadowSummary",
     "latencyChart", "latSummary", "mirrorSiteSelect", "mirrorSummary", "masterNodesBody",
+    "pluginUpdateModal", "verPillBtn", "verPillDot", "kwafUpdCurVer", "kwafUpdLatestVer",
+    "kwafUpdTargetTag", "btnKwafUpdCheck", "btnKwafSelfUpdate", "kwafUpdStatusLine", "kwafUpdLogBox",
 ]
 
 REQUIRED_UI_MARKERS = [

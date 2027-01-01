@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="https://github.com/cocode-kumastudio/KWAF/blob/main/LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-blue.svg"></a>
-  <a href="https://github.com/cocode-kumastudio/KWAF/releases"><img alt="Version" src="https://img.shields.io/badge/version-27.1.1-brightgreen.svg"></a>
+  <a href="https://github.com/cocode-kumastudio/KWAF/releases"><img alt="Version" src="https://img.shields.io/badge/version-27.1.2-brightgreen.svg"></a>
   <img alt="Go" src="https://img.shields.io/badge/Go-1.23-00ADD8.svg">
   <img alt="OWASP CRS" src="https://img.shields.io/badge/OWASP%20CRS-4.18.0-orange.svg">
   <a href="https://github.com/cocode-kumastudio/KWAF/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/cocode-kumastudio/KWAF/actions/workflows/ci.yml/badge.svg"></a>
@@ -65,7 +65,7 @@ curl -sSO https://raw.githubusercontent.com/cocode-kumastudio/KWAF/main/install.
 常用参数：
 
 ```bash
-bash install.sh --version v27.1.1        # 指定安装某个版本
+bash install.sh --version v27.1.2        # 指定安装某个版本
 bash install.sh --build                  # 强制从源码编译
 bash install.sh --takeover example.com   # 安装后直接接管指定站点（可多次指定）
 ```
@@ -293,15 +293,15 @@ CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w -buildid="
 
 官方 Release 工作流会对同一源码连续构建两次并执行 `cmp -s` 字节一致性断言，同时发布 `BUILD_INFO.txt`（记录 Go 版本、参数与 SHA-256）和 `.sha256` 校验文件。
 
-你可以自行验证官方二进制与源码完全一致（Linux，Go 版本以目标 Release 的 `BUILD_INFO.txt` 为准；下面以 `v27.1.1` 为例，验证其他版本时替换标签即可）：
+你可以自行验证官方二进制与源码完全一致（Linux，Go 版本以目标 Release 的 `BUILD_INFO.txt` 为准；下面以 `v27.1.2` 为例，验证其他版本时替换标签即可）：
 
 ```bash
 go version  # 确认与 BUILD_INFO.txt 中的 Go 工具链版本完全一致
 git clone https://github.com/cocode-kumastudio/KWAF.git && cd KWAF
-git checkout v27.1.1
+git checkout v27.1.2
 (cd kwafd && CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o ../kwafd-self .)
 sha256sum kwafd-self
-curl -sSLO https://github.com/cocode-kumastudio/KWAF/releases/download/v27.1.1/kwafd-linux-amd64.sha256
+curl -sSLO https://github.com/cocode-kumastudio/KWAF/releases/download/v27.1.2/kwafd-linux-amd64.sha256
 cat kwafd-linux-amd64.sha256   # 与上面自行编译得到的 SHA-256 完全一致
 ```
 

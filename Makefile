@@ -19,6 +19,8 @@ verify:
 	python build/test_conflicts_plugin.py
 	python build/test_stability_plugin.py
 	python build/test_v264_plugin.py
+	python build/test_self_update.py
+	python update-server/test_update_api.py
 	python build/check_ui_js.py
 	python -c "from pathlib import Path;[compile(p.read_text(encoding='utf-8'),str(p),'exec') for p in [p for d in ('plugin/kwaf', 'plugin/kwaf/scripts') for p in Path(d).glob('*.py')]]"
 	bash -n build/build_secure.sh install.sh plugin/kwaf/install.sh plugin/kwaf/uninstall.sh plugin/kwaf/kwaf.sh plugin/kwaf/scripts/*.sh

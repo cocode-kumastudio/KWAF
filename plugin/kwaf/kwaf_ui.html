@@ -129,6 +129,18 @@ code{background:rgba(127,127,127,.1);color:var(--text);padding:1px 5px;border-ra
 .brand-badge svg{width:26px;height:26px;display:block;stroke:currentColor;fill:none}
 .brand h1{margin:0;font-family:var(--kwaf-font-head);font-size:20px;font-weight:600;line-height:1.2;display:flex;align-items:center;gap:10px;color:var(--text)}
 .ver-pill{font-size:11px;font-weight:500;background:var(--el-color-primary-light-9,var(--gray-bg));color:var(--green);padding:3px 8px;border-radius:var(--el-border-radius-small,4px);letter-spacing:0}
+button.ver-pill-btn{display:inline-flex;align-items:center;gap:6px;font-family:inherit;font-size:12px;line-height:1.4;padding:4px 10px;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--text);transition:border-color .18s,background .18s,color .18s}
+button.ver-pill-btn:hover{border-color:var(--green);color:var(--green)}
+button.ver-pill-btn.has-update{border-color:#f59e0b;background:var(--warn-bg);color:var(--warn-fg)}
+.ver-pill-dot{display:none;width:7px;height:7px;border-radius:50%;background:#f59e0b;flex:none}
+.kwaf-upd-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.kwaf-upd-cell{padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--th-bg,var(--gray-bg))}
+.kwaf-upd-cell .lbl{font-size:12px;color:var(--muted);margin-bottom:4px}
+.kwaf-upd-cell .val{font-size:15px;font-weight:600;color:var(--text);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.kwaf-upd-pre{white-space:pre-wrap;word-break:break-word;margin:6px 0 0;padding:10px 12px;max-height:200px;overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--th-bg,var(--gray-bg));color:var(--text);font-family:inherit;font-size:12px;line-height:1.6}
+#kwafUpdLogDetails{margin-top:10px;font-size:12px}
+#kwafUpdLogDetails summary{cursor:pointer;color:var(--muted);padding:4px 0}
+#kwafUpdLogBox{white-space:pre-wrap;word-break:break-all;margin:6px 0 0;padding:10px 12px;max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:6px;background:#0f172a;color:#d1e7dd;font-family:Consolas,monospace;font-size:11.5px;line-height:1.5}
 .brand p{margin:4px 0 0;color:var(--subtle);font-size:12.5px}
 .top-status{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:var(--el-border-radius-small,4px);font-size:12px;font-weight:500;line-height:1.4}
@@ -637,7 +649,7 @@ input,select,textarea{font-size:var(--type-body);max-width:100%}
       <img class="brand-logo brand-logo-light" src="/kwaf/static/brand_logo_light.png" alt="KWAF 网站防火墙 · 出品 酷码工作室 cocode">
       <img class="brand-logo brand-logo-dark" src="/kwaf/static/brand_logo_dark.png" alt="KWAF 网站防火墙 · 出品 酷码工作室 cocode">
     </div>
-    <div class="brand-side"><span class="ver-pill">v__KWAF_VERSION__</span></div>
+    <div class="brand-side"><button type="button" class="ver-pill ver-pill-btn" id="verPillBtn" title="查看版本与检查更新" onclick="openPluginUpdateModal()"><span>v__KWAF_VERSION__</span><span class="ver-pill-dot" id="verPillDot"></span></button></div>
   </div>
   <div class="top-status">
     <span class="pill pill-gray" id="pillEngine">引擎检测中…</span>
@@ -1763,6 +1775,45 @@ input,select,textarea{font-size:var(--type-body);max-width:100%}
   </div>
 </div>
     <div class="modal-f"><button class="btn" onclick="closeModal('crsCenterModal')">关闭</button></div>
+  </div>
+</div>
+
+<div class="modal-mask" id="pluginUpdateModal">
+  <div class="modal" style="width:740px">
+    <div class="modal-h"><h3>KWAF 版本更新与在线升级</h3><button type="button" class="modal-x" onclick="closeModal('pluginUpdateModal')" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+    <div class="modal-body-scroll">
+      <div class="kwaf-upd-grid">
+        <div class="kwaf-upd-cell"><div class="lbl">当前安装版本</div><div class="val mono" id="kwafUpdCurVer">__KWAF_VERSION__</div></div>
+        <div class="kwaf-upd-cell"><div class="lbl">最新正式版本</div><div class="val mono" id="kwafUpdLatestVer">检查中...</div></div>
+        <div class="kwaf-upd-cell"><div class="lbl">版本状态</div><div class="val"><span class="badge b-gray" id="kwafUpdBadge">未检查</span></div></div>
+      </div>
+      <div id="kwafUpdStatusLine" class="alert alert-info small" style="margin-bottom:12px">正在连接更新服务...</div>
+      <div class="form-item" id="kwafUpdNotesWrap" style="display:none">
+        <label>版本更新说明</label>
+        <pre class="kwaf-upd-pre" id="kwafUpdNotes"></pre>
+      </div>
+      <div class="form-item" style="margin-top:12px">
+        <label>升级目标版本</label>
+        <input type="text" id="kwafUpdTargetTag" class="mono" placeholder="默认留空自动使用最新正式版">
+        <div class="form-help">默认升级到最新正式版；升级过程保留现有配置、自定义规则、OWASP CRS 版本与所有站点防护模式。</div>
+      </div>
+      <details style="margin-bottom:10px;font-size:12.5px">
+        <summary style="cursor:pointer;color:var(--muted)">高级选项：GitHub 下载加速</summary>
+        <div class="form-item" style="margin-top:8px;margin-bottom:0">
+          <input type="text" id="kwafUpdGhProxy" class="mono" placeholder="留空直连 GitHub，或填写加速前缀如 https://ghfast.top">
+        </div>
+      </details>
+      <div class="actions" style="display:flex;flex-wrap:wrap;gap:8px">
+        <button class="btn" id="btnKwafUpdCheck" onclick="checkPluginUpdateUI(true)">检查更新</button>
+        <button class="btn btn-primary" id="btnKwafSelfUpdate" onclick="startPluginSelfUpdateUI()">立即升级</button>
+        <button class="btn" id="btnKwafReloadPage" style="display:none" onclick="location.reload()">刷新面板加载新版</button>
+        <a class="btn" id="kwafUpdReleaseLink" href="https://github.com/cocode-kumastudio/KWAF/releases" target="_blank" rel="noopener">Release 页面</a>
+      </div>
+      <div id="kwafUpdLogDetails" style="display:none">
+        <details open><summary style="cursor:pointer;color:var(--muted);padding:4px 0">后台执行日志</summary><pre id="kwafUpdLogBox" style="white-space:pre-wrap;word-break:break-all;margin:6px 0 0;padding:10px 12px;max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--th-bg,var(--gray-bg));color:var(--text);font-family:Consolas,monospace;font-size:12px;line-height:1.5">-</pre></details>
+      </div>
+    </div>
+    <div class="modal-f"><button class="btn" onclick="closeModal('pluginUpdateModal')">关闭</button></div>
   </div>
 </div>
 
@@ -4446,6 +4497,208 @@ async function testAdvSpiderIP(){
   box.innerHTML = verified ? '<span class="badge b-green">已确认是官方搜索引擎蜘蛛</span> ' + esc(detail) : '<span class="badge b-gray">未通过蜘蛛核验</span> ' + esc(detail);
 }
 
+var kwafUpdPollTimer = null;
+var kwafUpdWasRunning = false;
+var kwafUpdErrCount = 0;
+var kwafUpdReloadTimer = null;
+var kwafLastUpdateInfo = null;
+
+function applyVerBadge(hasUpdate, latestVer, taskRunning){
+  var btn = document.getElementById('verPillBtn');
+  var dot = document.getElementById('verPillDot');
+  if (!btn) return;
+  btn.classList.toggle('has-update', !!hasUpdate);
+  if (dot) dot.style.display = hasUpdate ? 'inline-block' : 'none';
+  if (taskRunning) {
+    btn.title = 'KWAF 正在后台升级，点击查看进度';
+  } else if (hasUpdate) {
+    btn.title = '发现新版本 v' + (latestVer || '') + '，点击检查并升级';
+  } else {
+    btn.title = '当前已是最新版本（点击查看版本详情）';
+  }
+}
+
+function silentCheckUpdateBadge(){
+  setTimeout(function(){
+    api('check_plugin_update', {}, 15000).then(function(r){
+      if (r && r.status) {
+        var tr = !!(r.task && r.task.running);
+        applyVerBadge(!!r.update_available, r.latest_version, tr);
+      }
+    }).catch(function(){});
+  }, 2500);
+}
+
+function setKwafUpdLine(cls, text){
+  var el = document.getElementById('kwafUpdStatusLine');
+  if (!el) return;
+  el.className = 'alert ' + (cls || 'alert-info') + ' small';
+  el.textContent = text;
+}
+
+function renderSelfUpdateTask(task, updateInfo){
+  var lineRunning = !!(task && task.running);
+  var btnUpd = document.getElementById('btnKwafSelfUpdate');
+  var btnChk = document.getElementById('btnKwafUpdCheck');
+  var btnReload = document.getElementById('btnKwafReloadPage');
+  var logWrap = document.getElementById('kwafUpdLogDetails');
+  var logBox = document.getElementById('kwafUpdLogBox');
+  var targetInput = document.getElementById('kwafUpdTargetTag');
+  var curEl = document.getElementById('kwafUpdCurVer');
+  if (curEl && task && task.installed_version) curEl.textContent = task.installed_version;
+
+  if (lineRunning) {
+    kwafUpdWasRunning = true;
+    kwafUpdErrCount = 0;
+    if (btnUpd) { btnUpd.disabled = true; btnUpd.textContent = '后台升级中...'; }
+    if (btnChk) btnChk.disabled = true;
+    if (targetInput) targetInput.disabled = true;
+    if (btnReload) btnReload.style.display = 'none';
+    if (logWrap) logWrap.style.display = 'block';
+    if (logBox && task.log_tail) {
+      logBox.textContent = task.log_tail;
+      logBox.scrollTop = logBox.scrollHeight;
+    }
+    setKwafUpdLine('alert-info', (task.message || '正在后台升级...') + '（目标 ' + (task.target || '-') + '）');
+    applyVerBadge(updateInfo ? !!updateInfo.update_available : false, updateInfo && updateInfo.latest_version, true);
+    if (!kwafUpdPollTimer) kwafUpdPollTimer = setInterval(function(){ pollPluginSelfUpdate(false); }, 3000);
+    return;
+  }
+
+  if (kwafUpdPollTimer) { clearInterval(kwafUpdPollTimer); kwafUpdPollTimer = null; }
+  if (btnUpd) { btnUpd.disabled = false; btnUpd.textContent = '立即升级'; }
+  if (btnChk) btnChk.disabled = false;
+  if (targetInput) targetInput.disabled = false;
+
+  if (task && task.log_tail) {
+    if (logWrap) logWrap.style.display = 'block';
+    if (logBox) logBox.textContent = task.log_tail;
+  }
+
+  if (kwafUpdWasRunning || (task && (task.finished_at || task.message))) {
+    if (kwafUpdWasRunning) {
+      kwafUpdWasRunning = false;
+      if (task.ok) {
+        toast(task.message || 'KWAF 升级成功', 'ok');
+        setKwafUpdLine('alert-ok', (task.message || '升级成功') + ' · 4 秒后自动刷新页面加载新版界面');
+        if (btnReload) btnReload.style.display = 'inline-block';
+        if (kwafUpdReloadTimer) clearTimeout(kwafUpdReloadTimer);
+        kwafUpdReloadTimer = setTimeout(function(){ location.reload(); }, 4000);
+      } else {
+        toast(task.message || '升级未完成', 'err');
+        setKwafUpdLine('alert-danger', (task.message || '升级未完成') + '（可展开下方日志查看详情或重试）');
+      }
+      return;
+    }
+    if (task.ok && task.target) {
+      setKwafUpdLine('alert-ok', task.message || ('最近已成功升级到 ' + task.target));
+      if (btnReload) btnReload.style.display = 'inline-block';
+    } else if (task.stale || task.ok === false) {
+      setKwafUpdLine('alert-warn', task.message || '上次升级未成功完成');
+    }
+  }
+}
+
+function checkPluginUpdateUI(manual){
+  var btn = document.getElementById('btnKwafUpdCheck');
+  if (btn) btn.disabled = true;
+  setKwafUpdLine('alert-info', '正在通过更新服务检查最新版本...');
+  api('check_plugin_update', manual ? {force: 1} : {}, 22000).then(function(r){
+    if (btn) btn.disabled = false;
+    if (!r || !r.status) {
+      setKwafUpdLine('alert-danger', '检查更新失败：' + ((r && r.msg) || '网络或服务异常'));
+      return;
+    }
+    kwafLastUpdateInfo = r;
+    var curEl = document.getElementById('kwafUpdCurVer');
+    var latEl = document.getElementById('kwafUpdLatestVer');
+    var badge = document.getElementById('kwafUpdBadge');
+    
+    tagInput = document.getElementById('kwafUpdTargetTag');
+    var notesWrap = document.getElementById('kwafUpdNotesWrap');
+    var notesPre = document.getElementById('kwafUpdNotes');
+    var link = document.getElementById('kwafUpdReleaseLink');
+    if (curEl) curEl.textContent = r.current_version || '-';
+    if (latEl) latEl.textContent = r.tag_name || ('v' + (r.latest_version || ''));
+    if (badge) {
+      badge.className = 'badge ' + (r.update_available ? 'b-amber' : 'b-green');
+      badge.textContent = r.update_available ? '有新版本可用' : '当前已是最新版本';
+    }
+    if (tagInput && document.activeElement !== tagInput) tagInput.value = r.tag_name || ('v' + r.latest_version);
+    if (notesWrap && notesPre) {
+      if (r.notes && r.notes.trim()) {
+        notesWrap.style.display = 'block';
+        notesPre.textContent = r.notes.length > 6000 ? r.notes.slice(0, 6000) + '\n...(完整说明见 Release 页面)' : r.notes;
+      } else {
+        notesWrap.style.display = 'none';
+      }
+    }
+    if (link && r.html_url) link.href = r.html_url;
+    applyVerBadge(!!r.update_available, r.latest_version, !!(r.task && r.task.running));
+    if (!(r.task && r.task.running)) {
+      if (r.update_available) {
+        setKwafUpdLine('alert-warn', '发现新版本 ' + r.tag_name + '（当前 ' + r.current_version + '）。点击下方「立即升级」可在后台自动完成安装并保留全部配置。' + (r.stale_cache ? '（当前为缓存数据）' : ''));
+      } else {
+        setKwafUpdLine('alert-ok', '当前已是最新版本 v' + r.current_version + '。数据来源：' + (r.source === 'github' ? 'GitHub Releases（备用源）' : 'waf.kuma2.cn 更新服务') + '。');
+      }
+    }
+    if (r.task) renderSelfUpdateTask(r.task, r);
+  });
+}
+
+function openPluginUpdateModal(){
+  openModal('pluginUpdateModal');
+  pollPluginSelfUpdate(false);
+  checkPluginUpdateUI(true);
+}
+
+function startPluginSelfUpdateUI(){
+  var tagInput = document.getElementById('kwafUpdTargetTag');
+  var tag = (tagInput.value || '').trim();
+  var ghProxy = (document.getElementById('kwafUpdGhProxy').value || '').trim();
+  if (!tag && kwafLastUpdateInfo) tag = kwafLastUpdateInfo.tag_name || '';
+  if (!tag) { toast('请先点击「检查更新」获取最新版本号，或手动填写目标版本', 'err'); return; }
+  if (!/^v?\d+\.\d+\.\d+$/.test(tag)) { toast('版本号格式不正确（格式：x.y.z 或 vx.y.z）', 'err'); return; }
+  if (!confirm('确认将 KWAF 在线升级到 ' + tag + '？\n\n升级内容：kwafd 核心程序 + 宝塔插件全部文件\n保留范围：现有配置、自定义规则、CRS 规则库、全部站点防护模式与当前端口接管状态\n耗时预计：约 1-3 分钟（后台执行，期间核心服务会短暂重启）\n完成后：自动核对版本与健康状态并刷新当前面板页面。')) return;
+
+  document.getElementById('btnKwafSelfUpdate').disabled = true;
+  api('start_plugin_self_update', {tag: tag, gh_proxy: ghProxy}, 30000).then(function(r){
+    toast(r.msg || (r.status ? '已启动升级任务' : '启动失败'), r && r.status ? 'ok' : 'err');
+    if (r && r.status) {
+      kwafUpdWasRunning = true;
+      kwafUpdErrCount = 0;
+      if (!kwafUpdPollTimer) kwafUpdPollTimer = setInterval(function(){ pollPluginSelfUpdate(false); }, 3000);
+      pollPluginSelfUpdate(false);
+    } else {
+      document.getElementById('btnKwafSelfUpdate').disabled = false;
+      if (r && r.update) renderSelfUpdateTask(r.update, kwafLastUpdateInfo);
+    }
+  });
+}
+
+function pollPluginSelfUpdate(manual) {
+  api('get_plugin_self_update_status', {}, 15000).then(function(r){
+    if (!r || !r.status || !r.update) {
+      if (kwafUpdWasRunning) {
+        kwafUpdErrCount++;
+        if (kwafUpdErrCount <= 25) {
+          setKwafUpdLine('alert-info', '正在等待面板服务恢复（若面板刚刚重启属正常现象）...');
+          return;
+        }
+        kwafUpdWasRunning = false;
+        if (kwafUpdPollTimer) { clearInterval(kwafUpdPollTimer); kwafUpdPollTimer = null; }
+        document.getElementById('btnKwafSelfUpdate').disabled = false;
+        document.getElementById('kwafUpdTargetTag').disabled = false;
+        setKwafUpdLine('alert-warn', '多次重连面板未成功，请点击「刷新面板加载新版」查看升级后的实际状态。');
+        document.getElementById('btnKwafReloadPage').style.display = 'inline-block';
+      }
+      return;
+    }
+    kwafUpdErrCount = 0;
+    renderSelfUpdateTask(r.update, kwafLastUpdateInfo);
+  });
+}
+
 var kwafBooted = false;
 function bootKwafMain(){
   if (kwafBooted) return;
@@ -4453,6 +4706,7 @@ function bootKwafMain(){
   toggleOvTimer();
   loadOverview();
   loadSites();
+  if (typeof silentCheckUpdateBadge === 'function') silentCheckUpdateBadge();
   (function(){
     var m = (location.hash || '').match(/^#tab-([a-z]+)$/);
     var valid = ['overview','sites','rules','fp','bans','acl','logs','tools','settings','advanced'];

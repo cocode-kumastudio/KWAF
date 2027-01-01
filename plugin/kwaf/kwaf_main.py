@@ -13,7 +13,11 @@ import socket
 import sqlite3
 import subprocess
 import sys
+import threading
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 
 PLUGIN_DIR = os.path.dirname(os.path.abspath(__file__))
 SOCKET_PATH = "/run/kwaf/kwafd.sock"
@@ -329,6 +333,191 @@ def _write_crs_status(obj):
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(obj, f, ensure_ascii=False)
     os.replace(tmp, _CRS_STATUS_PATH)
+
+
+# ==================== 面板在线检查与一键升级 ====================
+_SELF_UPDATE_API = "https://waf.kuma2.cn/api/update/check"
+_SELF_UPDATE_GH_LATEST = "https://api.github.com/repos/cocode-kumastudio/KWAF/releases/latest"
+_SELF_UPDATE_REPO = "cocode-kumastudio/KWAF"
+_SELF_UPDATE_INSTALL_URL_TMPL = "https://github.com/cocode-kumastudio/KWAF/releases/download/%s/install.sh"
+_SELF_UPDATE_STATUS_PATH = os.path.join(_KWAF_HOME, "data", "self_update_status.json")
+_SELF_UPDATE_LOG_PATH = os.path.join(_KWAF_HOME, "data", "self_update.log")
+_SELF_UPDATE_CACHE_TTL = 120
+_SELF_UPDATE_CACHE = {"ts": 0.0, "data": None}
+_SELF_UPDATE_CACHE_LOCK = threading.Lock()
+
+
+def _read_plugin_version():
+    try:
+        with open(os.path.join(PLUGIN_DIR, "info.json"), "r", encoding="utf-8") as f:
+            return str(json.load(f).get("versions", "")).strip() or "0.0.0"
+    except Exception:
+        return "0.0.0"
+
+
+def _ver_tuple(v):
+    nums = []
+    for part in str(v or "").strip().lstrip("vV").split(".")[:3]:
+        m = re.match(r"^(\d+)", part)
+        nums.append(int(m.group(1)) if m else 0)
+    while len(nums) < 3:
+        nums.append(0)
+    return tuple(nums)
+
+
+def _http_get_json(url, timeout=8):
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "KWAF-Panel-Updater/" + _read_plugin_version(),
+        "Accept": "application/json",
+    })
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        raw = resp.read(2 * 1024 * 1024)
+    return json.loads(raw.decode("utf-8", "replace"))
+
+
+def _fetch_update_info(current, force=False):
+    """优先查询 waf.kuma2.cn 更新服务，失败回退 GitHub latest release；120s 结果缓存。"""
+    now = time.time()
+    with _SELF_UPDATE_CACHE_LOCK:
+        cached = _SELF_UPDATE_CACHE.get("data")
+        if not force and cached and now - float(_SELF_UPDATE_CACHE.get("ts") or 0) < _SELF_UPDATE_CACHE_TTL:
+            d = dict(cached)
+            d["current_version"] = current
+            d["update_available"] = _ver_tuple(d.get("latest_version")) > _ver_tuple(current)
+            return d
+
+    result = None
+    errors = []
+    try:
+        url = _SELF_UPDATE_API + "?current=" + urllib.parse.quote(str(current or "0.0.0"))
+        d = _http_get_json(url, timeout=8)
+        latest = str(d.get("latest_version") or "").strip().lstrip("vV")
+        if (d.get("ok") or d.get("status")) and re.fullmatch(r"\d+\.\d+\.\d+", latest):
+            tag = "v" + latest
+            install_sha = ""
+            for a in d.get("assets") or []:
+                if isinstance(a, dict) and a.get("name") == "install.sh" and a.get("sha256"):
+                    install_sha = str(a["sha256"]).strip().lower()
+                    break
+            install_url = str((d.get("packages") or {}).get("install_script") or "")
+            allowed_prefix = "https://github.com/%s/releases/download/" % _SELF_UPDATE_REPO
+            if not install_url.startswith(allowed_prefix):
+                install_url = _SELF_UPDATE_INSTALL_URL_TMPL % tag
+            result = {
+                "ok": True,
+                "current_version": current,
+                "latest_version": latest,
+                "tag_name": tag,
+                "update_available": _ver_tuple(latest) > _ver_tuple(current),
+                "notes": str(d.get("notes") or d.get("body") or "")[:12000],
+                "html_url": str(d.get("html_url") or ("https://github.com/%s/releases/latest" % _SELF_UPDATE_REPO)),
+                "published_at": str(d.get("published_at") or ""),
+                "source": "waf.kuma2.cn",
+                "stale_cache": bool(d.get("stale")),
+                "install_url": install_url,
+                "install_sha256": install_sha,
+            }
+    except Exception as e:
+        errors.append("更新服务连接失败（%s）" % str(e)[:120])
+
+    if result is None:
+        try:
+            d = _http_get_json(_SELF_UPDATE_GH_LATEST, timeout=8)
+            latest = str(d.get("tag_name") or "").strip().lstrip("vV")
+            if re.fullmatch(r"\d+\.\d+\.\d+", latest):
+                tag = "v" + latest
+                install_url = _SELF_UPDATE_INSTALL_URL_TMPL % tag
+                for a in d.get("assets") or []:
+                    u = str(a.get("browser_download_url") or "") if isinstance(a, dict) else ""
+                    if a.get("name") == "install.sh" and u.startswith("https://github.com/"):
+                        install_url = u
+                        break
+                result = {
+                    "ok": True,
+                    "current_version": current,
+                    "latest_version": latest,
+                    "tag_name": tag,
+                    "update_available": _ver_tuple(latest) > _ver_tuple(current),
+                    "notes": str(d.get("body") or "")[:12000],
+                    "html_url": str(d.get("html_url") or ("https://github.com/%s/releases/latest" % _SELF_UPDATE_REPO)),
+                    "published_at": str(d.get("published_at") or ""),
+                    "source": "github",
+                    "stale_cache": False,
+                    "install_url": install_url,
+                    "install_sha256": "",
+                }
+        except Exception as e:
+            errors.append("GitHub 备用源连接失败（%s）" % str(e)[:120])
+
+    if result is not None:
+        with _SELF_UPDATE_CACHE_LOCK:
+            _SELF_UPDATE_CACHE["ts"] = time.time()
+            _SELF_UPDATE_CACHE["data"] = dict(result)
+        return result
+
+    with _SELF_UPDATE_CACHE_LOCK:
+        if _SELF_UPDATE_CACHE.get("data"):
+            d = dict(_SELF_UPDATE_CACHE["data"])
+            d["current_version"] = current
+            d["stale_cache"] = True
+            d["update_available"] = _ver_tuple(d.get("latest_version")) > _ver_tuple(current)
+            return d
+    return {"ok": False, "error": "；".join(errors) or "无法获取最新版本信息"}
+
+
+def _read_self_update_status():
+    try:
+        with open(_SELF_UPDATE_STATUS_PATH, "r", encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def _write_self_update_status(obj):
+    os.makedirs(os.path.dirname(_SELF_UPDATE_STATUS_PATH), exist_ok=True)
+    tmp = _SELF_UPDATE_STATUS_PATH + ".tmp.%d" % os.getpid()
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False)
+    os.replace(tmp, _SELF_UPDATE_STATUS_PATH)
+
+
+def _read_tail_lines(path, max_chars=3500):
+    try:
+        size = os.path.getsize(path)
+        with open(path, "rb") as f:
+            if size > max_chars * 3:
+                f.seek(-max_chars * 3, os.SEEK_END)
+            data = f.read().decode("utf-8", "replace")
+        return data[-max_chars:]
+    except Exception:
+        return ""
+
+
+def _self_update_status_snapshot():
+    st = _read_self_update_status()
+    installed = _read_plugin_version()
+    if st.get("running"):
+        pid = int(st.get("pid") or 0)
+        started = float(st.get("started_at") or 0)
+        age = max(0.0, time.time() - started)
+        target_ver = str(st.get("target") or "").lstrip("vV")
+        dead = (pid > 0 and age > 8 and not _pid_alive(pid)) or (pid <= 0 and age > 30)
+        if dead:
+            st["running"] = False
+            if target_ver and target_ver == installed:
+                st["ok"] = True
+                st["recovered"] = True
+                st["message"] = "已升级到 v%s（后台任务在面板重启/结束后确认完成）" % target_ver
+            else:
+                st["ok"] = False
+                st["stale"] = True
+                st["message"] = "上次升级后台进程异常退出，当前插件版本 %s；可查看日志尾部排查或重新发起升级" % installed
+            st["finished_at"] = time.time()
+            _write_self_update_status(st)
+    st["log_tail"] = _read_tail_lines(_SELF_UPDATE_LOG_PATH, 3500)
+    st["installed_version"] = installed
+    return st
 
 
 
@@ -1185,6 +1374,131 @@ rm -f /tmp/kwaf_uninstall_clean.sh
             "update": st,
             "crs_version": h.get("crs_version", ""),
             "crs_files": h.get("crs_files", 0),
+        }
+
+    # ==================== 在线检查与一键升级（对接 waf.kuma2.cn 更新服务） ====================
+    def check_plugin_update(self, get=None):
+        force = _to_bool(_get(get, "force", False))
+        cur = _read_plugin_version()
+        info = _fetch_update_info(cur, force=force)
+        task = _self_update_status_snapshot()
+        if not info.get("ok"):
+            return {
+                "status": False,
+                "msg": info.get("error") or "检查更新失败，请稍后重试",
+                "current_version": cur,
+                "task": task,
+            }
+        return {
+            "status": True,
+            "msg": "发现新版本 v%s" % info["latest_version"] if info.get("update_available") else "当前已是最新版本",
+            "current_version": cur,
+            "latest_version": info.get("latest_version", ""),
+            "tag_name": info.get("tag_name", ""),
+            "update_available": bool(info.get("update_available")),
+            "notes": info.get("notes", ""),
+            "html_url": info.get("html_url", ""),
+            "published_at": info.get("published_at", ""),
+            "source": info.get("source", ""),
+            "stale_cache": bool(info.get("stale_cache")),
+            "install_sha256": info.get("install_sha256", ""),
+            "task": task,
+        }
+
+    def start_plugin_self_update(self, get=None):
+        cur = _read_plugin_version()
+        raw_tag = str(_get(get, "tag", "") or "").strip()
+        if raw_tag:
+            if not re.fullmatch(r"v?\d+\.\d+\.\d+", raw_tag):
+                return {"status": False, "msg": "目标版本号格式不正确（应为 vX.Y.Z 或 X.Y.Z）"}
+            tag = "v" + raw_tag.lstrip("vV")
+        else:
+            latest_info = _fetch_update_info(cur, force=True)
+            if not latest_info.get("ok"):
+                return {"status": False, "msg": latest_info.get("error") or "无法获取最新版本号"}
+            tag = latest_info.get("tag_name") or ""
+            if not tag:
+                return {"status": False, "msg": "未获取到可升级的版本标签"}
+
+        target_ver = tag.lstrip("vV")
+        if _ver_tuple(target_ver) < _ver_tuple(cur):
+            return {"status": False, "msg": "目标版本 %s 低于当前版本 %s，已阻止降级安装" % (tag, cur)}
+
+        st = _self_update_status_snapshot()
+        if st.get("running"):
+            return {"status": False, "msg": "已有 KWAF 升级任务正在后台执行，请勿重复提交", "update": st}
+
+        crs_st = _read_crs_status()
+        if crs_st.get("running"):
+            pid = int(crs_st.get("pid") or 0)
+            age = time.time() - float(crs_st.get("started_at") or 0)
+            if (pid > 0 and _pid_alive(pid)) or (pid <= 0 and age < 20):
+                return {"status": False, "msg": "CRS 规则库正在后台更新，请等待 CRS 更新完成后再升级 KWAF"}
+
+        gh_proxy = str(_get(get, "gh_proxy", "") or "").strip().rstrip("/")
+        if gh_proxy and not re.fullmatch(r"https://[a-zA-Z0-9.-]+(?::\d{1,5})?", gh_proxy):
+            return {"status": False, "msg": "加速前缀格式不正确，应为 https:// 开头的域名（如 https://ghfast.top）"}
+
+        runner_py = os.path.join(PLUGIN_DIR, "scripts", "self_update_runner.py")
+        if not os.path.isfile(runner_py):
+            alt = os.path.join(_KWAF_HOME, "scripts", "self_update_runner.py")
+            if os.path.isfile(alt):
+                runner_py = alt
+        if not os.path.isfile(runner_py):
+            return {"status": False, "msg": "升级后台执行器 self_update_runner.py 缺失，请重新安装插件"}
+
+        expected_sha = ""
+        with _SELF_UPDATE_CACHE_LOCK:
+            cached = _SELF_UPDATE_CACHE.get("data") or {}
+            if cached.get("tag_name") == tag and cached.get("install_sha256"):
+                expected_sha = str(cached["install_sha256"])
+
+        os.makedirs(os.path.dirname(_SELF_UPDATE_LOG_PATH), exist_ok=True)
+        started = time.time()
+        initial = {
+            "running": True, "pid": 0, "target": tag, "from_version": cur,
+            "phase": "prepare", "started_at": started,
+            "message": "正在启动升级到 %s 的后台任务..." % tag,
+        }
+        _write_self_update_status(initial)
+
+        env = dict(os.environ)
+        if gh_proxy:
+            env["GH_PROXY"] = gh_proxy
+
+        try:
+            logf = open(_SELF_UPDATE_LOG_PATH, "w", encoding="utf-8")
+            try:
+                proc = subprocess.Popen(
+                    [sys.executable, runner_py, tag] + ([expected_sha] if expected_sha else []),
+                    stdin=subprocess.DEVNULL, stdout=logf, stderr=subprocess.STDOUT,
+                    start_new_session=True, close_fds=True, env=env,
+                )
+            finally:
+                logf.close()
+        except Exception as e:
+            msg = "启动升级后台进程失败：%s" % str(e)[:200]
+            _write_self_update_status({"running": False, "ok": False, "target": tag, "started_at": started, "finished_at": time.time(), "message": msg})
+            return {"status": False, "msg": msg}
+
+        running_st = {
+            "running": True, "pid": proc.pid, "target": tag, "from_version": cur,
+            "phase": "prepare", "started_at": started,
+            "message": "正在后台升级到 %s..." % tag,
+        }
+        _write_self_update_status(running_st)
+        return {
+            "status": True,
+            "msg": "已启动后台升级（目标 %s），将保留现有配置、CRS 规则与站点防护模式；请勿重复点击" % tag,
+            "pid": proc.pid,
+            "target": tag,
+        }
+
+    def get_plugin_self_update_status(self, get=None):
+        return {
+            "status": True,
+            "msg": "查询成功",
+            "update": _self_update_status_snapshot(),
         }
 
     # ==================== 高级防护与规则包模块接口 ====================
