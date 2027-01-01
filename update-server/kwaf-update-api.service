@@ -1,0 +1,23 @@
+[Unit]
+Description=KWAF Update Check API (waf.kuma2.cn)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=www
+Group=www
+WorkingDirectory=/www/server/kwaf-update-api
+ExecStart=/usr/bin/python3 /www/server/kwaf-update-api/kwaf_update_api.py --config /www/server/kwaf-update-api/config.json
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=10
+LimitNOFILE=4096
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/www/server/kwaf-update-api/data
+
+[Install]
+WantedBy=multi-user.target

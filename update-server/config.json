@@ -1,0 +1,10 @@
+{
+  "listen_host": "127.0.0.1",
+  "listen_port": 18091,
+  "repo": "cocode-kumastudio/KWAF",
+  "cache_ttl_sec": 300,
+  "fetch_timeout_sec": 10,
+  "rate_limit_per_min": 60,
+  "data_dir": "data",
+  "github_proxy": ""
+}
