@@ -1714,5 +1714,6 @@
   }
 
   window.openBigScreen = openBigScreen;
+  window.__kwafRealOpenBigScreen = openBigScreen;
   window.closeBigScreen = closeBigScreen;
 })();

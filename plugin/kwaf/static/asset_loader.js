@@ -36,7 +36,7 @@
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
   function cacheKey(name) {
-    return window.location.origin + '/kwaf/__screen_asset_cache__/' + name + '?v=' + VER + (name === 'screen.js' ? '&ui=2' : '');
+    return window.location.origin + '/kwaf/__screen_asset_cache__/' + name + '?v=' + VER + (name === 'screen.js' ? '&ui=3' : '');
   }
 
   function fetchWithTimeout(url, opts, ms) {
